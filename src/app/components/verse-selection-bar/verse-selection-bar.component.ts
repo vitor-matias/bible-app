@@ -10,8 +10,10 @@ import {
   inject,
   viewChild,
 } from "@angular/core"
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
+import { fromEvent, merge } from "rxjs"
 import { AnalyticsService } from "../../services/analytics.service"
 import { MARK_COLORS } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
@@ -53,6 +55,28 @@ export class VerseSelectionBarComponent {
   private origin?: HTMLElement
 
   constructor() {
+    // Capture: the text scrolls in a box of its own, and scrolls don't bubble.
+    fromEvent(this.document, "scroll", { capture: true, passive: true })
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        // Not while a resize is being put right: its own scrolls come first.
+        if (this.resized === undefined) this.noteView()
+      })
+    // The reader moving on as a resize is put right wins over it.
+    merge(
+      ...["wheel", "pointerdown", "keydown"].map((type) =>
+        fromEvent(this.document, type, { capture: true, passive: true }),
+      ),
+    )
+      .pipe(takeUntilDestroyed())
+      .subscribe((event) => {
+        // Ctrl with the wheel zooms: that is the resize itself.
+        if (event.type === "wheel" && (event as WheelEvent).ctrlKey) return
+        if (this.resized === undefined) return
+        clearTimeout(this.resized)
+        this.resized = undefined
+        this.noteView()
+      })
     // The offsets that clear the bar (src/styles.css) read its height from
     // --selection-bar-height, whose CSS values are for the bar across the
     // page: in study mode's narrow column it wraps to more rows. Those values
@@ -83,11 +107,14 @@ export class VerseSelectionBarComponent {
       if (verses.length) {
         this.lastChosen = verses.at(-1)
         const tapped = this.selection.tapped()
-        if (tapped && verses.includes(tapped)) {
-          afterNextRender(() => this.uncover(tapped), {
-            injector: this.injector,
-          })
-        }
+        afterNextRender(
+          () => {
+            if (tapped && verses.includes(tapped)) this.uncover(tapped)
+            // Chosen with no tap (a study note), nothing else would look.
+            this.noteView()
+          },
+          { injector: this.injector },
+        )
         return
       }
       const was = this.lastChosen
@@ -140,6 +167,61 @@ export class VerseSelectionBarComponent {
     // A menu or dialog over the page closes first.
     if (this.document.querySelector(".cdk-overlay-backdrop-showing")) return
     this.selection.cancel()
+  }
+
+  private resized?: ReturnType<typeof setTimeout>
+  /** Whether the verse chosen was on screen: one scrolled away from stays so. */
+  private inView = false
+
+  private noteView(): void {
+    const [verse] = this.selection.verses()
+    const element =
+      verse &&
+      this.document.querySelector<HTMLElement>(`verse[id="${verse.number}"]`)
+    const rect = element?.getBoundingClientRect()
+    const scroller = element?.closest<HTMLElement>(
+      ".mat-drawer-content, .study-pane",
+    )
+    this.inView =
+      !!rect &&
+      rect.bottom >
+        Math.max(
+          scroller?.getBoundingClientRect().top ?? 0,
+          this.native ? this.inset("top") : 0,
+        ) &&
+      rect.top < (this.document.defaultView?.innerHeight ?? 0)
+  }
+
+  /** A rotation or a fold lays the text out anew: the verse chosen stays on screen. */
+  @HostListener("window:resize")
+  onResize(): void {
+    clearTimeout(this.resized)
+    // After the reader has put its own place back.
+    this.resized = setTimeout(() => {
+      this.resized = undefined
+      const [verse] = this.selection.verses()
+      if (verse && this.inView) this.reveal(verse)
+    }, 300)
+  }
+
+  private reveal(verse: Verse): void {
+    const element = this.document.querySelector<HTMLElement>(
+      `verse[id="${verse.number}"]`,
+    )
+    const scroller = element?.closest<HTMLElement>(
+      ".mat-drawer-content, .study-pane",
+    )
+    if (!element || !scroller) return
+    const { top, bottom } = element.getBoundingClientRect()
+    const ceiling = Math.max(
+      scroller.getBoundingClientRect().top,
+      this.native ? this.inset("top") : 0,
+    )
+    const floor = this.document.defaultView?.innerHeight ?? 0
+    if (bottom <= ceiling || top >= floor) {
+      scroller.scrollBy({ top: top - ceiling - 8 })
+    }
+    this.uncover(verse)
   }
 
   @HostListener("document:copy", ["$event"])

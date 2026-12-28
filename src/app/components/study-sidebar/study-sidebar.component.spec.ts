@@ -690,8 +690,12 @@ describe("StudySidebarComponent", () => {
       const rail = nav().getBoundingClientRect()
       const head = nav().querySelector(".rail-head")?.getBoundingClientRect()
       const at = cell().getBoundingClientRect()
+      // Under both pinned rows: the head, and the book's name over the grid.
+      const pinned = nav().querySelector<HTMLElement>(".chapters-head")
       return (
-        at.top >= (head?.bottom ?? rail.top) - 1 && at.bottom <= rail.bottom + 1
+        at.top >=
+          (head?.bottom ?? rail.top) + (pinned?.offsetHeight ?? 0) - 1 &&
+        at.bottom <= rail.bottom + 1
       )
     }
 
@@ -715,6 +719,28 @@ describe("StudySidebarComponent", () => {
 
       expect(nav().scrollTop).toBeGreaterThan(0)
       expect(inView()).toBe(true)
+    })
+
+    it("keeps the book's name pinned over its chapters", async () => {
+      setInputs({
+        books: [psalms],
+        book: psalms,
+        chapters: chapters(150),
+        selectedChapter: 120,
+      })
+      await fixture.whenStable()
+
+      const name = nav().querySelector(".chapters-head") as HTMLElement
+      const head = nav().querySelector(".rail-head") as HTMLElement
+      expect(name.textContent).toContain("Salmos")
+      expect(nav().scrollTop).toBeGreaterThan(0)
+      const at = name.getBoundingClientRect()
+      expect(at.top).toBeGreaterThanOrEqual(
+        head.getBoundingClientRect().bottom - 1,
+      )
+      expect(at.bottom).toBeLessThanOrEqual(
+        nav().getBoundingClientRect().bottom,
+      )
     })
 
     it("follows a new chapter, and moves nothing but the rail", async () => {
@@ -749,6 +775,72 @@ describe("StudySidebarComponent", () => {
       await new Promise((resolve) => setTimeout(resolve, 100))
 
       expect(inView()).toBe(true)
+    })
+  })
+
+  describe("by keyboard", () => {
+    const chapters = (count: number): Chapter[] =>
+      Array.from({ length: count }, (_, i) => ({
+        bookId: "mat",
+        number: i + 1,
+      }))
+
+    beforeEach(async () => {
+      document.body.appendChild(fixture.nativeElement)
+      setInputs({
+        books: BOOKS,
+        book: BOOKS[1],
+        chapters: chapters(28),
+        selectedChapter: 5,
+      })
+      await fixture.whenStable()
+    })
+
+    afterEach(() => fixture.nativeElement.remove())
+
+    const stops = (list: string) =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll(
+          `${list} a, ${list} button`,
+        ) as NodeListOf<HTMLElement>,
+      ).filter((item) => item.tabIndex === 0)
+    const press = (key: string) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      })
+      document.activeElement?.dispatchEvent(event)
+      return event
+    }
+
+    it("has one Tab stop a list, at what is being read", () => {
+      expect(stops(".group-list").map((item) => item.textContent)).toEqual([
+        expect.stringContaining("Mateus"),
+      ])
+      expect(stops(".chapter-grid")).toHaveLength(1)
+      expect(stops(".chapter-grid")[0].classList).toContain("current")
+    })
+
+    it("moves within a list with the arrows, keeping them from the page", () => {
+      const onWindow = vi.fn()
+      window.addEventListener("keydown", onWindow)
+      try {
+        stops(".chapter-grid")[0].focus()
+        press("ArrowRight")
+        expect(document.activeElement?.textContent?.trim()).toBe("6")
+        expect(stops(".chapter-grid")).toEqual([document.activeElement])
+        const from = (document.activeElement as HTMLElement).offsetTop
+        press("ArrowDown")
+        expect(
+          (document.activeElement as HTMLElement).offsetTop,
+        ).toBeGreaterThan(from)
+        press("Home")
+        expect(document.activeElement?.textContent?.trim()).toBe("1")
+        expect(onWindow).not.toHaveBeenCalled()
+      } finally {
+        window.removeEventListener("keydown", onWindow)
+      }
     })
   })
 })

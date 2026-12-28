@@ -6,6 +6,8 @@ import UIKit
 /// button under it.
 final class PassageHintView: UIVisualEffectView {
     static let text = "Toque para escolher o livro"
+    /// Then it goes, off the text it lies over, until the next launch.
+    static let seconds: TimeInterval = 8
 
     init() {
         if #available(iOS 26.0, *) {
@@ -46,9 +48,10 @@ final class PassageHintView: UIVisualEffectView {
 
 extension ChromeViewController {
     /// Asked for by the web app, for a reader who has never opened the books:
-    /// the tip stays until they tap the passage. It goes while the passage
+    /// the tip stays until they tap the passage, or its time is up. It goes while the passage
     /// does (a sheet over it, the bars hiding) and comes back with it.
     func showPassageHint() {
+        guard !passageHintSpent else { return }
         passageHintPending = true
         presentPassageHint()
     }
@@ -70,6 +73,11 @@ extension ChromeViewController {
         ])
         passageHintView = hint
         view.layoutIfNeeded()
+        DispatchQueue.main.asyncAfter(deadline: .now() + PassageHintView.seconds) { [weak self, weak hint] in
+            guard let self, let hint, self.passageHintView === hint else { return }
+            self.passageHintSpent = true
+            self.endPassageHint()
+        }
 
         // A critically damped spring that rises from the passage; reduced
         // motion keeps the fade alone.

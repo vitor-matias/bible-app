@@ -22,6 +22,8 @@ final class ToastView: UIView {
     }
     /// Called once the toast is going away (timed, closed, or tapped).
     var onHide: (() -> Void)?
+    /// Called when the reader closes a button toast with its ✕.
+    var onClose: (() -> Void)?
     /// Called as `activeButton` may have changed: shown, replaced or gone.
     var onChange: (() -> Void)?
     /// Trailing, top and bottom: the buttons' padding stands in for these.
@@ -72,7 +74,7 @@ final class ToastView: UIView {
         close.contentInsets = padding
         closeButton.configuration = close
         closeButton.accessibilityLabel = "Fechar"
-        closeButton.addTarget(self, action: #selector(dismissNow), for: .primaryActionTriggered)
+        closeButton.addTarget(self, action: #selector(closed), for: .primaryActionTriggered)
 
         let row = UIStackView(arrangedSubviews: [label, mainButton, closeButton])
         row.alignment = .center
@@ -164,6 +166,12 @@ final class ToastView: UIView {
         let action = onTap
         dismissNow()
         action?()
+    }
+
+    /// The ✕ alone: a timer or a replacement isn't the reader closing it.
+    @objc private func closed() {
+        dismissNow()
+        onClose?()
     }
 
     @objc func dismissNow() {

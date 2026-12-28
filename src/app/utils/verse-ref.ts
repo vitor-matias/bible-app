@@ -68,16 +68,23 @@ export function linkedVerses(
 /**
  * The end of a link's passage: its `verseEnd`, unless its `verses` says more.
  * One that runs on into another chapter ends with this one, as the reader
- * shows a chapter at a time.
+ * shows a chapter at a time. One that names this `chapter` ("11-15,20" in 15)
+ * ends at its verse.
  */
 export function parseVerseEnd(
   verseEnd: unknown,
   verses: unknown,
   verseStart?: unknown,
+  chapter?: number,
 ): VerseEnd | undefined {
   const listed = linkedVerses(verses, verseStart)
   if (!listed) return parseVerseRef(verseEnd)
-  if (listed.includes(",")) return { number: Number.POSITIVE_INFINITY }
+  if (listed.includes(",")) {
+    const [endChapter, endVerse] = listed.split("-")[1].split(",").map(Number)
+    return {
+      number: endChapter === chapter ? endVerse : Number.POSITIVE_INFINITY,
+    }
+  }
   const runs = listed.split(".").map((run) => {
     const [start, end = start] = run.split("-").map(Number)
     return { start, end }
@@ -157,6 +164,20 @@ const covers = (verse: StoredVerse, number: number): boolean => {
   if (printedNumber(verse) === number) return true
   const range = /^(\d+)\s*[-\u2013]\s*(\d+)$/.exec(verse.numberLabel ?? "")
   return !!range && Number(range[1]) <= number && number <= Number(range[2])
+}
+
+/**
+ * The highest number a chapter prints for a verse of its own: "20-21" ends at
+ * 21, whatever it is stored under. 0 for none.
+ */
+export function lastPrintedVerse(verses: readonly StoredVerse[]): number {
+  return Math.max(
+    0,
+    ...ofKind(verses, false).map((verse) => {
+      const range = /[-\u2013]\s*(\d+)$/.exec(verse.numberLabel ?? "")
+      return range ? Number(range[1]) : printedNumber(verse)
+    }),
+  )
 }
 
 /**

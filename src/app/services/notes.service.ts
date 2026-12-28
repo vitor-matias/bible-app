@@ -7,6 +7,7 @@ import {
   NoteSheetComponent,
 } from "../components/note-sheet/note-sheet.component"
 import { citationFor } from "../utils/citation"
+import { verseText } from "../utils/text-search"
 import { AnalyticsService } from "./analytics.service"
 import { BackButtonService } from "./back-button.service"
 import { BookService } from "./book.service"
@@ -155,6 +156,9 @@ export class NotesService {
     onClosed?: () => void,
   ): { dismiss: () => void } {
     const noteFirst = fromPencil && footnotes.length > 0
+    // What is being written about, which the sheet covers: the first verse's
+    // words. None for a verse known by its number alone.
+    const quote = (from.text && verseText(from)) || undefined
     const { text = "", title } = this.marks.noteOf(from) ?? {}
     // The stored title stays (another tab may have changed it since the sheet
     // opened); the one it opened with is for a note that has gone: emptied,
@@ -201,6 +205,7 @@ export class NotesService {
           : undefined,
         noteFirst,
         onClosed,
+        quote,
       )
       return { dismiss: () => {} }
     }
@@ -227,6 +232,7 @@ export class NotesService {
         unsaved: widened,
         footnotes: footnotes.length ? { footnotes, verse: from } : undefined,
         noteFirst,
+        quote,
       },
       ariaLabel: `A sua nota: ${cite.label}`,
       // Straight into the field, as the apps' sheets open; with footnotes to
@@ -281,6 +287,7 @@ export class NotesService {
     footnotes?: { block: NoteFootnotes; follow: (index: number) => void },
     noteFirst = false,
     onClosed?: () => void,
+    quote?: string,
   ): void {
     // The sheet before keeps its listener until this one is up: refused (a
     // second tap on the pencil), this one must not leave it with none.
@@ -348,6 +355,7 @@ export class NotesService {
         canDelete: !!remove,
         footnotes: footnotes?.block ?? null,
         ...(noteFirst && { noteFirst }),
+        ...(quote && { quote }),
       })
       .then((up) => {
         presented = up

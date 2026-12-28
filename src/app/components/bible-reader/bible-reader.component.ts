@@ -106,6 +106,7 @@ import { VerseSelectionService } from "../../services/verse-selection.service"
 import { pageReloaded } from "../../utils/page-reloaded"
 import { introductionTitle, passageLabel } from "../../utils/passage-label"
 import { isStandaloneApp } from "../../utils/platform"
+import { scrollsTheText } from "../../utils/scroll-key"
 import {
   isAddition,
   linkedVerses,
@@ -394,6 +395,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   retryingChapter = false
   /** Loads that chapter again, as it was asked for. */
   private retryChapterLoad?: () => void
+  private reconnected = false
   /** Until when a retry shows as under way, though it already failed. */
   private retryFeedbackUntil = 0
   private retryFeedbackTimer?: ReturnType<typeof setTimeout>
@@ -593,6 +595,18 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    // The chapter that wouldn't load offline, once the network is back.
+    this.networkService.isOffline$
+      ?.pipe(
+        filter((offline) => !offline),
+        takeUntil(this.destroy$),
+      )
+      .subscribe(() => {
+        if (!this.chapterUnavailable) return
+        // Mid-retry, or while its spinner stays up: again once that is over.
+        this.reconnected = this.retryingChapter
+        this.retryChapter()
+      })
     this.textSelection.watch(
       () => this.bookBlock?.nativeElement,
       this.destroyRef,
@@ -731,6 +745,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
               queryParams["verseEnd"],
               queryParams["verses"],
               queryParams["verseStart"],
+              this.chapterNumber,
             )
 
             // Browser-only: while prerendering, this navigation would make
@@ -785,6 +800,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
           queryParams.get("verseEnd"),
           queryParams.get("verses"),
           queryParams.get("verseStart"),
+          chapterParam,
         )
 
         const highlight =
@@ -1372,7 +1388,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const feedbackLeft = this.retryFeedbackUntil - Date.now()
     if (feedbackLeft > 0) {
       this.retryFeedbackTimer = setTimeout(() => {
-        this.retryingChapter = false
+        this.endRetry()
         this.cdr.markForCheck()
       }, feedbackLeft)
     } else {
@@ -1412,6 +1428,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // its verse and notes, for a retry or a reload to open.
     if (!this.shown) {
       console.error(error)
+      if (!this.retryingChapter) this.endRetry()
       return
     }
     // Or the next chapter to load would open notes meant for this one.
@@ -1433,6 +1450,13 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       )
     }
     console.error(error)
+  }
+
+  private endRetry(): void {
+    this.retryingChapter = false
+    const again = this.reconnected && this.chapterUnavailable
+    this.reconnected = false
+    if (again) this.retryChapter()
   }
 
   retryChapter(): void {
@@ -1562,6 +1586,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     }
     this.chapterUnavailable = false
     this.retryingChapter = false
+    this.reconnected = false
     this.retryChapterLoad = undefined
     // The step has landed: the links go around this chapter, not past it.
     const startAtBottom = this.isNavigatingBackwards
@@ -2085,7 +2110,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    */
   private scrollByKey(event: KeyboardEvent): void {
     const host = this.scrollHost
-    if (event.target !== document.body || !host) return
+    if (!scrollsTheText(event.target, event.key) || !host) return
     if (host.scrollHeight <= host.clientHeight) return
     // The apps' bars lie over the scroller, as its scroll padding.
     const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(host)
