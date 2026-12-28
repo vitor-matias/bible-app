@@ -132,6 +132,7 @@ describe("PastoralIndexComponent", () => {
       { touched: false, top: 700 },
       { touched: true, top: 800 },
       { touched: true, top: 800, event: "popstate" },
+      { touched: true, top: 800, event: "click" },
     ])(
       "goes back there once the typeface is in (touched: $touched)",
       async ({ touched, top, event = "pointerdown" }) => {

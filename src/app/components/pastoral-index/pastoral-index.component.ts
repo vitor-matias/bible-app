@@ -699,7 +699,15 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     if (document.fonts.status !== "loading") return
     let moved = false
     // popstate: Back or Forward to another theme, which keeps the component.
-    const inputs = ["wheel", "touchstart", "pointerdown", "keydown", "popstate"]
+    // click: a screen reader's, which comes with no pointer or key.
+    const inputs = [
+      "wheel",
+      "touchstart",
+      "pointerdown",
+      "keydown",
+      "popstate",
+      "click",
+    ]
     const onMove = () => {
       moved = true
     }
