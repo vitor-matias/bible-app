@@ -1415,7 +1415,7 @@ describe("StudyLayoutComponent", () => {
 
       await choose(1)
 
-      expect(caption()).toBe("Versículo 2 · 0 referências")
+      expect(caption()).toBe("Versículo 2 · sem referências cruzadas")
     })
 
     it("lets the panel go when the verse is let go", async () => {
