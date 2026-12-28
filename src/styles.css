@@ -189,10 +189,10 @@
   -webkit-hyphenate-limit-after: 4;
 }
 
-/* A chapter's title at the largest sizes on a narrow screen: a word too short
-   to hyphenate broke anywhere («Montanh/a»). Never under the text's size. */
-.large-text .bookBlock verse h3 {
-  font-size: min(125%, max(100%, 12vw / var(--text-zoom, 1)));
+/* A chapter's title on a narrow screen: a word wider than the line broke
+   anywhere («Montanh/a», «PREPARAÇ/ÃO»). Never under the text's size. */
+.bookBlock verse h3 {
+  font-size: min(125%, max(100%, 11vw / var(--text-zoom, 1)));
 }
 
 /* outlined.css only styles .material-symbols-outlined, but Angular Material
@@ -242,7 +242,7 @@ body {
      its text, a hair under (verse.component.css). */
   --band-above: 0.355em;
   --band-below: 0.18em;
-  --band-line: 1.48em;
+  --band-line: 1.48;
   /* Bottom system inset (Android navigation bar, iOS home indicator). The app
      draws edge-to-edge, so anything pinned to the bottom must clear it. One
      variable keeps every use consistent and lets specs simulate an inset. */
@@ -1830,14 +1830,14 @@ html.font-atkinson {
   --font-reading: "Atkinson Hyperlegible Next Variable", Roboto, sans-serif;
   --band-above: 0.317em;
   --band-below: 0.183em;
-  --band-line: 1.295em;
+  --band-line: 1.295;
 }
 
 html.font-opendyslexic {
   --font-reading: "OpenDyslexic", Roboto, sans-serif;
   --band-above: 0.346em;
   --band-below: 0.21em;
-  --band-line: 1.578em;
+  --band-line: 1.578;
 }
 
 .bookBlock,
@@ -1866,7 +1866,8 @@ pastoral-index :is(.index-intro, .entry),
    as do the reader's own for tablets and the paged view. */
 .bookBlock {
   font-family: var(--font-reading);
-  line-height: calc(1.6 * var(--reading-leading, 1));
+  --reading-line: calc(1.6 * var(--reading-leading, 1));
+  line-height: var(--reading-line);
   text-align: var(--reading-align, justify);
   text-justify: inter-word;
   hyphens: auto;
@@ -1893,11 +1894,11 @@ html.font-opendyslexic .copyright-footer.fixed-footer {
   html.font-opendyslexic {
     --band-above: 0.38em;
     --band-below: 0.224em;
-    --band-line: 1.815em;
+    --band-line: 1.815;
   }
 
   html.font-opendyslexic .bookBlock {
-    line-height: calc(1.84 * var(--reading-leading, 1));
+    --reading-line: calc(1.84 * var(--reading-leading, 1));
   }
 
   html.font-opendyslexic .quoteLineWrapper {

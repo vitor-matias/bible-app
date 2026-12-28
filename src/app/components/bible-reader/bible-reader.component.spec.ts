@@ -3769,6 +3769,35 @@ describe("BibleReaderComponent", () => {
       expect(drawer().scrollTop).toBeGreaterThan(0)
       expect(atTop(25, drawer())).toBe(true)
     })
+
+    // A page starts before the verse put on it: noted anew at each switch,
+    // the place walked back through the chapter.
+    it("comes back to the same verse, the window narrowed and widened again", async () => {
+      await turnStudyMode(true)
+      layoutReady()
+      verse(25).scrollIntoView({ block: "start" })
+      await turnStudyMode(false)
+      // As a page's start would read, with verse 25 still on it.
+      verse(24).scrollIntoView({ block: "start" })
+
+      await turnStudyMode(true)
+      layoutReady()
+
+      expect(atTop(25, pane())).toBe(true)
+    })
+
+    it("comes back to where the reader moved to in between", async () => {
+      await turnStudyMode(true)
+      layoutReady()
+      verse(25).scrollIntoView({ block: "start" })
+      await turnStudyMode(false)
+      verse(10).scrollIntoView({ block: "start" })
+
+      await turnStudyMode(true)
+      layoutReady()
+
+      expect(atTop(10, pane())).toBe(true)
+    })
   })
 
   // Reopened, the app showed the chapter from its top, wherever the reader was.

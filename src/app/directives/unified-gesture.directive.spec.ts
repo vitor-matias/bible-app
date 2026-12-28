@@ -97,6 +97,18 @@ describe("UnifiedGesturesDirective", () => {
       expect(shown().percent).toBe(117)
     })
 
+    it("sizes the text anew as the system's size changes", () => {
+      preferencesServiceSpy.getFontSize.mockReturnValue(220)
+      directive.ngOnInit()
+
+      root.style.setProperty("--text-zoom", "1")
+      window.dispatchEvent(new Event("systemtextzoom"))
+
+      expect(shown().percent).toBe(220)
+      expect(shown().max).toBe(235)
+      directive.ngOnDestroy()
+    })
+
     it("saves nothing when a pinch pushes against the cap", () => {
       preferencesServiceSpy.getFontSize.mockReturnValue(220)
       directive.ngOnInit()

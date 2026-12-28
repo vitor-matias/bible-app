@@ -458,6 +458,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private studyWas = this.studyMode.shown()
   /** The verse being read when the layout switched, to put back at the top. */
   private studyReading?: string
+  /**
+   * The verse noted at the last switch, kept while it is on screen: a page
+   * starts before the verse put on it, so noted anew at each switch the place
+   * walked back through the chapter.
+   */
+  private carried?: string
 
   /**
    * Switching layout swaps the element that scrolls, and left at that dropped a
@@ -491,8 +497,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
           this.resuming !== undefined
             ? `${this.resuming}`
             : this.book && this.bookBlock
-              ? this.verseBeingRead(this.studyWas)?.id
+              ? this.verseBeingRead(this.studyWas, this.carried)?.id
               : undefined
+        this.carried = this.studyReading
         this.resuming = undefined
         this.studyWas = active
         // The drawer goes unclosed, and its chosen book would outlast it.
@@ -1558,7 +1565,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     )
     // Until this chapter is measured: the last one's would flash them.
     this.chapterFits.set(false)
-    this.linkedVerse = undefined
+    // Verse numbers start over with each chapter.
+    this.linkedVerse = this.carried = undefined
     this.verseSelection.setChapter(this.book, chapter, chapterData.verses)
     if (chapterData.verses?.length) this.verseSelection.offerHint()
     // An introduction has no verses for the hint to speak of.
@@ -1744,6 +1752,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       storedRange(verses, run.start, run.end),
     )
     this.linkedVerse = verseStart
+    this.carried = undefined
     this.resuming = undefined
     this.holdArrows(USER_SCROLL_WINDOW_MS)
     const pagedNav = this.pagedNav
@@ -1882,7 +1891,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     let verse: Element | null | undefined = atTop
       ? undefined
       : // Not the linked one, mid-screen: the page reopens at its top.
-        this.verseBeingRead(undefined, false)
+        this.verseBeingRead(undefined, null)
     // More than a line of the verse before it is still on screen: opened at the
     // next one, the reader would miss its end. A page opens whole.
     if (verse && this.effectiveViewMode === "scrolling") {
@@ -2009,11 +2018,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * scroller's view), else the one filling it. Not the first with any line
    * showing: the previous verse's last line at the top moved the reader back
    * a page at every switch. On a page with none, only the next book's card,
-   * the last one before it. Without `preferLinked`, the first one alone.
+   * the last one before it. `preferred` goes before the linked verse; null,
+   * neither: the first one alone.
    */
   private verseBeingRead(
     inStudy = this.studyModeActive,
-    preferLinked = true,
+    preferred?: string | null,
   ): HTMLElement | undefined {
     // What was on screen, not what is about to be: study mode scrolls its pane,
     // never pages, and the reading layout does whichever the reader chose.
@@ -2055,9 +2065,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       )
     }
     const verses = Array.from(block.querySelectorAll<HTMLElement>("verse"))
-    const linked = verses.find((verse) => verse.id === `${this.linkedVerse}`)
-    if (preferLinked && linked && startShowing(linked)) return linked
+    const wanted = preferred === null ? [] : [preferred, this.linkedVerse]
     return (
+      wanted
+        .map((id) => verses.find((verse) => verse.id === `${id}`))
+        .find((verse) => verse && startShowing(verse)) ??
       verses.find(startShowing) ??
       verses.find((verse) =>
         Array.from(verse.getClientRects()).some(showing),

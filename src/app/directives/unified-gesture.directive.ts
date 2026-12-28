@@ -147,6 +147,7 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   private readonly boundTouchMove = this.onTouchMove.bind(this)
   private readonly boundTouchEnd = this.onTouchEnd.bind(this)
   private readonly boundTouchCancel = this.onTouchCancel.bind(this)
+  private readonly boundTextZoom = this.applySize.bind(this)
   readonly fontSizeContext = input<string>()
   /** The context whose size this text opens at until it has one of its own. */
   readonly fontSizeFrom = input<string>()
@@ -166,7 +167,32 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   ngOnInit() {
     if (!this.enabled()) return
     const element = this.el.nativeElement
-    // Noted before any route draws; a new system size restarts the activity.
+    this.applySize()
+    // Android's text size changed; NativeShellService has noted it by then.
+    this.document.defaultView?.addEventListener(
+      "systemtextzoom",
+      this.boundTextZoom,
+    )
+    // Let the element keep its own scroll behavior while we take ownership of
+    // custom swipe and pinch gestures.
+    element.style.touchAction = "pan-y pinch-zoom"
+
+    element.addEventListener("touchstart", this.boundTouchStart, {
+      passive: false,
+    })
+    element.addEventListener("touchmove", this.boundTouchMove, {
+      passive: false,
+    })
+    element.addEventListener("touchend", this.boundTouchEnd, {
+      passive: false,
+    })
+    element.addEventListener("touchcancel", this.boundTouchCancel, {
+      passive: false,
+    })
+  }
+
+  /** The size the text opens at, under the system's zoom as it is now. */
+  private applySize(): void {
     this.zoom = textZoom(this.document)
     this.maxSize = maxFontSize(this.zoom)
     const size = startingFontSize(
@@ -188,26 +214,13 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
 
     this.lastScale = this.currentFontSize / this.BASE_FONT_SIZE
     this.emitTextSize()
-
-    // Let the element keep its own scroll behavior while we take ownership of
-    // custom swipe and pinch gestures.
-    element.style.touchAction = "pan-y pinch-zoom"
-
-    element.addEventListener("touchstart", this.boundTouchStart, {
-      passive: false,
-    })
-    element.addEventListener("touchmove", this.boundTouchMove, {
-      passive: false,
-    })
-    element.addEventListener("touchend", this.boundTouchEnd, {
-      passive: false,
-    })
-    element.addEventListener("touchcancel", this.boundTouchCancel, {
-      passive: false,
-    })
   }
 
   ngOnDestroy() {
+    this.document.defaultView?.removeEventListener(
+      "systemtextzoom",
+      this.boundTextZoom,
+    )
     const element = this.el.nativeElement
     element.removeEventListener("touchstart", this.boundTouchStart)
     element.removeEventListener("touchmove", this.boundTouchMove)

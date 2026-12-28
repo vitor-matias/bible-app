@@ -126,6 +126,34 @@ describe("PastoralIndexComponent", () => {
       expect(window.scrollY).toBe(900)
     })
 
+    // A reload restored the place before the typeface came, which then moved
+    // the theme's title under the filter.
+    it.each([
+      { touched: false, top: 700 },
+      { touched: true, top: 800 },
+    ])(
+      "goes back there once the typeface is in (touched: $touched)",
+      async ({ touched, top }) => {
+        let arrive!: () => void
+        const ready = new Promise<void>((resolve) => {
+          arrive = resolve
+        })
+        const fonts = Object.getPrototypeOf(document.fonts)
+        vi.spyOn(fonts, "status", "get").mockReturnValue("loading")
+        vi.spyOn(fonts, "ready", "get").mockReturnValue(ready)
+        history.replaceState({ appScroll: 700 }, "", "/indice/amor")
+        await (await open("amor")).whenStable()
+
+        // The list reflowed under it, or the reader scrolled.
+        window.scrollTo({ top: 800, behavior: "instant" })
+        if (touched) window.dispatchEvent(new Event("pointerdown"))
+        arrive()
+        await ready
+
+        expect(window.scrollY).toBe(top)
+      },
+    )
+
     // The web builds the index after Back's navigation has ended.
     it("knows Back once its navigation is over", async () => {
       history.replaceState({ appDepth: 3, appPanel: true }, "")
