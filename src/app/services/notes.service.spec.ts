@@ -967,6 +967,33 @@ describe("NotesService", () => {
       )
     })
 
+    // Erased, it went at the next pause, with no Desfazer.
+    it("deletes a note whose text was erased as the sheet closes, with Desfazer", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      const closed = vi.fn()
+      notes.edit(verse(3), closed)
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-input", text: "" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      expect(marks.setNote).not.toHaveBeenCalled()
+
+      actions.next({ id: "note-closed", text: "" })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(marks.setNote).toHaveBeenCalledExactlyOnceWith(
+        verse(3),
+        "",
+        cite,
+        5,
+      )
+      // The apps' list of notes would cover the toast.
+      expect(closed).not.toHaveBeenCalled()
+      lastCall(toast.showUndo)[2]()
+      expect(lastCall(marks.putNoteBack).slice(0, 2)).toEqual([
+        verse(3),
+        "Antes",
+      ])
+    })
+
     // A note opened only to be read became the newest, over the verses
     // chosen now instead of its own.
     it("writes nothing when the sheet closes as it opened, or as last saved", async () => {

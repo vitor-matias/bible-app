@@ -457,6 +457,32 @@ describe("NoteSheetComponent", () => {
     expect(button("Apagar nota")).toBeTruthy()
   })
 
+  // Erased, the note went at the next pause without the undo «Apagar nota» has.
+  it("deletes a note whose text was erased as it closes, not while typing pauses", async () => {
+    create({ text: "Antes", stored: () => "Antes" })
+    type("")
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+    fixture.detectChanges()
+    expect(status()).toBe("Sem texto, a nota é apagada ao fechar.")
+    expect(remove).not.toHaveBeenCalled()
+
+    dismissed.next()
+    fixture.destroy()
+    expect(remove).toHaveBeenCalledExactlyOnceWith("")
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it("keeps a note erased and written again", async () => {
+    create({ text: "Antes", stored: () => "Antes" })
+    type("")
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+    type("Depois")
+    dismissed.next()
+
+    expect(save).toHaveBeenCalledExactlyOnceWith("Depois")
+    expect(remove).not.toHaveBeenCalled()
+  })
+
   it("draws «Apagar nota» as a delete button: the bin, in red", () => {
     create({ text: "Antes" })
     const remove = button("Apagar nota") as HTMLElement

@@ -138,7 +138,8 @@ export class NotesService {
 
   /**
    * «Editar nota» on the apps' list: the plain editor. `onClosed` runs once
-   * it closes, but not after «Apagar nota», whose Desfazer is on the page.
+   * it closes, but not after «Apagar nota» or an erased text, whose Desfazer is
+   * on the page.
    */
   edit(from: Verse, onClosed: () => void): void {
     const note = this.marks.noteOf(from)
@@ -196,6 +197,12 @@ export class NotesService {
         cite,
         text,
         save,
+        // An erased text is the note deleted, with its Desfazer.
+        () => {
+          if (!this.marks.noteOf(from)) return false
+          remove("")
+          return true
+        },
         // The apps' sheet cannot be told of a note made while it is open
         // (no bridge method for it): its button is for a note that existed.
         text ? remove : undefined,
@@ -282,6 +289,7 @@ export class NotesService {
     cite: Citation,
     text: string,
     save: (text: string) => Promise<boolean>,
+    erase: () => boolean,
     remove?: (typed: string) => void,
     widened = false,
     footnotes?: { block: NoteFootnotes; follow: (index: number) => void },
@@ -314,6 +322,10 @@ export class NotesService {
         },
       )
     }
+    // An erased note goes only as the sheet closes, with «Desfazer».
+    const pause = () => {
+      if (typed.trim()) write(typed)
+    }
     const session = this.nativeChrome.actions$.subscribe((action) => {
       // Until it is up, what comes is the sheet before's: its «Apagar nota»
       // deleted this note too. What is typed comes again as the sheet goes.
@@ -321,9 +333,13 @@ export class NotesService {
       if (action.id === "note-input") {
         clearTimeout(timer)
         typed = action.text
-        timer = setTimeout(() => write(action.text), NOTE_SAVE_MS)
+        timer = setTimeout(pause, NOTE_SAVE_MS)
       } else if (action.id === "note-closed") {
         clearTimeout(timer)
+        if (!action.text.trim() && erase()) {
+          session.unsubscribe()
+          return
+        }
         if (action.text !== saved) write(action.text)
         session.unsubscribe()
         onClosed?.()
@@ -340,7 +356,7 @@ export class NotesService {
     // and the sheet never says it closed.
     const flush = () => {
       if (this.document.visibilityState !== "hidden") return
-      if (presented && typed !== saved) write(typed)
+      if (presented && typed !== saved) pause()
     }
     this.document.addEventListener("visibilitychange", flush)
     session.add(() =>

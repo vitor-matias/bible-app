@@ -35,6 +35,7 @@ export interface NoteSheetData {
    * Deletes the note (Apagar nota), given the text as typed for its undo:
    * offered on a note that was there when the sheet opened. On a new one it
    * came up under the first letter typed; emptying the field drops that one.
+   * Given "" as the sheet closes over a note whose text was erased.
    */
   remove?: (typed: string) => void
   /** Opened over more verses than it is saved with: saved as it closes. */
@@ -242,7 +243,18 @@ export class NoteSheetComponent implements OnDestroy {
     this.text.set(text)
     this.dirty = true
     clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.flush(), NOTE_SAVE_MS)
+    this.timer = setTimeout(() => this.onPause(), NOTE_SAVE_MS)
+  }
+
+  /** An erased note goes only as the sheet closes, with «Desfazer» (flush). */
+  private onPause(): void {
+    if (this.erased) this.status.set("Sem texto, a nota é apagada ao fechar.")
+    else this.flush()
+  }
+
+  /** The field was emptied of a note that is stored. */
+  private get erased(): boolean {
+    return !this.text().trim() && !!this.data.stored?.()
   }
 
   /** The page going away (a closed tab, the app sent away): save now. */
@@ -251,6 +263,10 @@ export class NoteSheetComponent implements OnDestroy {
     clearTimeout(this.timer)
     if (!this.dirty || this.removed) return
     this.dirty = false
+    if (this.erased && this.data.remove) {
+      this.data.remove("")
+      return
+    }
     this.saving++
     this.data.save(this.text()).then(
       (kept) => {
