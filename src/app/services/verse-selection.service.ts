@@ -11,7 +11,7 @@ import { shareableUrl } from "../config"
 import { citationFor, verseLink } from "../utils/citation"
 import { cleanAbbreviation, passageLabel } from "../utils/passage-label"
 import { clickIfMouse } from "../utils/pointer-hint"
-import { verseLines, verseText } from "../utils/text-search"
+import { passageText } from "../utils/text-search"
 import { linkedVerses } from "../utils/verse-ref"
 import {
   nextSelection,
@@ -272,14 +272,7 @@ export class VerseSelectionService {
    */
   text(): string {
     const verses = this.chosen()
-    // Poetry keeps its lines, as WhatsApp shows them; prose runs on.
-    const poetry = verses.some((v) => v.text.some((t) => t.type === "quote"))
-    const quote = poetry
-      ? verses
-          .flatMap((v) => verseLines(v).map((line) => line.text))
-          .filter(Boolean)
-          .join("\n")
-      : verses.map(verseText).filter(Boolean).join(" ")
+    const quote = passageText(this.passage?.verses ?? [], verses)
     // Text, reference, link, as one piece: apps given the link apart put it
     // first, or left the text out.
     const link = this.passage && this.link(this.passage, verses)
