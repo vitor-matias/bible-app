@@ -311,6 +311,7 @@ class BlockedActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent) // Read again if a rotation makes the screen anew.
         app = nameOf(intent)
     }
 

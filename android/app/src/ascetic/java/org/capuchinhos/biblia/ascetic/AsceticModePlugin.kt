@@ -12,7 +12,9 @@ import org.capuchinhos.biblia.chrome.Sheet
 @CapacitorPlugin(name = "AsceticMode")
 class AsceticModePlugin : Plugin() {
     override fun load() {
-        AsceticMode.onToggle = { notifyListeners("toggle", JSObject().put("enabled", it)) }
+        // Kept for the page, which may not be listening yet.
+        AsceticMode.onToggle = { notifyListeners("toggle", JSObject().put("enabled", it), true) }
+        AsceticMode(context).tellToggle()
     }
 
     override fun handleOnDestroy() {

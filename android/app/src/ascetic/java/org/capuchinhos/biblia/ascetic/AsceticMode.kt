@@ -46,8 +46,15 @@ class AsceticMode(private val context: Context) {
         set(value) {
             if (value == enabled) return
             prefs.edit { putBoolean("enabled", value) }
-            onToggle?.invoke(value)
+            onToggle?.invoke(value) ?: prefs.edit { putBoolean("untold", !prefs.getBoolean("untold", false)) }
         }
+
+    /** Tells [onToggle] of a change made with the reader closed; one undone since is none. */
+    fun tellToggle() {
+        if (!prefs.getBoolean("untold", false)) return
+        prefs.edit { remove("untold") }
+        onToggle?.invoke(enabled)
+    }
 
     /** The minutes to read each day; 0 for one chapter instead. */
     var minutes: Int
