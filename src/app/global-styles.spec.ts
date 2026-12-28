@@ -1089,9 +1089,11 @@ describe("global styles", () => {
       const notice = host.querySelector(".copyright-footer") as Element
 
       const foot = scroller.getBoundingClientRect().bottom
-      expect(notice.getBoundingClientRect().bottom).toBeGreaterThan(foot - 60)
       // Android's goes down into the arrows' row, under the scroller.
       const row = classes.includes("android") ? 56 : 0
+      expect(notice.getBoundingClientRect().bottom).toBeGreaterThan(
+        foot + row - 60,
+      )
       expect(notice.getBoundingClientRect().bottom).toBeLessThanOrEqual(
         foot + row + 1,
       )

@@ -558,7 +558,7 @@ export class StudyLayoutComponent {
     }
     // With nothing focused the reader scrolls the text for them, and the
     // pane's own listener never hears the key.
-    // On a control, only the keys the reader takes (arrowsTurnPages).
+    // Only the keys the reader takes (arrowsTurnPages).
     const modified =
       event.altKey ||
       event.ctrlKey ||
@@ -567,7 +567,7 @@ export class StudyLayoutComponent {
     if (
       SCROLL_KEYS.has(event.key) &&
       scrollsTheText(target, event.key) &&
-      (target === document.body || !modified)
+      !modified
     ) {
       this.lastReaderInput = performance.now()
     }
