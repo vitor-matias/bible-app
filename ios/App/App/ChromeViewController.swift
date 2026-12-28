@@ -529,6 +529,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     var toastShowing = false
     /// See `showToastWhenFree`.
     var waitingToast: (message: String, symbol: String)?
+    /// The last toast was the app's own words, not the web app's to take down.
+    var toastFromApp = false
 
     weak var bookmarksSheet: BookmarksController?
 

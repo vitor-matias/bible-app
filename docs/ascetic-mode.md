@@ -13,7 +13,8 @@ they chose. Debug builds have it. **Store builds leave it out** until Apple and 
   day still blocks once the Bible is opened.
 - **Android:** `android/app/src/ascetic/`. A foreground service looks at which apps are
   on screen. Known limit: a video already in picture-in-picture as a new day starts plays on,
-  as Android doesn't report it.
+  as Android doesn't report it. On Android 8 and 9, neither does the half of a split screen
+  not in use: it is covered once touched.
 - **Umami:** `ascetic_toggle` (`enabled`) and `ascetic_unlock` (`minutes`; 0 is a chapter).
   Never the apps chosen.
 

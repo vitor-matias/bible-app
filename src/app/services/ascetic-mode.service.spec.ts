@@ -113,6 +113,14 @@ describe("AsceticModeService", () => {
     expect(read).not.toHaveBeenCalled()
   })
 
+  it("drops an answer that comes after the app has gone to the background", async () => {
+    const arrive = await holdTheTenth()
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+    arrive()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(read).not.toHaveBeenCalled()
+  })
+
   it("drops an answer about the chapter before", async () => {
     const arrive = await holdTheTenth()
     service.watch(5, () => true)

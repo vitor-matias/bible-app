@@ -153,6 +153,8 @@ data class Toast(
     val forward: Boolean = false,
     /** The web app's number for it, sent back when its ✕ closes it. */
     val seq: Int? = null,
+    /** The app's own words, not the web app's: not its to take down. */
+    val fromApp: Boolean = false,
 )
 
 /**
@@ -315,6 +317,7 @@ class ChromeController(
         state = next
         if (next.mode != ChromeMode.None) {
             themeMode = next.themeMode
+            activity.readerTheme = next.themeMode
             next.pageColor?.let { pageColor = it }
         }
         // After SystemBars, whose style calls arrive with the theme's and
@@ -583,7 +586,9 @@ class ChromeController(
      * A message that can wait, as the way back must stay until it is used or
      * closed. It would show under a sheet; the footnotes' count as reading.
      */
-    private val waitingToast = WaitingToast({ toast == null && sheet == null }) { showToast(it, button = false) }
+    private val waitingToast = WaitingToast({ toast == null && sheet == null }) {
+        toast = Toast(nextToastId++, it, button = false, fromApp = true)
+    }
 
     fun showToastWhenFree(message: String) = waitingToast.say(message)
 
@@ -594,7 +599,7 @@ class ChromeController(
 
     /** The web app took it down: the way back it offered is gone. */
     fun hideToast() {
-        toast = null
+        if (toast?.fromApp != true) toast = null
         showWaitingToastSoon()
     }
 

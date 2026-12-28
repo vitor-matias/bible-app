@@ -44,6 +44,8 @@ export class AsceticModeService implements OnDestroy {
       // The page can't tell: it stays visible under the apps' own sheets.
       const { covered } = await this.plugin.covered()
       if (covered || timer !== this.timer) return
+      // The app left while the answer was on its way.
+      if (document.visibilityState !== "visible") return
       if (today !== new Date().toDateString()) return
       if (today !== this.day) {
         this.day = today

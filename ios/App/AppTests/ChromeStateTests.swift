@@ -1620,6 +1620,13 @@ final class NotesSheetToastRoutingTests: XCTestCase {
         XCTAssertEqual(chrome.toast.accessibilityLabel, "Leitura feita.")
         XCTAssertTrue(chrome.toastShowing)
         XCTAssertNil(chrome.waitingToast)
+
+        // The time of a Desfazer already closed is up: not this one's.
+        chrome.hideToast()
+        XCTAssertTrue(chrome.toastShowing)
+        chrome.showToast("Copiado")
+        chrome.hideToast()
+        XCTAssertFalse(chrome.toastShowing)
     }
 
     // A way back left on the page after «Restaurar» answered in the sheet only

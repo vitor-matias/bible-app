@@ -182,6 +182,7 @@ extension ChromeViewController {
     /// sends toast-action.
     func showToast(_ message: String, button: Bool = false, symbol: String? = nil, seq: Int? = nil) {
         undoFromNotes = false
+        toastFromApp = false
         // What the notes sheet's own actions say, while it stays open: over it,
         // as the page's would be under it.
         let onTap: (() -> Void)? = button ? { [weak self] in self?.plugin.send("toast-action") } : nil
@@ -241,10 +242,13 @@ extension ChromeViewController {
         guard presentedViewController == nil else { return showWaitingToastSoon() }
         waitingToast = nil
         showToast(waiting.message, symbol: waiting.symbol)
+        toastFromApp = true
     }
 
+    /// The web app takes its own down: late, when an undo's time is up, it
+    /// would take the app's down with it.
     func hideToast() {
-        toast.dismissNow()
+        if !toastFromApp { toast.dismissNow() }
         notesSheet?.toast.dismissNow()
     }
 

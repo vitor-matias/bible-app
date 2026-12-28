@@ -3,10 +3,13 @@ package org.capuchinhos.biblia.ascetic
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -42,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,11 +61,39 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import java.time.LocalDate
+import kotlinx.coroutines.delay
 import org.capuchinhos.biblia.R
 import org.capuchinhos.biblia.chrome.BibleTheme
+import org.capuchinhos.biblia.chrome.isDarkTheme
+import org.capuchinhos.biblia.chrome.readerTheme
 
 /** The day's reading to choose from, in minutes; 0 is one chapter. The same as on iOS. */
 private val READINGS = listOf(0, 5, 10, 15, 30, 60)
+
+/** Draws behind the system bars, in the reader's theme: returns it. */
+private fun ComponentActivity.themed(): String {
+    val theme = readerTheme
+    val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { device ->
+        val night = device.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        isDarkTheme(theme, night == Configuration.UI_MODE_NIGHT_YES)
+    }
+    enableEdgeToEdge(bars, bars)
+    return theme
+}
+
+/** The date, kept right with the screen left open over midnight. */
+@Composable
+private fun today(): LocalDate {
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            today = LocalDate.now()
+        }
+    }
+    return today
+}
 
 class AsceticModeActivity : ComponentActivity() {
     /** Counts the returns to this screen: the permissions are given in others. */
@@ -69,10 +101,10 @@ class AsceticModeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val theme = themed()
         val mode = AsceticMode(this)
         val choices = mode.choices()
-        setContent { BibleTheme("system") { AsceticSettings(mode, choices, resumes, ::finish, ::open) } }
+        setContent { BibleTheme(theme) { AsceticSettings(mode, choices, resumes, ::finish, ::open) } }
     }
 
     override fun onResume() {
@@ -107,7 +139,7 @@ private fun AsceticSettings(
     // The apps are blocked without it too. Coming back here shows the notification.
     val askNotification = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     // Read again as any of what it speaks of changes.
-    val status = remember(resumes, enabled, minutes, apps) {
+    val status = remember(resumes, enabled, minutes, apps, today()) {
         when {
             !canSeeUsage || !canCover -> "Falta dar permissão para bloquear apps."
             apps.isEmpty() -> "Ainda não escolheu nenhuma app."
@@ -248,11 +280,12 @@ class BlockedActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val theme = themed()
         app = nameOf(intent)
-        val toRead = AsceticMode(this).toRead
+        val mode = AsceticMode(this)
         setContent {
-            BibleTheme("system") {
+            BibleTheme(theme) {
+                val toRead = remember(today()) { mode.toRead }
                 BackHandler(onBack = ::goHome)
                 Surface(Modifier.fillMaxSize()) {
                     Column(
