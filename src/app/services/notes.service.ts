@@ -23,7 +23,7 @@ import { VerseSelectionService } from "./verse-selection.service"
 export const NOTE_KEPT_WEB =
   "Guardado neste navegador. Guarde uma cópia para não perder as notas."
 export const NOTE_KEPT_APP =
-  "Guardado neste dispositivo e nas cópias de segurança do telemóvel."
+  "Guardado neste dispositivo e nas suas cópias de segurança."
 export const noteKept = (native: { enabled: boolean }) =>
   native.enabled ? NOTE_KEPT_APP : NOTE_KEPT_WEB
 

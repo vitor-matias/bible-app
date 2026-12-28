@@ -749,6 +749,15 @@ describe("NotesService", () => {
       )
     })
 
+    // An iPad and an Android tablet said «telemóvel».
+    it("says where the note is kept in words for a phone or a tablet", async () => {
+      notes.openForSelection()
+
+      expect(lastCall(nativeChrome.showNote)[0].footnote).toBe(
+        "Guardado neste dispositivo e nas suas cópias de segurança.",
+      )
+    })
+
     it("sends no footnotes for a verse with none", async () => {
       existing = { text: "Antes", cite, updated: 1 }
       notes.openAt(verse(3))
