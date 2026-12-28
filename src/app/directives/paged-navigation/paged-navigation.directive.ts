@@ -128,7 +128,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
    * pages changed size and the observer is yet to say so: a layout read
    * before the next frame sends the browser's clamping scroll ahead of it.
    */
-  private get resizing(): boolean {
+  get resizing(): boolean {
     return (
       this.resizeTimeout !== undefined ||
       (this.observedSize !== undefined && this.size() !== this.observedSize)

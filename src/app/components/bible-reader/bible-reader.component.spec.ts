@@ -34,7 +34,10 @@ import { BehaviorSubject, of, Subject, throwError } from "rxjs"
 import type { Mock } from "vitest"
 import { page } from "vitest/browser"
 import { CHOOSE_CHAPTER, RESUME_READING } from "../../bible-canon"
-import { KeepPlaceDirective } from "../../directives/keep-place/keep-place.directive"
+import {
+  KeepPlaceDirective,
+  NOTE_MS,
+} from "../../directives/keep-place/keep-place.directive"
 import { PagedNavigationDirective } from "../../directives/paged-navigation/paged-navigation.directive"
 import { indexBookmarkLabel } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
@@ -3784,6 +3787,40 @@ describe("BibleReaderComponent", () => {
       layoutReady()
 
       expect(atTop(25, pane())).toBe(true)
+    })
+
+    // The old columns are squeezed by the time the switch is heard of.
+    it("keeps the verse read before the window narrowed, not after", async () => {
+      await turnStudyMode(true)
+      layoutReady()
+      verse(25).scrollIntoView({ block: "start" })
+      await new Promise((resolve) => setTimeout(resolve, NOTE_MS + 100))
+      vi.spyOn(window, "innerWidth", "get").mockReturnValue(390)
+      pane().style.width = "120px"
+      expect(atTop(25, pane())).toBe(false)
+
+      await turnStudyMode(false)
+
+      expect(atTop(25, drawer())).toBe(true)
+    })
+
+    it("forgets that verse once study mode is off and the text scrolls", async () => {
+      const rest = () =>
+        new Promise((resolve) => setTimeout(resolve, NOTE_MS + 100))
+      await turnStudyMode(true)
+      layoutReady()
+      verse(25).scrollIntoView({ block: "start" })
+      await rest()
+      await turnStudyMode(false)
+      await rest()
+      verse(10).scrollIntoView({ block: "start" })
+      await rest()
+      vi.spyOn(window, "innerWidth", "get").mockReturnValue(1100)
+
+      await turnStudyMode(true)
+      layoutReady()
+
+      expect(atTop(10, pane())).toBe(true)
     })
 
     it("takes a small scroll back as where the reader is", async () => {

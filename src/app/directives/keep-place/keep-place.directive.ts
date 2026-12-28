@@ -15,7 +15,7 @@ import { LAYOUT_SETTLE_MS } from "../../services/bible-reader-animation.service"
  * How often the place is noted while the text scrolls. In the longest chapter
  * a slow phone takes some 10 ms over it: often enough to drop frames at 100.
  */
-const NOTE_MS = 300
+export const NOTE_MS = 300
 
 /** The character that opens the top line, and how far that line is from the view's top. */
 interface Place {
