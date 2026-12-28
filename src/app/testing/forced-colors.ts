@@ -28,6 +28,15 @@ export async function moreContrast(active: boolean): Promise<void> {
   })
 }
 
+/** Emulates `prefers-reduced-motion: reduce`, or ends it. */
+export async function reduceMotion(active: boolean): Promise<void> {
+  await cdp().send("Emulation.setEmulatedMedia", {
+    features: active
+      ? [{ name: "prefers-reduced-motion", value: "reduce" }]
+      : [],
+  })
+}
+
 /** Emulates the page as it is printed, or ends it. */
 export async function printMedia(active: boolean): Promise<void> {
   await cdp().send("Emulation.setEmulatedMedia", {

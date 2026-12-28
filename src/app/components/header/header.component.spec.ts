@@ -43,6 +43,7 @@ import { StudyModeService } from "../../services/study-mode.service"
 import { ThemeService } from "../../services/theme.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { contrastRatio } from "../../testing/contrast"
+import { reduceMotion } from "../../testing/forced-colors"
 import {
   expectBarRing,
   expectOutlined,
@@ -1901,6 +1902,29 @@ describe("HeaderComponent", () => {
       await vi.advanceTimersByTimeAsync(1)
       fixture.detectChanges()
       expect(group().classList).toContain("hint")
+    })
+
+    // The calmer keyframes shared the others' name, and never played.
+    it("only fades with reduced motion asked for", async () => {
+      open()
+      component.hinting = true
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+      try {
+        await reduceMotion(true)
+        const [halo] = group().getAnimations()
+        const frames = (halo.effect as KeyframeEffect).getKeyframes()
+
+        expect(frames.length).toBeGreaterThan(0)
+        expect(frames.filter((frame) => "transform" in frame)).toEqual([])
+        // Nor does the ring grow: its width is one throughout.
+        const widths = frames.map((frame) =>
+          String(frame["boxShadow"]).split(" ").pop(),
+        )
+        expect(new Set(widths)).toEqual(new Set(["3px"]))
+      } finally {
+        await reduceMotion(false)
+      }
     })
 
     it("keeps playing, the halo coming round again, until the picker is used", async () => {
