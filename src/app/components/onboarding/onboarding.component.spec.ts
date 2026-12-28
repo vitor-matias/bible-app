@@ -152,6 +152,22 @@ describe("OnboardingComponent", () => {
     }
   })
 
+  // Its title took the focus, and the browser scrolled it to the middle: the
+  // picture was cut off the top, and so the start of the next steps.
+  it("opens each step at its top on a short screen", async () => {
+    await page.viewport(320, 256)
+    try {
+      create()
+      for (let step = 1; step < component.steps.length; step++) {
+        element.scrollTop = element.scrollHeight
+        component.next()
+        expect(element.scrollTop, `step ${step + 1}`).toBe(0)
+      }
+    } finally {
+      await page.viewport(800, 600)
+    }
+  })
+
   // «Seguinte» and «Saltar» were below the fold of a phone on its side.
   it("keeps its buttons in sight on a phone on its side", async () => {
     await page.viewport(740, 360)
