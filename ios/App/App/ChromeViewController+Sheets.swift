@@ -203,6 +203,7 @@ extension ChromeViewController {
                 self?.showToast(undo.message, button: true, symbol: undo.symbol)
                 self?.undoFromNotes = true
             }
+            DispatchQueue.main.async { self?.showWaitingToast() }
         })
         let sheet = UINavigationController(rootViewController: notes)
         sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet

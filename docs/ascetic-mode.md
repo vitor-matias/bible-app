@@ -11,7 +11,9 @@ they chose. Debug builds have it. **Store builds leave it out** until Apple and 
   reading before it blocks. App and extension share `AsceticState` in the app group
   `group.<app's bundle ID>`; only the app writes it. If the days can't be watched, a new
   day still blocks once the Bible is opened.
-- **Android:** `android/app/src/ascetic/`. A foreground service looks at which app is in front.
+- **Android:** `android/app/src/ascetic/`. A foreground service looks at which apps are
+  on screen. Known limit: a video already in picture-in-picture as a new day starts plays on,
+  as Android doesn't report it.
 - **Umami:** `ascetic_toggle` (`enabled`) and `ascetic_unlock` (`minutes`; 0 is a chapter).
   Never the apps chosen.
 
@@ -28,7 +30,8 @@ To build one locally: `ASCETIC_MODE=YES` on the `xcodebuild` command line, or
 `./gradlew assembleRelease -PasceticMode=true`.
 
 `sign-ipa.sh` signs the extension with its own profile (secret `IOS_ASCETIC_PROFILE_BASE64`)
-and fails if either profile lacks Family Controls or the app group. This was rehearsed with
+and fails if either profile lacks Family Controls or the app group, or the extension's
+doesn't list the signing certificate. This was rehearsed with
 stand-in profiles only; the real ones come from the Account Holder.
 
 ## Still to test on a real iPhone

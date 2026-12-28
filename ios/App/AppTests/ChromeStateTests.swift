@@ -1565,6 +1565,26 @@ final class NotesSheetToastTests: XCTestCase {
 }
 
 final class NotesSheetToastRoutingTests: XCTestCase {
+    // «Leitura feita» took «Voltar para …» down for good.
+    func testAMessageThatCanWaitKeepsTheWayBack() {
+        let chrome = ChromeViewController()
+        chrome.loadViewIfNeeded()
+        chrome.showToast("Voltar para Mateus 5,3", button: true)
+        chrome.showToastWhenFree("Leitura feita.", symbol: "lock.open")
+        XCTAssertEqual(chrome.toast.activeButton?.message, "Voltar para Mateus 5,3")
+
+        // Another way back in its place is kept too.
+        chrome.showToast("Voltar para o Índice", button: true)
+        RunLoop.main.run(until: Date() + 0.05)
+        XCTAssertEqual(chrome.toast.activeButton?.message, "Voltar para o Índice")
+
+        chrome.hideToast()
+        RunLoop.main.run(until: Date() + 0.05)
+        XCTAssertEqual(chrome.toast.accessibilityLabel, "Leitura feita.")
+        XCTAssertTrue(chrome.toastShowing)
+        XCTAssertNil(chrome.waitingToast)
+    }
+
     // A way back left on the page after «Restaurar» answered in the sheet only
     // closed when tapped: the web app had already let go of its action.
     func testAToastInTheNotesSheetTakesThePagesToastDown() {

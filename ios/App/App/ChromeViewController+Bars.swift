@@ -185,15 +185,18 @@ extension ChromeViewController {
         // What the notes sheet's own actions say, while it stays open: over it,
         // as the page's would be under it.
         let onTap: (() -> Void)? = button ? { [weak self] in self?.plugin.send("toast-action") } : nil
-        if let notes = notesSheet, let host = notes.navigationController,
-           presentedViewController === host, !host.isBeingDismissed {
+        if let notes = notesOnScreen {
             showToast(message, symbol: symbol, onTap: onTap, in: notes)
             return
         }
         // A closing sheet's Desfazer is replaced too, or `onClose` would bring it back over this toast.
         notesSheet?.toast.dismissNow()
         view.layoutIfNeeded()
-        toast.onHide = { [weak self] in self?.setToastShowing(false) }
+        toast.onHide = { [weak self] in
+            self?.setToastShowing(false)
+            // Next, as another toast may be what takes this one down.
+            DispatchQueue.main.async { self?.showWaitingToast() }
+        }
         placeToast()
         toast.show(message, symbol: symbol, onTap: onTap)
         toast.layoutIfNeeded()
@@ -205,6 +208,26 @@ extension ChromeViewController {
     func showToast(_ message: String, symbol: String?, onTap: (() -> Void)? = nil, in notes: NotesController) {
         toast.dismissNow()
         notes.showToast(message, symbol: symbol, onTap: onTap)
+    }
+
+    private var notesOnScreen: NotesController? {
+        guard let notes = notesSheet, let host = notes.navigationController,
+              presentedViewController === host, !host.isBeingDismissed else { return nil }
+        return notes
+    }
+
+    /// A message that can wait: a toast showing stays, as the way back must
+    /// until it is used or closed.
+    func showToastWhenFree(_ message: String, symbol: String) {
+        waitingToast = (message, symbol)
+        showWaitingToast()
+    }
+
+    /// To call as what was in its way goes.
+    func showWaitingToast() {
+        guard let waiting = waitingToast, !toastShowing, notesOnScreen == nil else { return }
+        waitingToast = nil
+        showToast(waiting.message, symbol: waiting.symbol)
     }
 
     func hideToast() {

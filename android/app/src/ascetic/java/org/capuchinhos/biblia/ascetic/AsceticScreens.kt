@@ -309,6 +309,9 @@ class BlockedActivity : ComponentActivity() {
 
         fun intent(context: Context, app: String): Intent = Intent(context, BlockedActivity::class.java)
             .putExtra(APP, app)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            // Covered, not left by the reader: a video app would go on in picture-in-picture.
+            .addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_NO_USER_ACTION,
+            )
     }
 }

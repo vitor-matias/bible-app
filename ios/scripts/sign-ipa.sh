@@ -39,22 +39,28 @@ if ! plutil -extract 'Entitlements.com\.apple\.developer\.associated-domains' ra
   exit 1
 fi
 
+# The SHA-1 of each certificate the profile $1 (as a plist) lists.
+certificates() {
+  INDEX=0
+  while CERT=$(plutil -extract "DeveloperCertificates.$INDEX" raw -o - "$1" 2> /dev/null); do
+    printf '%s' "$CERT" | base64 --decode | shasum -a 1 | cut -d ' ' -f 1 | tr 'a-f' 'A-F'
+    INDEX=$((INDEX + 1))
+  done
+}
+
 # A profile can list more than one certificate (the old and the new while
 # one is renewed): sign with the first whose identity is in the keychain.
 KEYCHAIN_IDENTITIES=$(security find-identity -v -p codesigning "$KEYCHAIN" |
   awk '{ print toupper($2) }')
 IDENTITY=
-INDEX=0
-while CERT=$(plutil -extract "DeveloperCertificates.$INDEX" raw -o - "$WORK/profile.plist" 2> /dev/null); do
-  SHA1=$(printf '%s' "$CERT" | base64 --decode | shasum -a 1 | cut -d ' ' -f 1 | tr 'a-f' 'A-F')
-  if printf '%s\n' "$KEYCHAIN_IDENTITIES" | grep -qxF "$SHA1"; then
-    IDENTITY=$SHA1
+for sha1 in $(certificates "$WORK/profile.plist"); do
+  if printf '%s\n' "$KEYCHAIN_IDENTITIES" | grep -qxF "$sha1"; then
+    IDENTITY=$sha1
     break
   fi
-  INDEX=$((INDEX + 1))
 done
 if [ -z "$IDENTITY" ]; then
-  echo "None of the profile's $INDEX certificate(s) has a signing identity in $KEYCHAIN." >&2
+  echo "None of the profile's certificates has a signing identity in $KEYCHAIN." >&2
   exit 1
 fi
 
@@ -103,6 +109,11 @@ if [ -d "$MONITOR" ]; then
   MONITOR_ID=$TEAM_ID.$(plutil -extract CFBundleIdentifier raw -o - "$MONITOR/Info.plist")
   if [ "$(plutil -extract Entitlements.application-identifier raw -o - "$WORK/ascetic-profile.plist")" != "$MONITOR_ID" ]; then
     echo "The extension's profile is not for $MONITOR_ID." >&2
+    exit 1
+  fi
+  # codesign would sign it all the same, and App Store Connect refuse the build.
+  if ! certificates "$WORK/ascetic-profile.plist" | grep -qxF "$IDENTITY"; then
+    echo "The extension's profile doesn't list the certificate the app is signed with: regenerate it and update IOS_ASCETIC_PROFILE_BASE64 (docs/ascetic-mode.md)." >&2
     exit 1
   fi
   for profile in profile ascetic-profile; do

@@ -151,8 +151,8 @@ class NativeChromePlugin : Plugin() {
         }
     }
 
-    /** The same snackbar, for the app's other plugins. */
-    internal fun toast(message: String) = chrome.showToast(message, button = false)
+    /** The same snackbar, for the app's other plugins: once none is showing. */
+    internal fun toast(message: String) = chrome.showToastWhenFree(message)
 
     internal val sheet: Sheet? get() = chrome.sheet
 

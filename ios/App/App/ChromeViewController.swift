@@ -525,6 +525,8 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
     var waitingSheet: (sheet: UIViewController, done: (Bool) -> Void)?
 
     var toastShowing = false
+    /// See `showToastWhenFree`.
+    var waitingToast: (message: String, symbol: String)?
 
     weak var bookmarksSheet: BookmarksController?
 

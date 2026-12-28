@@ -172,7 +172,10 @@ class ChromeController(
         // Where the web app waits for it.
         when (gone) {
             is Sheet.Bookmarks -> send("bookmarks-closed")
-            is Sheet.Notes -> send("notes-closed")
+            is Sheet.Notes -> {
+                send("notes-closed")
+                waitingToast.next()
+            }
             is Sheet.Footnotes -> send("footnotes-closed")
             is Sheet.Report -> send("report-closed")
             is Sheet.Note -> send("note-closed", JSObject().put("text", gone.text))
@@ -573,14 +576,39 @@ class ChromeController(
         toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, forward = forward)
     }
 
+    /** A message that can wait, as the way back must stay until it is used or closed. */
+    private val waitingToast = WaitingToast({ toast == null && sheet !is Sheet.Notes }) { showToast(it, button = false) }
+
+    fun showToastWhenFree(message: String) = waitingToast.say(message)
+
     /** The web app took it down: the way back it offered is gone. */
     fun hideToast() {
         toast = null
+        waitingToast.next()
     }
 
     fun toastDone(done: Toast, tapped: Boolean) {
         if (tapped) send("toast-action")
         if (toast == done) toast = null
+        waitingToast.next()
+    }
+}
+
+/** A message kept until nothing is in its way. */
+class WaitingToast(private val free: () -> Boolean, private val show: (String) -> Unit) {
+    private var message: String? = null
+
+    fun say(text: String) {
+        message = text
+        next()
+    }
+
+    /** To call as what was in the way goes. */
+    fun next() {
+        val text = message ?: return
+        if (!free()) return
+        message = null
+        show(text)
     }
 }
 

@@ -162,7 +162,7 @@ final class AsceticModePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let unlocked = AsceticMode.shared.read(seconds: seconds, chapter: chapter)
             if unlocked {
-                self.chromePlugin?.chrome?.showToast("Leitura feita. Apps desbloqueadas até amanhã.", symbol: "lock.open")
+                self.chromePlugin?.chrome?.showToastWhenFree("Leitura feita. Apps desbloqueadas até amanhã.", symbol: "lock.open")
             }
             call.resolve(["unlocked": unlocked, "minutes": AsceticMode.shared.minutes])
         }
