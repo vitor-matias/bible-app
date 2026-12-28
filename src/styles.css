@@ -1523,6 +1523,74 @@ html:has(bible-reader .index-page > .mat-drawer-opened) {
   scrollbar-gutter: stable;
 }
 
+/* A printed chapter is its whole text and the copyright notice, in either view
+   or study mode, black on white from the dark theme too. On screen it scrolls
+   in a box, or sideways in columns, and only what showed was printed. */
+@media print {
+  html:has(bible-reader) {
+    color-scheme: light;
+    --background-color: #fff !important;
+    --text-color: #000 !important;
+    --text-secondary: #8b3a2e !important;
+    --text-marker: #8b3a2e !important;
+  }
+
+  html:has(bible-reader) .cdk-overlay-container,
+  bible-reader
+    :is(
+      .reader-header,
+      .mat-drawer,
+      .mat-drawer-backdrop,
+      .chapter-card,
+      .floating-nav-button,
+      app-auto-scroll-controls,
+      verse-selection-bar,
+      .study-rail,
+      .study-aside,
+      .study-resizer,
+      study-beside
+    ),
+  /* What keeps the last page whole (PagedNavigationDirective), far to the right. */
+  bible-reader .paged-view-container > :not(.paged-view) {
+    display: none !important;
+  }
+
+  bible-reader
+    :is(
+      .text-container,
+      .bookSelectorContainer,
+      .mat-drawer-content,
+      .paged-view-container,
+      .bookBlock,
+      .study-layout,
+      .study-column,
+      .study-pane
+    ) {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    columns: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Where poetry's verse numbers hang. */
+  bible-reader .bookBlock > .chapterBlock {
+    padding-inline: var(--reader-side-margin) !important;
+  }
+
+  bible-reader :is(.copyright-footer, .study-footer) {
+    position: static !important;
+    visibility: visible !important;
+    width: auto !important;
+    margin: 16px 0 0 !important;
+    background: none !important;
+    color: #000 !important;
+  }
+}
+
 /* A printed index is its themes alone. */
 @media print {
   bible-reader .text-container:has(> .index-page) > .reader-header,

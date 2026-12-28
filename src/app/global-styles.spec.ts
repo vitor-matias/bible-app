@@ -6,7 +6,7 @@ import { provideNoopAnimations } from "@angular/platform-browser/animations"
 import { page } from "vitest/browser"
 import { RIBBON_COLORS } from "./services/bookmark-ribbons.service"
 import { contrastRatio, paint } from "./testing/contrast"
-import { moreContrast } from "./testing/forced-colors"
+import { moreContrast, printMedia } from "./testing/forced-colors"
 import { accent, cssColor, inLook } from "./testing/selected-state"
 
 // Rules in src/styles.css that reach across components.
@@ -63,6 +63,55 @@ describe("global styles", () => {
 
       expect(faces.length).toBeGreaterThan(0)
       expect(faces.every((face) => face.display === "block")).toBe(true)
+    }
+  })
+
+  // Study mode's columns scroll in a box a screen high: that much was printed.
+  it("prints study mode's text and notice alone, from the dark theme too", async () => {
+    const box = "display:flex;height:300px;overflow:hidden"
+    const reader = document.createElement("bible-reader")
+    reader.innerHTML = `
+      <div class="text-container study-active" style="${box}">
+        <div class="reader-header">.</div>
+        <div class="study-layout" style="${box}">
+          <div class="study-rail">.</div>
+          <div class="study-resizer">.</div>
+          <div class="study-column" style="${box}">
+            <div class="study-pane" style="${box}">
+              <div class="bookBlock study-text"><div class="chapterBlock">
+                <p style="height:2000px">.</p>
+              </div></div>
+            </div>
+            <study-beside>.</study-beside>
+          </div>
+          <div class="study-aside">.</div>
+          <footer class="study-footer">©</footer>
+        </div>
+      </div>`
+    document.body.append(reader)
+    try {
+      await printMedia(true)
+      const seen = (selector: string) =>
+        reader.querySelector(selector)?.checkVisibility()
+      for (const chrome of [
+        ".reader-header",
+        ".study-rail",
+        ".study-resizer",
+        "study-beside",
+        ".study-aside",
+      ]) {
+        expect(seen(chrome), chrome).toBe(false)
+      }
+      expect(seen("p")).toBe(true)
+      expect(seen("footer")).toBe(true)
+      expect(document.documentElement.scrollHeight).toBeGreaterThan(2000)
+      inLook({ dark: true, native: false }, () => {
+        expect(cssColor("var(--text-color)")).toBe("rgb(0, 0, 0)")
+        expect(cssColor("var(--background-color)")).toBe("rgb(255, 255, 255)")
+      })
+    } finally {
+      await printMedia(false)
+      reader.remove()
     }
   })
 

@@ -69,6 +69,7 @@ import {
   ToastService,
 } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+import { printMedia } from "../../testing/forced-colors"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import {
   BibleReaderComponent,
@@ -2855,6 +2856,79 @@ describe("BibleReaderComponent", () => {
           await page.viewport(800, 600)
         }
       })
+
+      /** The reader at a size, in the real drawer, with arrows and `tall` px of text. */
+      async function readerAt(
+        [w, h]: [number, number],
+        viewMode: "scrolling" | "paged",
+        tall = 2000,
+      ): Promise<HTMLElement> {
+        document.body.classList.remove("native-chrome")
+        document.documentElement.style.scrollbarWidth = "none"
+        await page.viewport(w, h)
+        await vi.waitFor(() =>
+          expect([innerWidth, innerHeight]).toEqual([w, h]),
+        )
+        TestBed.resetTestingModule()
+        await setUpTestBed({ imports: [MatSidenavModule] })
+        fixture = TestBed.createComponent(BibleReaderComponent, {
+          inferTagName: true,
+        })
+        component = fixture.componentInstance
+        const host = fixture.nativeElement as HTMLElement
+        host.style.cssText =
+          "display:block;padding-top:var(--app-header-height)"
+        render(viewMode)
+        vi.spyOn(component, "canGoPrevious", "get").mockReturnValue(true)
+        vi.spyOn(component, "canGoNext", "get").mockReturnValue(true)
+        ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+        fixture.detectChanges()
+        const text = document.createElement("div")
+        text.className = "tall"
+        text.style.height = `${tall}px`
+        host.querySelector(".chapterBlock")?.append(text)
+        await document.fonts.ready
+        return host
+      }
+
+      async function leaveReader(): Promise<void> {
+        document.documentElement.style.scrollbarWidth = ""
+        await page.viewport(800, 600)
+      }
+
+      // One page came out, cut mid-chapter, with the arrows on it.
+      it.each(["paged", "scrolling"] as const)(
+        "print the whole chapter and the notice from the %s view",
+        async (viewMode) => {
+          try {
+            const host = await readerAt([800, 600], viewMode)
+            await printMedia(true)
+            const at = (selector: string) =>
+              host.querySelector(selector) as HTMLElement
+            const text = at(".tall").getBoundingClientRect()
+
+            // In one column, with nothing around it to cut it.
+            expect(text.height).toBe(2000)
+            expect(document.documentElement.scrollHeight).toBeGreaterThan(2000)
+            expect(document.documentElement.scrollWidth).toBe(800)
+            const notice = at(".copyright-footer")
+            expect(notice.checkVisibility()).toBe(true)
+            expect(notice.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+              text.bottom,
+            )
+            for (const chrome of [
+              ".reader-header",
+              ".prev-chapter",
+              ".next-chapter",
+            ]) {
+              expect(at(chrome).checkVisibility(), chrome).toBe(false)
+            }
+          } finally {
+            await printMedia(false)
+            await leaveReader()
+          }
+        },
+      )
 
       it("keep only the footer's room in the apps, which draw no arrows", () => {
         document.body.classList.add("native-chrome")
