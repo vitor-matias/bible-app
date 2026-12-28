@@ -406,6 +406,33 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(chrome.shareSource(for: nil), chrome.moreItem)
     }
 
+    // Raised again on the page without its number, a ✕ heard late would
+    // have closed whatever toast had taken its place.
+    func testTheDesfazerKeepsItsNumberFromTheNotesSheetToThePage() {
+        let chrome = ChromeViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        var closed: [Int?] = []
+        let listener = CAPPluginCall(callbackId: "1", methodName: "addListener", options: [:], success: { result, _ in
+            if result?.data?["id"] as? String == "toast-closed" { closed.append(result?.data?["seq"] as? Int) }
+        }, error: { _ in })!
+        chrome.plugin.addEventListener("action", listener: listener)
+        let state = NotesSheetState(CAPPluginCall(callbackId: "2", methodName: "showNotes", options: [:],
+                                                  success: { _, _ in }, error: { _ in })!)
+        chrome.presentNotes(state) { _ in }
+        chrome.showToast("Nota apagada", button: true, seq: 7)
+
+        chrome.dismiss(animated: false)
+        let raised = expectation(for: NSPredicate { _, _ in chrome.toast.activeButton != nil }, evaluatedWith: nil)
+        wait(for: [raised], timeout: 5)
+        let late = chrome.toast.onClose
+        chrome.showToast("Voltar para o Índice", button: true, seq: 8)
+        late?()
+
+        XCTAssertEqual(closed, [7])
+    }
+
     // The swap is animated: the passage button was still on screen as the tip
     // was asked for again, and it came back over the selection's bar.
     func testNoPassageHintWhileVersesAreChosen() {

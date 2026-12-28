@@ -510,6 +510,35 @@ describe("VerseSelectionBarComponent", () => {
       text.remove()
     })
 
+    // The reader scrolled on within the 300 ms and was pulled back.
+    it.each(["wheel", "pointerdown", "keydown"])(
+      "leaves a reader who moves on as the resize settles (%s)",
+      async (type) => {
+        create()
+        const text = document.createElement("div")
+        text.className = "mat-drawer-content"
+        text.style.cssText = "position: fixed; inset: 0; overflow: auto"
+        text.innerHTML = `<div style="height: 900px"></div>
+          <verse id="79" style="display: block; height: 50px"></verse>
+          <div style="height: 900px"></div>`
+        document.body.append(text)
+        const own = { ...verses[0], number: 79 }
+        selection.setChapter(book, 1, [own])
+        text.scrollTop = 800
+        selection.choose([own.number])
+        fixture.detectChanges()
+        await fixture.whenStable()
+
+        window.dispatchEvent(new Event("resize"))
+        text.dispatchEvent(new Event(type, { bubbles: true }))
+        text.scrollTop = 1200
+        await new Promise((resolve) => setTimeout(resolve, 350))
+
+        expect(text.scrollTop).toBe(1200)
+        text.remove()
+      },
+    )
+
     // The apps draw their own bar, over the bottom inset: nothing scrolled.
     it("uncovers the verse from the apps' bar", async () => {
       create(true)

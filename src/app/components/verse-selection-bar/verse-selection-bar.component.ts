@@ -13,7 +13,7 @@ import {
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
-import { fromEvent } from "rxjs"
+import { fromEvent, merge } from "rxjs"
 import { AnalyticsService } from "../../services/analytics.service"
 import { MARK_COLORS } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
@@ -61,6 +61,21 @@ export class VerseSelectionBarComponent {
       .subscribe(() => {
         // Not while a resize is being put right: its own scrolls come first.
         if (this.resized === undefined) this.noteView()
+      })
+    // The reader moving on as a resize is put right wins over it.
+    merge(
+      ...["wheel", "pointerdown", "keydown"].map((type) =>
+        fromEvent(this.document, type, { capture: true, passive: true }),
+      ),
+    )
+      .pipe(takeUntilDestroyed())
+      .subscribe((event) => {
+        // Ctrl with the wheel zooms: that is the resize itself.
+        if (event.type === "wheel" && (event as WheelEvent).ctrlKey) return
+        if (this.resized === undefined) return
+        clearTimeout(this.resized)
+        this.resized = undefined
+        this.noteView()
       })
     // The offsets that clear the bar (src/styles.css) read its height from
     // --selection-bar-height, whose CSS values are for the bar across the
