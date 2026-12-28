@@ -3001,19 +3001,45 @@ describe("VerseComponent", () => {
     describe("in forced colours", () => {
       afterEach(() => forceColors(false))
 
-      // The tint is dropped: an underline in Highlight is the choice.
-      it("underlines a chosen verse in Highlight, with no tint", async () => {
+      /** A chosen verse's text, in forced colours. */
+      const chosen = async () => {
         const host = render()
         const run = host.querySelector(".verseRun:not(:empty)") as HTMLElement
         number().click()
         fixture.detectChanges()
         await forceColors(true)
+        return getComputedStyle(run)
+      }
 
-        const chosen = getComputedStyle(run)
-        expect(chosen.backgroundImage).toBe("none")
-        expect(chosen.textDecorationLine).toBe("underline")
-        expect(chosen.textDecorationColor).toBe(systemColor("Highlight"))
+      // The tint is dropped. An underline in its place looked the same as a
+      // highlight's, and over one hid which of the four it was.
+      it("shows a chosen verse as the system's selection", async () => {
+        const style = await chosen()
+
+        expect(style.backgroundImage).toContain(systemColor("Highlight"))
+        expect(style.color).toBe(systemColor("HighlightText"))
+        expect(style.textDecorationLine).toBe("none")
       })
+
+      it.each([
+        ["yellow", "solid"],
+        ["blue", "dotted"],
+        ["orange", "dashed"],
+        ["purple", "double"],
+      ] as const)(
+        "keeps a chosen %s verse's %s underline",
+        async (color, line) => {
+          vi.spyOn(TestBed.inject(MarksService), "colorOf").mockReturnValue(
+            color,
+          )
+          const style = await chosen()
+
+          expect(style.backgroundImage).toContain(systemColor("Highlight"))
+          expect(style.textDecorationLine).toBe("underline")
+          expect(style.textDecorationStyle).toBe(line)
+          expect(style.textDecorationColor).toBe(systemColor("HighlightText"))
+        },
+      )
     })
 
     // The notes icon's target covered the whole number of a verse with notes

@@ -463,13 +463,18 @@ a.references::after {
   text-decoration: none;
 }
 
-/* Forced colours drop the tint: the choice is an underline in Highlight. */
+/* Forced colours drop the tint: the choice is the system's own selection, so
+   the underline is left to say the verse is highlighted, and in which colour.
+   Unadjusted, or the plate behind the text would cover the fill. */
 @media (forced-colors: active) {
+  :host(.verse-selected) {
+    --mark-line: HighlightText;
+  }
+
   :host(.verse-selected) .verseRun:not(.verseText) {
-    background-image: none;
-    text-decoration: underline 0.1em Highlight;
-    text-underline-offset: 0.25em;
-    text-decoration-skip-ink: none;
+    forced-color-adjust: none;
+    background-image: linear-gradient(Highlight, Highlight);
+    color: HighlightText;
   }
 
   :host(.verse-selected) .verseNumber {

@@ -1851,6 +1851,18 @@ describe("HeaderComponent", () => {
     })
   })
 
+  // Forced colours paint a border's clear sides: the ▾ was a dash.
+  it("cuts the passage's arrows to a triangle, whatever the colours", () => {
+    fixture.detectChanges()
+    const button = (fixture.nativeElement as HTMLElement).querySelector(
+      ".bookSelectorButton .mat-button-toggle-button",
+    ) as HTMLElement
+
+    expect(getComputedStyle(button, "::after").clipPath).toBe(
+      "polygon(0px 0px, 100% 0px, 50% 100%)",
+    )
+  })
+
   describe("the hint that the passage is a button", () => {
     const group = () =>
       (fixture.nativeElement as HTMLElement).querySelector(

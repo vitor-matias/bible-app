@@ -212,6 +212,8 @@ mat-icon {
   border: 4px solid transparent;
   border-top-color: antiquewhite;
   border-bottom: 0;
+  /* Forced colours paint the clear sides too: a dash. */
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
 .cycle-wrapper {
