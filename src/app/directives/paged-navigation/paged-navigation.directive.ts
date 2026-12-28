@@ -572,7 +572,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     // window takes long enough for a resize to come before it rests.
     this.noteAnchor(page)
     this.setTarget(page)
-    this.container.scrollTo({ left: page * advanceWidth, behavior: "smooth" })
+    this.scrollPages(page * advanceWidth, "smooth")
   }
 
   private setTarget(page: number | undefined): void {
@@ -591,10 +591,9 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     this.drag = undefined
     const block = this.bookBlock
     if (!block?.style.transform) return
-    const reduced = window.matchMedia?.(
-      "(prefers-reduced-motion: reduce)",
-    ).matches
-    block.style.transition = reduced ? "none" : "transform 0.3s ease-out"
+    block.style.transition = reducedMotion()
+      ? "none"
+      : "transform 0.3s ease-out"
     block.style.transform = ""
   }
 
@@ -636,9 +635,14 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
       0,
       this.container.scrollWidth - this.container.clientWidth,
     )
+    this.scrollPages(Math.min(page * advanceWidth, maxScroll), behavior)
+  }
+
+  /** Every scroll to a page: no sliding with reduced motion asked for. */
+  private scrollPages(left: number, behavior: ScrollBehavior): void {
     this.container.scrollTo({
-      left: Math.min(page * advanceWidth, maxScroll),
-      behavior,
+      left,
+      behavior: reducedMotion() ? "instant" : behavior,
     })
   }
 
@@ -674,10 +678,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
 
     this.setTarget(undefined)
     const pageIndex = Math.round(scrollLeft / advanceWidth)
-    this.container.scrollTo({
-      left: pageIndex * advanceWidth,
-      behavior: "smooth",
-    })
+    this.scrollPages(pageIndex * advanceWidth, "smooth")
   }
 
   /**
@@ -783,6 +784,9 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     }, MUTATION_DEBOUNCE_MS)
   }
 }
+
+const reducedMotion = (): boolean =>
+  !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
 /**
  * How far content follows a finger `overshoot` px past an edge of a

@@ -96,6 +96,27 @@ describe("PagedNavigationDirective", () => {
     expect(hostComponent.directive).toBeTruthy()
   })
 
+  // Pages slid under the finger's tap with reduced motion asked for.
+  it("turns pages without sliding when reduced motion is asked for", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({ matches: query.includes("reduced-motion") }) as MediaQueryList,
+    )
+    const { directive, block } = hostComponent
+    vi.spyOn(container, "scrollWidth", "get").mockReturnValue(1000)
+    vi.spyOn(container, "clientWidth", "get").mockReturnValue(100)
+    stubWidth(block.nativeElement, 100)
+
+    directive.nextPage()
+    directive.prevPage()
+    directive.scrollToPage(block.nativeElement)
+
+    const behaviors = vi
+      .mocked(container.scrollTo)
+      .mock.calls.map(([options]) => (options as ScrollToOptions).behavior)
+    expect(behaviors).toEqual(["instant", "instant", "instant"])
+  })
+
   describe("the wheel", () => {
     const wheel = (init: WheelEventInit) => {
       const event = new WheelEvent("wheel", { cancelable: true, ...init })
