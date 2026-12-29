@@ -1073,6 +1073,27 @@ describe("NotesService", () => {
       expect(marks.setNote).toHaveBeenCalledTimes(2)
     })
 
+    it("tries again when the sheet closed before the refusal came", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      let refuse: (reason: Error) => void = () => {}
+      marks.setNote.mockReturnValueOnce(
+        new Promise<boolean>((_, reject) => {
+          refuse = reject
+        }),
+      )
+      notes.edit(verse(3), vi.fn())
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-input", text: "" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+
+      document.dispatchEvent(new Event("visibilitychange"))
+      actions.next({ id: "note-closed", text: "" })
+      refuse(new Error("quota"))
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(marks.setNote).toHaveBeenCalledTimes(2)
+    })
+
     it("saves what is typed at once as the app goes to the background", async () => {
       await open()
       actions.next({ id: "note-input", text: "Agora" })

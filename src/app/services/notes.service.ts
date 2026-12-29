@@ -370,6 +370,8 @@ export class NotesService {
       // Refused, it is still to be erased: here again, or as the sheet closes.
       const retry = () => {
         saved = undefined
+        // Closed meanwhile: once more, unless a later sheet has taken over.
+        if (session.closed && this.session === session) erase()
       }
       if (!typed.trim() && saved !== "" && erase(retry)) {
         clearTimeout(timer)
