@@ -1050,38 +1050,45 @@ export class SearchComponent {
     // "Sl 94 (95), 1-2": with both numbers, a leaflet names one psalm, wherever
     // in its list: each is read from between its semicolons.
     const paired: PairedPsalm[] = []
-    const segments = query.split(";")
-    const unpaired = segments
-      .map((segment, i) => {
-        const pair = parsePsalmPair(segment)
-        const book = pair
-          ? this.bookService.findTypedBook(pair.book, { fullName: true })
-          : null
-        if (!pair || book?.id !== PSALMS_BOOK_ID) return segment
-        // Another reference after only a space stays apart from the number.
-        const rest = this.referenceService.asTyped(pair.rest)
-        const next =
-          /^\p{L}/u.test(rest) &&
-          this.referenceService
-            .extract(rest)
-            .some((r) => this.bookService.findTypedBook(r.book))
-        const before = this.referenceService.asTyped(
-          segments.slice(0, i).join(";"),
-        )
-        paired.push({
-          psalm: pair.psalm,
-          verse: pair.verse,
-          own: next
-            ? segment.slice(0, segment.indexOf(")") + 1).trim()
-            : segment.trim(),
-          at: i ? this.referenceService.extract(before).length : 0,
-        })
-        const named = next
-          ? `${pairedReference({ ...pair, rest: "" }, book.abrv)} ${pair.rest}`
-          : pairedReference(pair, book.abrv)
-        return (i ? " " : "") + named
+    // Each segment as it will be read, so that the ones after count the same.
+    const rewritten: string[] = []
+    for (const [i, segment] of query.split(";").entries()) {
+      const pair = parsePsalmPair(segment)
+      const book = pair
+        ? this.bookService.findTypedBook(pair.book, { fullName: true })
+        : null
+      if (!pair || book?.id !== PSALMS_BOOK_ID) {
+        rewritten.push(segment)
+        continue
+      }
+      // Another reference after only a space or a comma stays apart.
+      const rest = pair.rest.replace(/^[,:.]\s*/, "")
+      const after = this.referenceService.asTyped(rest)
+      const numbered = /^[1-3]\s*\p{L}/u.test(rest)
+      const next =
+        (numbered || /^\p{L}/u.test(rest)) &&
+        this.referenceService
+          .extract(after)
+          .some(
+            (r) =>
+              (!numbered || r.index === 0) &&
+              this.bookService.findTypedBook(r.book),
+          )
+      const before = this.referenceService.asTyped(rewritten.join(";"), [])
+      paired.push({
+        psalm: pair.psalm,
+        verse: pair.verse,
+        own: next
+          ? segment.slice(0, segment.indexOf(")") + 1).trim()
+          : segment.trim(),
+        at: i ? this.referenceService.extract(before).length : 0,
       })
-      .join(";")
+      const named = next
+        ? `${pairedReference({ ...pair, rest: "" }, book.abrv)}; ${rest}`
+        : pairedReference(pair, book.abrv)
+      rewritten.push((i ? " " : "") + named)
+    }
+    const unpaired = rewritten.join(";")
     const text = this.referenceService.asTyped(unpaired, unread)
     const references = this.referenceService.extract(text)
 

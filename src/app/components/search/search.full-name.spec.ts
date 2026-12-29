@@ -372,6 +372,15 @@ describe("SearchComponent, a book's full name in a reference", () => {
       "Gn 1,1; Sl 104(103) Jo 3,16",
       ["Génesis 1,1", "Salmo 104 (103)", "João 3,16"],
     ],
+    // A later pair counts what comes before it as it is read.
+    [
+      "Sl 72(71),1-2.7; Sl 96(95),1-2",
+      ["Salmo 72 (71),1-2.7", "Salmo 96 (95),1-2"],
+    ],
+    [
+      "Is 12,1; Sl 23 (22) 1 Cor 13,4",
+      ["Isaías 12,1", "Salmo 23 (22)", "1 Coríntios 13,4"],
+    ],
     // A dot after a book's number, and one between two references.
     ["1. Samuel 3", ["1 Samuel 3"]],
     ["1. Sm 3", ["1 Samuel 3"]],
@@ -391,6 +400,16 @@ describe("SearchComponent, a book's full name in a reference", () => {
       labels.map((label) => `Abrir ${label}`),
     )
     expect(component.unreadNote).toBe("")
+  })
+
+  it("keeps a pair after a piece it cannot read", () => {
+    component.onTyping("Ex 3; 1 Sem 3,1-10; Sl 23 (22)")
+
+    expect(component.passageSuggestions.map((s) => s.label)).toEqual([
+      "Abrir Êxodo 3",
+      "Abrir Salmo 23 (22)",
+    ])
+    expect(component.unreadNote).toBe("Não reconheço: 1 Sem 3,1-10")
   })
 
   it("pairs a psalm by its own entry, not by its number", () => {
