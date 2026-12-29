@@ -4,11 +4,16 @@ import { TestBed } from "@angular/core/testing"
 import { ActivatedRoute, convertToParamMap, Router } from "@angular/router"
 import { of } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
+import { BibleReferenceService } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { ReverseReferencesService } from "../../services/reverse-references.service"
 import { SearchService } from "../../services/search.service"
-import { SearchMemoryService } from "../../services/search-memory.service"
+import {
+  REOPEN_SEARCH,
+  SearchMemoryService,
+  type SearchSnapshot,
+} from "../../services/search-memory.service"
 import { ToastService } from "../../services/toast.service"
 import { createSpyObj } from "../../testing/spy-obj"
 import { SearchComponent } from "./search.component"
@@ -37,6 +42,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["isa", "Is", "Isaías", "Livro do Profeta Isaías", 66],
     ["sng", "Ct", "Cântico dos Cânticos", "Cântico dos Cânticos", 8],
     ["jer", "Jr", "Jeremias", "Livro do Profeta Jeremias", 52],
+    ["eph", "Ef", "Efésios", "Carta aos Efésios", 6],
   ].map(([id, abrv, shortName, name, chapterCount]) => ({
     id,
     abrv,
@@ -473,6 +479,55 @@ describe("SearchComponent, a book's full name in a reference", () => {
     expect(TestBed.inject(SearchMemoryService).list).toBe(list)
     component.ngOnDestroy()
     expect(TestBed.inject(SearchMemoryService).list).toBe(list)
+  })
+
+  it.each(["Mt 5,1-12, 6,1-6", "Gn 1,1-5, 3,1", "Jo 3,16-18, 1. Cor 13,4"])(
+    "makes no chapter range of «%s»",
+    (typed) => {
+      const tidied = TestBed.inject(BibleReferenceService).tidyTyped(typed)
+
+      expect(tidied).toBe(typed)
+    },
+  )
+
+  // The header's button, on the list a passage was opened from.
+  it("reopens the list, under its own filter, opening nothing", async () => {
+    const memory = TestBed.inject(SearchMemoryService)
+    memory.last = { term: "amor", books: "luk" } as SearchSnapshot
+    memory.list = "Jo 3,16; Lc 1"
+    const query = convertToParamMap({ q: memory.list })
+    Object.assign(TestBed.inject(ActivatedRoute), {
+      queryParamMap: of(query),
+      snapshot: { queryParamMap: query },
+    })
+    Object.assign(TestBed.inject(Router), {
+      currentNavigation: () => ({ extras: { info: REOPEN_SEARCH } }),
+    })
+
+    const fixture = TestBed.createComponent(SearchComponent)
+    fixture.detectChanges()
+
+    const reopened = fixture.componentInstance
+    await vi.waitFor(() =>
+      expect(reopened.passageSuggestions.map((s) => s.label)).toEqual([
+        "Abrir João 3,16",
+        "Abrir Lucas 1",
+      ]),
+    )
+    expect(reopened.fieldValue).toBe(memory.list)
+    expect(reopened.books).toBe("")
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it("lets the list go once the field is emptied", async () => {
+    const memory = TestBed.inject(SearchMemoryService)
+    component.onTyping("Jo 3,16; Lc 1")
+    await component.onSearchSubmit("Jo 3,16; Lc 1")
+
+    component.onTyping("")
+    component.ngOnDestroy()
+
+    expect(memory.list).toBe("")
   })
 
   it("keeps a pair after a piece it cannot read", () => {

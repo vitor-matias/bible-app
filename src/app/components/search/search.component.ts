@@ -542,7 +542,9 @@ export class SearchComponent {
         this.books = back
           ? this.entryBooks
           : reopened
-            ? (this.memory.last?.books ?? "")
+            ? ((sharedQuery === this.memory.list
+                ? this.memory.listBooks
+                : this.memory.last?.books) ?? "")
             : (entry?.books ?? "")
         this.urlBooks = this.books
         if ((back || reopened) && this.restore(sharedQuery)) {
@@ -2092,6 +2094,7 @@ export class SearchComponent {
     if (list) {
       this.keepQueryInUrl(list, this.books)
       this.memory.list = list
+      this.memory.listBooks = this.books
     }
     // «Is», searched at a pause on the way to «Is 8,23», is no search to go
     // back to.

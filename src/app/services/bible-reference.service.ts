@@ -249,8 +249,14 @@ export class BibleReferenceService {
   tidyTyped(typed: string): string {
     let tidy = typed
       .replace(/(\p{L}\.?\s*\d{1,3}|\))\s*,?\s*vv?\.\s*(?=\d)/giu, "$1,")
-      .replace(/(\p{L}+)\.(?=\s*\d)/gu, (dotted, name: string) =>
-        this.bookService.findTypedBook(name) ? `${name} ` : dotted,
+      .replace(
+        /(\d?)(\p{L}+)\.(?=\s*\d)/gu,
+        // Not a verse's parts: the "ef." of "5ef.8" is no Efésios.
+        (dotted, digit: string, name: string) =>
+          !(digit && /^[a-f]+$/i.test(name)) &&
+          this.bookService.findTypedBook(name)
+            ? `${digit}${name} `
+            : dotted,
       )
       // More verses of the chapter: "13-16 e vv. 43-48", "3,16; vv. 18".
       .replace(
@@ -258,7 +264,7 @@ export class BibleReferenceService {
         "$1.",
       )
       .replace(
-        /(\p{L}\.?\s*)(\d{1,3})\s*,\s*(\d{1,3}[a-f]{0,4})(\s*[-\u2010-\u2015\u2212]\s*)(\d{1,3})\s*,\s*(\d{1,3}[a-f]{0,4})(?![\da-z]|\s*\.?\s*[ªº]|\s*(?!e(?!\p{L}))\p{L})/giu,
+        /(\p{L}\.?\s*)(\d{1,3})\s*,\s*(\d{1,3}[a-f]{0,4})(\s*[-\u2010-\u2015\u2212]\s*)(\d{1,3})\s*,\s*(?![1-3]\s*\.\s*\p{L})(\d{1,3}[a-f]{0,4})(?![\da-z]|\s*[,:]\d|\s*\.?\s*[ªº]|\s*(?!e(?!\p{L}))\p{L})/giu,
         (whole, book, chapter, verse, dash, end, last) => {
           // "3-10, 12" is a list of verses, which ascends; a second chapter
           // comes after the first, and leaflets space the dash before it.

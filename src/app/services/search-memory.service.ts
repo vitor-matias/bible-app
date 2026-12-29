@@ -34,6 +34,8 @@ export class SearchMemoryService {
   last: SearchSnapshot | null = null
   /** A list of passages opened from since, which the button reopens instead. */
   list = ""
+  /** The book filter it was opened under. */
+  listBooks = ""
   /** The book page the search for `term` was opened from. */
   origin: { term: string; from: string } | null = null
 }
