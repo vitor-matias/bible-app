@@ -1167,6 +1167,12 @@ describe("BibleReferenceService", () => {
     })
 
     // Cut at «c», "3cd-4" was verse 3 alone, and what followed another psalm.
+    it("keeps the cited book across a d-f half-verse", () => {
+      const out = service.extract("Sl 98,1.2d; 99,1", "jhn", 3)
+
+      expect(out.at(-1)).toMatchObject({ book: "Sl", chapter: 99 })
+    })
+
     it('reads half-verses past "c": "Sl 98,1.2-3ab.3cd-4.5-6"', () => {
       const out = service.extract("Sl 98,1.2-3ab.3cd-4.5-6")
       expect(out.length).toBe(1)
