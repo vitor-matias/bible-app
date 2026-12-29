@@ -358,7 +358,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
       ["Lucas 1", "1 Coríntios 13,4"],
     ],
     ["Gn 1,1 até 2,4", ["Génesis 1,1", "Génesis 2,4"]],
-    ["Is 12,1ab.2cd.3", ["Isaías 12,1-2"]],
+    ["Is 12,1ab.2cd.3", ["Isaías 12,1-3"]],
     // A dot after a book's number, and one between two references.
     ["1. Samuel 3", ["1 Samuel 3"]],
     ["1. Sm 3", ["1 Samuel 3"]],

@@ -806,7 +806,10 @@ export class SearchComponent {
    * ("1Cor 13,4; 4,1" offers "1Cor 4,1").
    */
   private suggestPassages(query: string, unread: string[]): Offer[] {
-    const { text, target, references } = this.resolvePassage(query, unread)
+    const { text, target, references, paired } = this.resolvePassage(
+      query,
+      unread,
+    )
     const first = target && this.suggestPassage(target, query)
     // Return opens the first: no other offer when it can't be opened.
     if (!first) return []
@@ -817,9 +820,10 @@ export class SearchComponent {
       const words = text
         .slice(ref.index, references[i + 1]?.index)
         .replace(/[\s;,.]+$/, "")
-      const own = ref.match.startsWith(ref.book)
-        ? words
-        : `${ref.book} ${words}`
+      // A psalm cited with both numbers keeps them, or it would be asked which.
+      const own =
+        paired.get(ref.chapter)?.own ??
+        (ref.match.startsWith(ref.book) ? words : `${ref.book} ${words}`)
       const next = this.resolvePassage(own).target
       const offer = next && this.suggestPassage(next, own)
       if (offer && !offers.some(({ label }) => label === offer.label)) {
@@ -1029,26 +1033,32 @@ export class SearchComponent {
     text: string
     target: PassageTarget | null
     references: BibleReference[]
+    paired: Map<number, { verse?: number; own: string }>
   } {
-    // "Sl 94 (95), 1-2": with both numbers, a leaflet names one psalm.
-    const pair = parsePsalmPair(query)
-    const pairBook = pair
-      ? this.bookService.findTypedBook(pair.book, { fullName: true })
-      : null
-    const pairedPsalm = !!pair && pairBook?.id === PSALMS_BOOK_ID
-    const text = this.referenceService.asTyped(
-      pair && pairedPsalm && pairBook
-        ? pairedReference(pair, pairBook.abrv)
-        : query,
-      unread,
-    )
+    // "Sl 94 (95), 1-2": with both numbers, a leaflet names one psalm, wherever
+    // in its list: each is read from between its semicolons.
+    const paired = new Map<number, { verse?: number; own: string }>()
+    const unpaired = query
+      .split(";")
+      .map((segment, i) => {
+        const pair = parsePsalmPair(segment)
+        const book = pair
+          ? this.bookService.findTypedBook(pair.book, { fullName: true })
+          : null
+        if (!pair || book?.id !== PSALMS_BOOK_ID) return segment
+        paired.set(pair.psalm, { verse: pair.verse, own: segment.trim() })
+        return (i ? " " : "") + pairedReference(pair, book.abrv)
+      })
+      .join(";")
+    const text = this.referenceService.asTyped(unpaired, unread)
     const references = this.referenceService.extract(text)
 
     let target: PassageTarget | null = null
     if (references.length > 0) {
       // A well-formed Bible reference jumps straight into the reader instead
       // of going through the broader full-text search results flow.
-      target = this.passageTarget(references[0], pairedPsalm)
+      const { chapter } = references[0]
+      target = this.passageTarget(references[0], paired.has(chapter))
     } else {
       // The query is a book's name or abbreviation, or an introduction's
       // ("Pentateuco"), though a book comes first: "Joao" is João.
@@ -1056,20 +1066,16 @@ export class SearchComponent {
       const book =
         this.bookService.findTypedBook(name) ?? this.bookService.findBook(name)
       if (book && book.id !== "about") {
-        target = { book, chapter: 1, pairedPsalm, bookOnly: true }
+        target = { book, chapter: 1, pairedPsalm: false, bookOnly: true }
       }
     }
 
     // "Sl 115 (116B)" names the second half of this edition's 116.
-    if (
-      target &&
-      pairedPsalm &&
-      pair?.verse &&
-      target.verseStart === undefined
-    ) {
-      target.verseStart = pair.verse
+    const half = target?.pairedPsalm && paired.get(target.chapter)?.verse
+    if (target && half && target.verseStart === undefined) {
+      target.verseStart = half
     }
-    return { text, target, references }
+    return { text, target, references, paired }
   }
 
   /** Where a reference opens in the reader; null for a book it doesn't know. */

@@ -1166,6 +1166,18 @@ describe("BibleReferenceService", () => {
       ])
     })
 
+    // Cut at «c», "3cd-4" was verse 3 alone, and what followed another psalm.
+    it('reads half-verses past "c": "Sl 98,1.2-3ab.3cd-4.5-6"', () => {
+      const out = service.extract("Sl 98,1.2-3ab.3cd-4.5-6")
+      expect(out.length).toBe(1)
+      expect(out[0].verses).toEqual([
+        { type: "single", verse: 1 },
+        { type: "range", start: 2, end: 3, endPart: "b" },
+        { type: "range", start: 3, startPart: "c", end: 4 },
+        { type: "range", start: 5, end: 6 },
+      ])
+    })
+
     it('reads two-letter verse parts: "Sl 115,12-13.15-16bc.17-18"', () => {
       const out = service.extract("Sl 115,12-13.15-16bc.17-18")
       expect(out.length).toBe(1)
