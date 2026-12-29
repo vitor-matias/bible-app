@@ -323,7 +323,7 @@ describe("BibleReaderComponent", () => {
   })
 
   // The header is not printed: this is all that says which chapter it is.
-  it("titles a printed chapter, but not the home page", async () => {
+  it("titles a printed chapter, and the home page without a number", async () => {
     const title = () =>
       fixture.nativeElement.querySelector(".print-title")?.textContent
     fixture.detectChanges()
@@ -338,7 +338,7 @@ describe("BibleReaderComponent", () => {
     component.book = { id: "about", name: "Sobre", chapterCount: 1 } as Book
     fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck()
     fixture.detectChanges()
-    expect(title()).toBeUndefined()
+    expect(title()).toBe("Sobre")
   })
 
   it("names the book drawer's dismiss button", () => {

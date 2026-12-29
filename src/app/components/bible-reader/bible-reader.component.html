@@ -18,7 +18,7 @@
     }
   </header>
   <!-- The header is not printed: the page still names its chapter. -->
-  @if (book && !indexPage && book.id !== "about") {
+  @if (book && !indexPage) {
   <p class="print-title">{{ printTitle }}</p>
   }
   @if (studyModeActive) {
