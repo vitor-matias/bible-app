@@ -1018,12 +1018,22 @@ describe("AutoScrollControlsComponent in the iOS app", () => {
     expect(player.playing()).toBe(true)
     expect(player.current()?.start).toBe(300)
 
+    // Review: ⏭ again before that chapter's audio was found opened it paused.
+    actions.next({ id: "podcast-next" })
+    fixture.componentRef.setInput("chapter", 32)
+    fixture.detectChanges()
+    http.expectOne(`${apiBaseUrl}/audio/gen/32`)
+    actions.next({ id: "podcast-next" })
+    await turnTo(33, 700)
+    expect(player.playing()).toBe(true)
+    expect(player.current()?.start).toBe(700)
+
     // Paused, ⏭ only turns it.
     player.pause()
     actions.next({ id: "podcast-next" })
-    await turnTo(32, 500)
+    await turnTo(34, 900)
     expect(player.playing()).toBe(false)
-    expect(player.current()?.start).toBe(300)
+    expect(player.current()?.start).toBe(700)
   })
 
   // Tablet playtest: the apps' card couldn't be tucked away for the text.

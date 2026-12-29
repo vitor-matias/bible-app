@@ -303,7 +303,11 @@ export class AutoScrollControlsComponent implements OnInit, OnDestroy {
     // A headset's or car's ⏮ ⏭ has no disabled button to stop it at an end.
     const { previous, next } = this.episodeLabels()
     if (!(by < 0 ? previous : next)) return
-    this.playOnArrival = this.playingThis()
+    // Stepped again before the last step's chapter was found: still playing on.
+    const pending = this.playOnArrival
+    const playOn =
+      this.playingThis() || (!!pending && Date.now() - pending.at <= ARRIVAL_MS)
+    this.playOnArrival = playOn
       ? { from: `${this.bookId()}/${this.chapter()}`, at: Date.now() }
       : null
     this.chapterStep.emit(by)
