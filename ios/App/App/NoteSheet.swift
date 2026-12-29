@@ -231,6 +231,20 @@ final class NoteController: UITableViewController, UITextViewDelegate, UISheetPr
                 }
             }
             self.fitField()
+            self.uncoverField()
+        }
+    }
+
+    /// Turned sideways, UIKit scrolls the field up to its caret while it is still
+    /// tall: once short, the line being typed was under the bar.
+    private func uncoverField() {
+        guard textView.isFirstResponder, state.footnotes == nil else { return }
+        // After the rows' own updates: as they end, they put the old offset back.
+        tableView.performBatchUpdates(nil) { [weak self] _ in
+            guard let self else { return }
+            let top = self.tableView.rectForRow(at: self.textPath).minY - self.tableView.adjustedContentInset.top
+            // Not by assigning it: UIKit's scroll to the caret, still running, would go on.
+            self.tableView.setContentOffset(CGPoint(x: 0, y: min(self.tableView.contentOffset.y, top)), animated: false)
         }
     }
 
@@ -285,6 +299,7 @@ final class NoteController: UITableViewController, UITextViewDelegate, UISheetPr
             self.keyboardCovers = covers
             self.tableView.contentInset.bottom = self.keyboardCovers ? 0 : self.wayBackRoom
             self.fitField()
+            self.uncoverField()
             // Under footnotes the field can sit below the keyboard: it comes up,
             // and above them «Apagar nota» with it.
             if self.textView.isFirstResponder, self.state.footnotes != nil {

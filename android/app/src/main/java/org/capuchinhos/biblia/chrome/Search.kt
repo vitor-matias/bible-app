@@ -1,5 +1,8 @@
 package org.capuchinhos.biblia.chrome
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -314,26 +317,32 @@ internal fun FilterField(chrome: ChromeController, state: ChromeState, placehold
     val touches = remember { chrome.pageTouches }
     LaunchedEffect(chrome.pageTouches) { if (chrome.pageTouches != touches) focusManager.clearFocus() }
     BackHandler { chrome.send("filter-close") }
-    Surface(shape = SearchBarDefaults.inputFieldShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        SearchBarDefaults.InputField(
-            textFieldState = field,
-            searchBarState = searchBar,
-            onSearch = { focusManager.clearFocus() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(focus)
-                .onFocusChanged { focused = it.isFocused },
-            enabled = enabled,
-            placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-            trailingIcon = if (field.text.isNotEmpty()) {
-                { BarButton(R.drawable.ic_close, "Limpar", enabled) { field.clearText() } }
-            } else {
-                null
-            },
-        )
+    // The bar's height is fixed: past this the field outgrew it and covered the page.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(FILTER_MAX_FONT_SCALE))) {
+        Surface(shape = SearchBarDefaults.inputFieldShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            SearchBarDefaults.InputField(
+                textFieldState = field,
+                searchBarState = searchBar,
+                onSearch = { focusManager.clearFocus() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focus)
+                    .onFocusChanged { focused = it.isFocused },
+                enabled = enabled,
+                placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+                trailingIcon = if (field.text.isNotEmpty()) {
+                    { BarButton(R.drawable.ic_close, "Limpar", enabled) { field.clearText() } }
+                } else {
+                    null
+                },
+            )
+        }
     }
 }
+
+private const val FILTER_MAX_FONT_SCALE = 1.3f
 
 /**
  * The last searches, newest first: a tap searches again, ↖ puts the words in

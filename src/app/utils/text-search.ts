@@ -50,6 +50,42 @@ export function verseText(verse: Verse): string {
     .join(" ")
 }
 
+/**
+ * Verses as copied or shared: prose runs on, a line of verse keeps its line,
+ * a paragraph or stanza starts after a blank one, and «[…]» stands for the
+ * verses of `chapter` left out between two.
+ */
+export function passageText(
+  chapter: readonly Verse[],
+  verses: readonly Verse[],
+): string {
+  let text = ""
+  let paragraph = false
+  let gap = false
+  let afterPoetry = false
+  let previous = -1
+  for (const verse of verses) {
+    const index = chapter.indexOf(verse)
+    gap ||= index !== previous + 1
+    previous = index
+    for (const [i, line] of verseLines(verse).entries()) {
+      paragraph ||= line.paragraph
+      if (!line.text) continue
+      // The lines after a verse's first are its quotes and paragraphs.
+      const poetry = i > 0 && !line.paragraph
+      const blank = poetry || afterPoetry ? "\n" : " "
+      if (text) {
+        if (gap) text += `${blank}[…]${blank}`
+        else text += paragraph ? "\n\n" : blank
+      }
+      text += line.text
+      paragraph = gap = false
+      afterPoetry = poetry
+    }
+  }
+  return text
+}
+
 /** Lower case, without accents: "Misericórdia" and "misericordia" match. */
 export function foldText(text: string): string {
   return text

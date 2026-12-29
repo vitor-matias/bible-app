@@ -152,6 +152,10 @@ describe("SearchComponent", () => {
       "getChapter",
       "search",
     ])
+    // A chapter without the verse asked for, unless a spec says otherwise.
+    apiService.getChapter.mockReturnValue(
+      of({ verses: [] } as unknown as Chapter),
+    )
     referenceService = createSpyObj("BibleReferenceService", [
       "extract",
       "asTyped",
@@ -1033,6 +1037,8 @@ describe("SearchComponent", () => {
       await choose("gen")
 
       await component.onSearchSubmit("Jo 99")
+      // The words' own list is back with their address, and no filter on it.
+      component.onTyping("luz")
 
       expect(location.replaceState.mock.calls.at(-1)).toEqual([
         "/search",
@@ -2180,6 +2186,90 @@ describe("SearchComponent", () => {
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
+  // Offline, the stored number asked for is a 404: Zc 3 prints 10 under key 9.
+  it("opens a typed verse printed under another stored number", async () => {
+    referenceService.extract.mockReturnValue([
+      {
+        match: "Zc 3,10",
+        index: 0,
+        book: "zec",
+        chapter: 3,
+        verses: [{ type: "single", verse: 10 }],
+      },
+    ])
+    bookService.findBook.mockReturnValue({
+      id: "zec",
+      abrv: "Zc",
+      shortName: "Zacarias",
+      name: "Livro de Zacarias",
+      chapterCount: 14,
+    })
+    apiService.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
+    apiService.getChapter.mockReturnValue(
+      of({
+        bookId: "zec",
+        number: 3,
+        verses: [
+          { number: 9, numberLabel: "10", bookId: "zec", chapterNumber: 3 },
+        ],
+      } as unknown as Chapter),
+    )
+
+    await component.onSearchSubmit("Zc 3,10")
+
+    expect(component.noSuchPassage).toBe(false)
+    expect(router.navigate).toHaveBeenCalled()
+  })
+
+  it("says so for a typed verse the chapter has no number like", async () => {
+    referenceService.extract.mockReturnValue([
+      {
+        match: "Jo 3,999",
+        index: 0,
+        book: "jhn",
+        chapter: 3,
+        verses: [{ type: "single", verse: 999 }],
+      },
+    ])
+    bookService.findBook.mockReturnValue({
+      id: "jhn",
+      abrv: "Jo",
+      shortName: "João",
+      name: "Evangelho segundo João",
+      chapterCount: 21,
+    })
+    apiService.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
+    apiService.getChapter.mockReturnValue(
+      of({
+        bookId: "jhn",
+        number: 3,
+        verses: [{ number: 1, bookId: "jhn", chapterNumber: 3 }],
+      } as unknown as Chapter),
+    )
+
+    vi.spyOn(console, "error").mockReturnValue(undefined)
+    await component.onSearchSubmit("Jo 3,999")
+
+    expect(component.noSuchPassage).toBe(true)
+    expect(router.navigate).not.toHaveBeenCalled()
+  })
+
+  it.each([0, 503])(
+    "does not call a verse missing when its chapter failed with %s",
+    async (status) => {
+      apiService.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
+      apiService.getChapter.mockReturnValue(throwError(() => ({ status })))
+
+      await expect(
+        component["passageExists"]({
+          book: { id: "jhn" } as Book,
+          chapter: 3,
+          verseStart: 16,
+        } as never),
+      ).rejects.toEqual({ status })
+    },
+  )
+
   // Sir 1 stores 38 verses (the prologue's eight, then the chapter's 1-30 as
   // keys 9-38): the probe finds key 35, which prints 27, though the chapter has
   // no verse 35, and the reader would open nothing.
@@ -2458,6 +2548,42 @@ describe("SearchComponent", () => {
       )
     })
 
+    // «Jo 3,16; 1 Jo 2,3» opened the first, with no word of the other.
+    it("offers the next passage of the list over the one opened", async () => {
+      const list = "Jo 3,16; Jo 4,1; Jo 2,1"
+      extracts({
+        [list]: [
+          reference("Jo", 3, 16),
+          { ...reference("Jo", 4, 1), index: 9 },
+          { ...reference("Jo", 2, 1), index: 17 },
+        ],
+        "Jo 4,1": [reference("Jo", 4, 1)],
+        "Jo 2,1": [reference("Jo", 2, 1)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+      const next = vi
+        .spyOn(TestBed.inject(ToastService), "showNext")
+        .mockReturnValue(undefined)
+
+      component.onTyping(list)
+      await component.onSearchSubmit(list)
+      expect(next.mock.calls[0][0]).toMatchObject({ book: john, chapter: 3 })
+      expect(next.mock.calls[0][1]).toMatchObject([
+        {
+          label: "João 4,1",
+          commands: ["/", "jhn", 4],
+          extras: { queryParams: { verseStart: 1 } },
+        },
+        { label: "João 2,1", commands: ["/", "jhn", 2] },
+      ])
+
+      // The last of them, tapped: none after it.
+      component.onTyping(list)
+      await component.onSearchSubmit("Jo 2,1")
+      expect(next).toHaveBeenCalledTimes(1)
+    })
+
     // Opened again, the first one would have sent the reader straight off.
     it("offers the list again on Back, opening none of it", async () => {
       extracts({
@@ -2624,12 +2750,21 @@ describe("SearchComponent", () => {
       await component.onTyping(list)
       await component.onSearchSubmit(list)
       expect(component.psalmChoice?.length).toBe(2)
+      const next = vi
+        .spyOn(TestBed.inject(ToastService), "showNext")
+        .mockReturnValue(undefined)
 
       component.openPassage(new MouseEvent("click"), "psa", 95)
 
       expect(location.replaceState).toHaveBeenLastCalledWith(
         "/search",
         `q=${encodeURIComponent(list)}`,
+      )
+      await vi.waitFor(() =>
+        expect(next).toHaveBeenCalledWith(
+          { book: { id: "psa" }, chapter: 95 },
+          [expect.objectContaining({ label: "João 3,16" })],
+        ),
       )
     })
 
@@ -3015,6 +3150,122 @@ describe("SearchComponent", () => {
         "Este capítulo ou versículo não existe.",
       )
       expect(status()).toBe("12 resultados")
+    })
+
+    // The address kept the search before it: a reload showed its results.
+    it("puts a reference that opens nothing in the address, till it is edited", async () => {
+      apiService.search.mockReturnValue(
+        of({ verses: [], total: 0 } as unknown as VersePage),
+      )
+      referenceService.extract.mockReturnValue([])
+      await component.onSearchSubmit("pastor")
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        "q=pastor",
+      )
+
+      referenceService.extract.mockReturnValue([reference("Jo", 99)])
+      bookService.findBook.mockReturnValue(john)
+      await component.onSearchSubmit("Jo 99")
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        "q=Jo%2099",
+      )
+
+      // The list of «pastor» is back, to open a result from and come Back to.
+      referenceService.extract.mockReturnValue([])
+      component.onTyping("pastor")
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        "q=pastor",
+      )
+    })
+
+    it("leaves no reference that opens nothing in the address of a blank search", async () => {
+      referenceService.extract.mockReturnValue([reference("Jo", 99)])
+      bookService.findBook.mockReturnValue(john)
+      await component.onSearchSubmit("Jo 99")
+      component.onTyping("")
+
+      expect(location.replaceState).toHaveBeenLastCalledWith("/search", "")
+    })
+
+    it("puts a psalm with two numbers in the address", async () => {
+      referenceService.extract.mockReturnValue([reference("Sl", 22)])
+      bookService.findBook.mockReturnValue({
+        ...john,
+        id: "psa",
+        chapterCount: 150,
+      })
+      apiService.getVerse.mockReturnValue(of({ text: [] } as unknown as Verse))
+      await component.onSearchSubmit("Sl 22")
+
+      expect(component.psalmChoice).not.toBeNull()
+      expect(location.replaceState).toHaveBeenLastCalledWith(
+        "/search",
+        "q=Sl%2022",
+      )
+    })
+
+    it("takes a dismissed psalm question out of the address", async () => {
+      referenceService.extract.mockReturnValue([reference("Sl", 22)])
+      bookService.findBook.mockReturnValue({
+        ...john,
+        id: "psa",
+        chapterCount: 150,
+      })
+      apiService.getVerse.mockReturnValue(of({ text: [] } as unknown as Verse))
+      await component.onSearchSubmit("Sl 22")
+
+      referenceService.extract.mockReturnValue([])
+      component.onTyping("")
+
+      expect(component.psalmChoice).toBeNull()
+      expect(location.replaceState).toHaveBeenLastCalledWith("/search", "")
+    })
+
+    it("gives a listed passage the means to check its verse", async () => {
+      const list = "Jo 3; Jo 4,99"
+      extracts({
+        [list]: [
+          reference("Jo", 3, 1),
+          { ...reference("Jo", 4, 99), index: 6 },
+        ],
+        "Jo 4,99": [reference("Jo", 4, 99)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+      const next = vi
+        .spyOn(TestBed.inject(ToastService), "showNext")
+        .mockReturnValue(undefined)
+      component.onTyping(list)
+      await component.onSearchSubmit(list)
+
+      apiService.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
+
+      expect(await next.mock.calls[0][1][0].exists?.()).toBe(false)
+    })
+
+    it("carries both of a listed psalm's numbers to the next of a list", async () => {
+      const list = "Jo 3; Sl 22"
+      extracts({
+        [list]: [reference("Jo", 3, 1), { ...reference("Sl", 22), index: 6 }],
+        "Sl 22": [reference("Sl", 22)],
+      })
+      bookService.findBook.mockImplementation((name: string) =>
+        name === "Sl" ? { ...john, id: "psa", chapterCount: 150 } : john,
+      )
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+      const next = vi
+        .spyOn(TestBed.inject(ToastService), "showNext")
+        .mockReturnValue(undefined)
+
+      component.onTyping(list)
+      await component.onSearchSubmit(list)
+
+      expect(next.mock.calls[0][1]).toMatchObject([
+        { chapter: 22, otherChapter: 23 },
+      ])
     })
 
     // Submitted twice, the notice was kept as the status to go back to.

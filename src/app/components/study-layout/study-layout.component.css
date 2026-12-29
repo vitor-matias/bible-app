@@ -148,11 +148,13 @@
    the first thing the panel lists. Printed twice they only crowd the heading,
    so the text gives them up while the panel carries them; not once it is
    folded, and not in the passage open beside the chapter. */
-.text-container.study-active:not(.panel-collapsed)
-  .study-pane
-  verse-section
-  .references {
-  display: none;
+@media screen {
+  .text-container.study-active:not(.panel-collapsed)
+    .study-pane
+    verse-section
+    .references {
+    display: none;
+  }
 }
 
 /* ---------------------------------------------------------------------------

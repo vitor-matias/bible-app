@@ -198,11 +198,11 @@ describe("TextThemeSheetComponent", () => {
       ),
     ).toEqual([
       "Tamanho do texto",
-      "Tema",
-      "Leitura",
-      "Alinhamento",
       "Tipo de letra",
       "Espaçamento",
+      "Alinhamento",
+      "Tema",
+      "Leitura",
     ])
     expect(texts('[aria-label="Leitura"] mat-button-toggle')).toEqual([
       expect.stringContaining("Página a página"),

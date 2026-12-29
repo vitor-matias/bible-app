@@ -8,6 +8,8 @@ import { BookService } from "../../services/book.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { ReverseReferencesService } from "../../services/reverse-references.service"
 import { SearchService } from "../../services/search.service"
+import { ToastService } from "../../services/toast.service"
+import { createSpyObj } from "../../testing/spy-obj"
 import { SearchComponent } from "./search.component"
 
 // The real BookService and BibleReferenceService: the names are what is tested.
@@ -100,6 +102,15 @@ describe("SearchComponent, a book's full name in a reference", () => {
         {
           provide: OfflineDataService,
           useValue: { getCachedBooksAsync: cached },
+        },
+        // A list's «A seguir» goes up after the spec, with no page to be on.
+        {
+          provide: ToastService,
+          useValue: createSpyObj<ToastService>("ToastService", [
+            "show",
+            "showContinuation",
+            "showNext",
+          ]),
         },
         {
           provide: Router,

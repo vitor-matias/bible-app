@@ -126,6 +126,64 @@ describe("PastoralIndexComponent", () => {
       expect(window.scrollY).toBe(900)
     })
 
+    // A reload restored the place before the typeface came, which then moved
+    // the theme's title under the filter.
+    it.each([
+      { touched: false, top: 700 },
+      { touched: true, top: 800 },
+      { touched: true, top: 800, event: "popstate" },
+      { touched: true, top: 800, event: "click" },
+    ])(
+      "goes back there once the typeface is in (touched: $touched)",
+      async ({ touched, top, event = "pointerdown" }) => {
+        let arrive!: () => void
+        const ready = new Promise<void>((resolve) => {
+          arrive = resolve
+        })
+        const fonts = Object.getPrototypeOf(document.fonts)
+        vi.spyOn(fonts, "status", "get").mockReturnValue("loading")
+        vi.spyOn(fonts, "ready", "get").mockReturnValue(ready)
+        history.replaceState({ appScroll: 700 }, "", "/indice/amor")
+        await (await open("amor")).whenStable()
+
+        // The list reflowed under it, or the reader scrolled.
+        window.scrollTo({ top: 800, behavior: "instant" })
+        if (touched) window.dispatchEvent(new Event(event))
+        arrive()
+        await ready
+
+        expect(window.scrollY).toBe(top)
+      },
+    )
+
+    // A screen reader's tap on a letter is a click and nothing else.
+    it("stays at a letter gone to before the typeface is in", async () => {
+      let arrive!: () => void
+      const ready = new Promise<void>((resolve) => {
+        arrive = resolve
+      })
+      const fonts = Object.getPrototypeOf(document.fonts)
+      vi.spyOn(fonts, "status", "get").mockReturnValue("loading")
+      vi.spyOn(fonts, "ready", "get").mockReturnValue(ready)
+      history.replaceState({ appDepth: 1, appScroll: 700 }, "")
+      const fixture = await open(undefined, false, false, false, true)
+      await fixture.whenStable()
+      expect(window.scrollY).toBe(700)
+      vi.useFakeTimers()
+
+      const buttons = [
+        ...fixture.nativeElement.querySelectorAll(".letters button"),
+      ] as HTMLElement[]
+      buttons.find((b) => b.textContent?.trim() === "S")?.click()
+      await vi.advanceTimersByTimeAsync(1100)
+      const there = window.scrollY
+      expect(there).not.toBe(700)
+      arrive()
+      await ready
+
+      expect(window.scrollY).toBe(there)
+    })
+
     // The web builds the index after Back's navigation has ended.
     it("knows Back once its navigation is over", async () => {
       history.replaceState({ appDepth: 3, appPanel: true }, "")
@@ -405,6 +463,45 @@ describe("PastoralIndexComponent", () => {
     // Closed panels render no definitions.
     expect(el.querySelector("article")).toBeNull()
     expect(seo.updateForPastoralIndex).toHaveBeenCalled()
+  })
+
+  // Android had killed the app: it reopened at the last chapter instead.
+  it("is what the apps reopen at, with the theme open", async () => {
+    const save = vi.spyOn(PreferencesService.prototype, "setLastBookId")
+    const fixture = await open(undefined, true)
+    expect(save).toHaveBeenLastCalledWith("indice")
+
+    await tap(fixture, "amor")
+    expect(save).toHaveBeenLastCalledWith("indice/amor")
+
+    save.mockClear()
+    TestBed.resetTestingModule()
+    await open("amor")
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  // Each turn of an iPhone and back left the list a screen further on.
+  it("keeps its place in the apps when the phone is turned", async () => {
+    document.documentElement.style.overflowAnchor = "none"
+    const fixture = await open(undefined, true)
+    const el: HTMLElement = fixture.nativeElement
+    const theme = el.querySelectorAll("mat-expansion-panel")[60]
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 700))
+    el.style.display = "block"
+    el.style.width = "390px"
+    await wait()
+    theme.scrollIntoView({ behavior: "instant" })
+    await wait()
+    const before = theme.getBoundingClientRect().top
+
+    el.style.width = "200px"
+    await wait()
+    const turned = theme.getBoundingClientRect().top
+    window.scrollTo({ top: 0, behavior: "instant" })
+    document.documentElement.style.overflowAnchor = ""
+
+    expect(Math.abs(turned - before)).toBeLessThan(10)
+    expect(chrome.holdBars).toHaveBeenCalledWith(600)
   })
 
   it("filters the themes, whatever the accents", async () => {
@@ -1937,7 +2034,10 @@ describe("PastoralIndexComponent", () => {
       fixture.componentInstance.scrubTo("S")
       await wait(60)
       el.querySelector(".letter-bar")?.dispatchEvent(
-        new Event("touchstart", { bubbles: true }),
+        // As a real one: with a finger in it.
+        Object.assign(new Event("touchstart", { bubbles: true }), {
+          touches: [{}],
+        }),
       )
       await wait(20)
       const count = glide.mock.calls.length

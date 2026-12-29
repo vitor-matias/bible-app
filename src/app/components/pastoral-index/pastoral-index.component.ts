@@ -39,6 +39,7 @@ import { animationFrameScheduler, fromEvent, merge, tap } from "rxjs"
 import { auditTime, debounceTime, filter, map } from "rxjs/operators"
 import { PASTORAL_INDEX_BOOK } from "../../bible-canon"
 import { PRIVACY_POLICY_URL, shareableUrl } from "../../config"
+import { KeepPlaceDirective } from "../../directives/keep-place/keep-place.directive"
 import {
   type TextSize,
   UnifiedGesturesDirective,
@@ -48,6 +49,7 @@ import {
   indexBookmarkId,
 } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
+import { LAYOUT_SETTLE_MS } from "../../services/bible-reader-animation.service"
 import {
   type BibleReference,
   BibleReferenceService,
@@ -72,6 +74,7 @@ import { NativeReportService } from "../../services/native-report.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PassagePickerHintService } from "../../services/passage-picker-hint.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
+import { PreferencesService } from "../../services/preferences.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
@@ -174,6 +177,7 @@ const scrollUnderPanels = new Map<number, number>()
     MatFormFieldModule,
     MatInputModule,
     UnifiedGesturesDirective,
+    KeepPlaceDirective,
     AlphabeticalScrollBarComponent,
     FastScrollerComponent,
   ],
@@ -199,6 +203,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   private pickerHint = inject(PassagePickerHintService)
   private themeService = inject(ThemeService)
   private readonly readingStyle = inject(ReadingStyleService)
+  private readonly preferences = inject(PreferencesService)
   private toast = inject(ToastService)
   private onboarding = inject(OnboardingService)
   private bookmarkService = inject(BookmarkService)
@@ -641,10 +646,9 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     const appScroll =
       scrollUnderPanels.get(pageDepth(state)) ?? state?.appScroll
     if (appScroll !== undefined) {
-      afterNextRender(
-        () => window.scrollTo({ top: appScroll, behavior: "instant" }),
-        { injector: this.injector },
-      )
+      afterNextRender(() => this.putBack(appScroll), {
+        injector: this.injector,
+      })
     }
     // The page's depth while a scroll waits to be saved. Back or Forward then
     // leaves before it is: popstate comes ahead of the browser's own scrolling.
@@ -689,6 +693,37 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
           "",
         )
       })
+  }
+
+  /**
+   * Scrolls to where the list was left, and again once a reload's typeface has
+   * arrived and reflowed the list above it, unless the reader has moved on.
+   */
+  private putBack(top: number): void {
+    window.scrollTo({ top, behavior: "instant" })
+    if (document.fonts.status !== "loading") return
+    let moved = false
+    // popstate: Back or Forward to another theme, which keeps the component.
+    // click: a screen reader's, which comes with no pointer or key.
+    const inputs = [
+      "wheel",
+      "touchstart",
+      "pointerdown",
+      "keydown",
+      "popstate",
+      "click",
+    ]
+    const onMove = () => {
+      moved = true
+    }
+    for (const type of inputs) {
+      window.addEventListener(type, onMove, { passive: true })
+    }
+    void document.fonts.ready.then(() => {
+      for (const type of inputs) window.removeEventListener(type, onMove)
+      if (moved || this.destroyRef.destroyed) return
+      window.scrollTo({ top, behavior: "instant" })
+    })
   }
 
   /**
@@ -911,6 +946,11 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     )
   }
 
+  /** The apps' list put back after a rotation: no scrolling of the reader's. */
+  onPlaceKept(): void {
+    this.nativeChrome.holdBars(LAYOUT_SETTLE_MS)
+  }
+
   /** Closing a long theme above moves this one, so settle it once that ends. */
   settled(slug: string): void {
     if (this.scrollTarget !== slug) return
@@ -971,6 +1011,10 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     if (slug && !entry) {
       void this.router.navigate(["/indice"], { replaceUrl: true })
       return
+    }
+    // The apps start at "/", which comes back here (resumeIndex, app.routes.ts).
+    if (this.native) {
+      this.preferences.setLastBookId(indexBookmarkId(entry?.slug))
     }
     // A theme opens at its title. Back keeps where the reader was.
     if (entry && this.router.currentNavigation()?.trigger !== "popstate") {

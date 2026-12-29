@@ -14,7 +14,7 @@ import {
   type MatSnackBarRef,
 } from "@angular/material/snack-bar"
 import { provideRouter, Router } from "@angular/router"
-import { of, Subject } from "rxjs"
+import { of, Subject, take } from "rxjs"
 import type { Mock } from "vitest"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
 import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
@@ -232,6 +232,191 @@ describe("ToastService", () => {
     )
     await vi.waitFor(() => expect(snackBar.open).toHaveBeenCalledTimes(2))
     expect(snackBar.open.mock.calls[1][0]).toBe("Continua em Isaías 9,1-20")
+  })
+
+  it("offers a typed list's passages one after the other", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/is/8")
+    const passage = (chapter: number) => ({
+      label: `Isaías ${chapter}`,
+      book: { id: "isa" as const },
+      chapter,
+      commands: ["/", "is", chapter],
+      extras: {},
+    })
+
+    service.showNext(passage(8), [passage(9), passage(10)])
+    expect(snackBar.open).toHaveBeenLastCalledWith(
+      "A seguir: Isaías 9",
+      "Abrir",
+      expect.anything(),
+    )
+    action.next()
+    await vi.waitFor(() =>
+      expect(snackBar.open.mock.lastCall?.[0]).toBe("A seguir: Isaías 10"),
+    )
+    expect(router.url).toBe("/is/9")
+
+    // Read elsewhere, the list is no longer what the reader is at.
+    snackRef.dismiss.mockClear()
+    await router.navigateByUrl("/genesis/1")
+    expect(snackRef.dismiss).toHaveBeenCalledTimes(1)
+    service.showNext(passage(8), [])
+    expect(snackBar.open).toHaveBeenCalledTimes(2)
+  })
+
+  it("passes over a listed verse the chapter lacks, saying so", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/is/8")
+    const passage = (chapter: number) => ({
+      label: `Isaías ${chapter}`,
+      book: { id: "isa" as const },
+      chapter,
+      commands: ["/", "is", chapter],
+      extras: {},
+    })
+
+    service.showNext(passage(8), [
+      { ...passage(9), exists: async () => false },
+      passage(10),
+    ])
+    action.next()
+
+    await vi.waitFor(() =>
+      expect(snackBar.open.mock.calls.map(([said]) => said)).toEqual([
+        "A seguir: Isaías 9",
+        "A seguir: Isaías 10",
+        "«Isaías 9» não existe.",
+      ]),
+    )
+    expect(router.url).toBe("/is/8")
+  })
+
+  it("stays where the reader went while a listed verse was checked", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/is/8")
+    let answer: (exists: boolean) => void = () => {}
+    const exists = () =>
+      new Promise<boolean>((resolve) => {
+        answer = resolve
+      })
+    service.showNext({ book: { id: "isa" }, chapter: 8 }, [
+      {
+        label: "Isaías 9",
+        book: { id: "isa" },
+        chapter: 9,
+        commands: ["/", "is", 9],
+        extras: {},
+        exists,
+      },
+    ])
+    action.next()
+
+    await router.navigateByUrl("/genesis/1")
+    answer(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(router.url).toBe("/genesis/1")
+  })
+
+  it("does not pull back a reader who opened another verse meanwhile", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/is/8")
+    let answer: (exists: boolean) => void = () => {}
+    service.showNext({ book: { id: "isa" }, chapter: 8 }, [
+      {
+        label: "Isaías 9",
+        book: { id: "isa" },
+        chapter: 9,
+        commands: ["/", "is", 9],
+        extras: {},
+        exists: () =>
+          new Promise<boolean>((resolve) => {
+            answer = resolve
+          }),
+      },
+    ])
+    action.next()
+
+    await router.navigateByUrl("/is/8?verseStart=3")
+    answer(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(router.url).toBe("/is/8?verseStart=3")
+  })
+
+  it("says where the last listed passage's range goes on", async () => {
+    const service = create(false)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    vi.spyOn(
+      TestBed.inject(OfflineDataService),
+      "getCachedChapterAsync",
+    ).mockResolvedValue(undefined)
+
+    service.showNext({ book: { id: "isa" }, chapter: 1 }, [
+      {
+        label: "Isaías 8,23-9,6",
+        book: { id: "isa" },
+        chapter: 8,
+        commands: ["/", "is", 8],
+        extras: {},
+        range: {
+          book: { id: "isa", shortName: "Isaías", chapterCount: 66 },
+          verses: "23-9,6",
+        },
+      },
+    ])
+    action.next()
+
+    await vi.waitFor(() =>
+      expect(snackBar.open.mock.lastCall?.[0]).toBe("Continua em Isaías 9,1-6"),
+    )
+  })
+
+  // «Sl 22» is asked about: the liturgy's 22 is 23 here.
+  it("goes on with a typed list once either of a psalm's numbers is read", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/jo/3")
+    const passage = (chapter: number) => ({
+      label: `Isaías ${chapter}`,
+      book: { id: "isa" as const },
+      chapter,
+      commands: ["/", "is", chapter],
+      extras: {},
+    })
+    service.showNext({ book: { id: "jhn" }, chapter: 3 }, [
+      { ...passage(8), otherChapter: 9, commands: ["/search"] },
+      passage(10),
+    ])
+
+    action.next()
+    await vi.waitFor(() => expect(router.url).toBe("/search"))
+    expect(snackBar.open).toHaveBeenCalledTimes(1)
+
+    await router.navigateByUrl("/is/9")
+    expect(snackBar.open.mock.lastCall?.[0]).toBe("A seguir: Isaías 10")
   })
 
   // Read on a cold start, the chapter arrives after «Abrir».

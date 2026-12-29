@@ -1,10 +1,67 @@
 import {
   foldText,
   highlightWords,
+  passageText,
   searchWords,
   verseLines,
   verseText,
 } from "./text-search"
+
+describe("a passage copied or shared", () => {
+  const verse = (number: number, ...text: [string, string][]) =>
+    ({
+      number,
+      text: text.map(([type, words]) => ({ type, text: words })),
+    }) as Verse
+  const prose = [
+    verse(14, ["text", "Assim como Moisés"]),
+    verse(15, ["text", "a fim de que"], ["paragraph", "\n"]),
+    verse(16, ["text", "Tanto amou Deus"]),
+    verse(17, ["text", "De facto"], ["section", "Título"], ["paragraph", "\n"]),
+    verse(18, ["text", "Depois disto"]),
+  ]
+  const psalm = [
+    verse(1, ["quote", "\u200b"], ["text", "um"], ["quote", "dois"]),
+    verse(
+      2,
+      ["quote", "\u200b"],
+      ["text", "três"],
+      ["quote", "quatro"],
+      ["paragraph", "\n"],
+    ),
+    verse(3, ["quote", "\u200b"], ["text", "cinco"]),
+  ]
+
+  it("keeps the paragraphs of prose", () => {
+    expect(passageText(prose, prose)).toBe(
+      "Assim como Moisés a fim de que\n\nTanto amou Deus De facto\n\nDepois disto",
+    )
+  })
+
+  it("keeps the lines and the stanzas of poetry", () => {
+    expect(passageText(psalm, psalm)).toBe("um\ndois\ntrês\nquatro\n\ncinco")
+  })
+
+  it("runs prose on up to the line of verse it introduces", () => {
+    const mixed = [
+      verse(1, ["text", "Subiu."]),
+      verse(2, ["text", "Disse:"]),
+      ...psalm,
+    ]
+    expect(passageText(mixed, mixed.slice(0, 3))).toBe(
+      "Subiu. Disse:\num\ndois",
+    )
+  })
+
+  it("marks the verses left out between two", () => {
+    expect(passageText(prose, [prose[0], prose[2], prose[3]])).toBe(
+      "Assim como Moisés […] Tanto amou Deus De facto",
+    )
+    expect(passageText(psalm, [psalm[0], psalm[2]])).toBe(
+      "um\ndois\n[…]\ncinco",
+    )
+  })
+})
 
 describe("text search", () => {
   // The edition splits "Senhor" into a run of its own (small capitals), and

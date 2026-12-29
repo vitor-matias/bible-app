@@ -32,6 +32,7 @@ import {
   PASTORAL_INDEX_GROUP,
   withIntros,
 } from "../../bible-canon"
+import { BookService } from "../../services/book.service"
 import { scrollOnDrawerOpen } from "../../utils/drawer-scroll"
 
 interface BookNode {
@@ -154,12 +155,21 @@ export class BookSelectorComponent implements AfterViewInit, OnChanges {
   filterBooks(query: string): void {
     this.filterQuery = query
     const q = this.normalizeSearchValue(query)
+    // As the search reads names: "I Coríntios", "1cor", "Sl", "Tobias".
+    const compact = (name: string) =>
+      this.normalizeSearchValue(name)
+        .replace(/^i{1,3}(?= )/, (numeral) => `${numeral.length}`)
+        .replace(/[\s\ufeff]/g, "")
+    const start = compact(query)
 
     const matchesBook = (bookId: string): boolean => {
       const book = this.getBook(bookId)
       return (
         !!book &&
-        (this.normalizeSearchValue(book.shortName).includes(q) ||
+        ([book.shortName, book.abrv, ...BookService.otherNamesOf(book.id)].some(
+          (name) => compact(name).startsWith(start),
+        ) ||
+          this.normalizeSearchValue(book.shortName).includes(q) ||
           this.normalizeSearchValue(book.name).includes(q) ||
           this.normalizeSearchValue(entryLabel(book)).includes(q))
       )

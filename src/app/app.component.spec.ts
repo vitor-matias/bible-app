@@ -103,6 +103,23 @@ describe("AppComponent", () => {
 
   // Nothing else asks for these two: ThemeService applies the saved theme, and
   // PwaInstallService must catch the one-shot `beforeinstallprompt`.
+  it("drops the half of a double tap that its first half left astray", () => {
+    mockAppPlugin.addListener.mockResolvedValue({ remove: () => {} })
+    const fixture = TestBed.createComponent(AppComponent)
+    fixture.detectChanges()
+    const [button, behind] = ["button", "a"].map((name) =>
+      fixture.nativeElement.appendChild(document.createElement(name)),
+    )
+    const clicked = vi.fn()
+    behind.addEventListener("click", clicked)
+    for (const target of [button, behind]) {
+      target.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, detail: 1 }),
+      )
+    }
+    expect(clicked).not.toHaveBeenCalled()
+  })
+
   it("creates the theme and install services at startup", () => {
     const savedTheme = vi
       .spyOn(PreferencesService.prototype, "getTheme")

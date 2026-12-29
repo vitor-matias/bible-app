@@ -59,6 +59,35 @@ describe("UnifiedGesturesDirective", () => {
     Object.assign(directive, { fontSizeContext: () => "reader" })
   })
 
+  // The tab left open kept the old size, and A+ there overwrote the new one.
+  it("takes the size chosen, or reset, in another tab", () => {
+    const sizes: TextSize[] = []
+    directive.textSizeChange.subscribe((size) => sizes.push(size))
+    directive.ngOnInit()
+    const changed = (size: number | null) => {
+      preferencesServiceSpy.getFontSize.mockReturnValue(size)
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "fontSizereader" }),
+      )
+    }
+
+    changed(150)
+    expect(sizes.at(-1)?.percent).toBe(150)
+    directive.increaseFontSize()
+    expect(preferencesServiceSpy.setFontSize).toHaveBeenCalledWith(
+      160,
+      "reader",
+    )
+    changed(null)
+    expect(sizes.at(-1)?.percent).toBe(100)
+    expect(rendererSpy.setStyle).toHaveBeenLastCalledWith(
+      element,
+      "font-size",
+      "100%",
+    )
+    directive.ngOnDestroy()
+  })
+
   // Android's WebView multiplies every size by the system's: 220% at a
   // system size of 200% was 440%.
   describe("under Android's text zoom", () => {
@@ -95,6 +124,18 @@ describe("UnifiedGesturesDirective", () => {
       expect(shown().percent).toBe(110)
       directive.increaseFontSize()
       expect(shown().percent).toBe(117)
+    })
+
+    it("sizes the text anew as the system's size changes", () => {
+      preferencesServiceSpy.getFontSize.mockReturnValue(220)
+      directive.ngOnInit()
+
+      root.style.setProperty("--text-zoom", "1")
+      window.dispatchEvent(new Event("systemtextzoom"))
+
+      expect(shown().percent).toBe(220)
+      expect(shown().max).toBe(235)
+      directive.ngOnDestroy()
     })
 
     it("saves nothing when a pinch pushes against the cap", () => {

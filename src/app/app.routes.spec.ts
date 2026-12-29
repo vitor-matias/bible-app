@@ -1,11 +1,12 @@
 import { Location } from "@angular/common"
 import { TestBed } from "@angular/core/testing"
-import { provideRouter, type Route } from "@angular/router"
+import { provideRouter, type Route, type UrlTree } from "@angular/router"
 import { RouterTestingHarness } from "@angular/router/testing"
 import { routes } from "./app.routes"
 import { BibleReaderComponent } from "./components/bible-reader/bible-reader.component"
 import { NotFoundComponent } from "./components/not-found/not-found.component"
 import { NativeChromeService } from "./services/native-chrome.service"
+import { PreferencesService } from "./services/preferences.service"
 
 describe("app routes", () => {
   // They opened the About page and rewrote the address to /sobre/1.
@@ -19,6 +20,39 @@ describe("app routes", () => {
       expect(TestBed.inject(Location).path()).toBe(url)
     })
   }
+
+  describe('"/" in the apps', () => {
+    const [guard] = (routes.find(({ path }) => path === "")?.canActivate ??
+      []) as (() => boolean | UrlTree)[]
+    const opens = (last: string | null, native = true) => {
+      TestBed.resetTestingModule()
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: NativeChromeService, useValue: { enabled: native } },
+          {
+            provide: PreferencesService,
+            useValue: { getLastBookId: () => last },
+          },
+        ],
+      })
+      const result = TestBed.runInInjectionContext(guard)
+      return result === true ? "the reader" : String(result)
+    }
+
+    it("goes back to the index it was closed at", () => {
+      expect(opens("indice")).toBe("/indice")
+      expect(opens("indice/amor")).toBe("/indice/amor")
+      // A theme no longer there.
+      expect(opens("indice/xyz")).toBe("/indice")
+    })
+
+    it("opens the reader otherwise", () => {
+      expect(opens(null)).toBe("the reader")
+      expect(opens("jo")).toBe("the reader")
+      expect(opens("indice", false)).toBe("the reader")
+    })
+  })
 
   // The web hosts the index in the reader; the native apps keep its own page.
   describe("the Índice Bíblico-Pastoral", () => {

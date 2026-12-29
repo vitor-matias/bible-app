@@ -189,10 +189,10 @@
   -webkit-hyphenate-limit-after: 4;
 }
 
-/* A chapter's title at the largest sizes on a narrow screen: a word too short
-   to hyphenate broke anywhere («Montanh/a»). Never under the text's size. */
-.large-text .bookBlock verse h3 {
-  font-size: min(125%, max(100%, 12vw / var(--text-zoom, 1)));
+/* A chapter's title on a narrow screen: a word wider than the line broke
+   anywhere («Montanh/a», «PREPARAÇ/ÃO»). Never under the text's size. */
+.bookBlock verse h3 {
+  font-size: min(125%, max(100%, 11vw / var(--text-zoom, 1)));
 }
 
 /* outlined.css only styles .material-symbols-outlined, but Angular Material
@@ -242,7 +242,7 @@ body {
      its text, a hair under (verse.component.css). */
   --band-above: 0.355em;
   --band-below: 0.18em;
-  --band-line: 1.48em;
+  --band-line: 1.48;
   /* Bottom system inset (Android navigation bar, iOS home indicator). The app
      draws edge-to-edge, so anything pinned to the bottom must clear it. One
      variable keeps every use consistent and lets specs simulate an inset. */
@@ -1008,6 +1008,71 @@ bible-reader .floating-nav-button.next-chapter {
   }
 }
 
+/* A heading alone at the foot of a page goes on to its text's: a line of its
+   own, as tall as what was left of the column (PagedNavigationDirective). */
+@media screen {
+  .paged-view [style*="--page-rest"]::before {
+    content: "";
+    display: inline-block;
+    width: 100%;
+    height: var(--page-rest);
+    vertical-align: top;
+  }
+}
+
+/* A short window (a page zoomed to 400%, 320x256) had no room for both: the
+   notice and the arrows lay over the text. The notice goes between the arrows,
+   as at the end of a scrolling chapter, and the page takes what it leaves. */
+@media (max-width: 767px) and (max-height: 320px) {
+  body:not(.native-chrome) bible-reader {
+    :has(> .paged-view-container) {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .paged-view-container {
+      flex: 1 1 0;
+      min-height: 0;
+      height: auto;
+      margin-top: 4px;
+    }
+
+    .paged-view {
+      height: 100%;
+      padding-bottom: 0;
+    }
+
+    .copyright-footer.fixed-footer {
+      position: static;
+      display: flex;
+      flex-direction: column;
+      flex: none;
+      justify-content: center;
+      min-height: 48px;
+      margin: 2px 72px 4px;
+      padding: 0;
+      font-size: 14px;
+      line-height: 1.25;
+
+      > span:first-child {
+        height: auto;
+        padding: 0;
+      }
+    }
+
+    .copyright-details {
+      font-size: 11px;
+    }
+  }
+
+  /* No stronger than it: the selection bar's own rule (below) wins. */
+  body:where(:not(.native-chrome))
+    bible-reader
+    button.floating-nav-button:is(.prev-chapter, .next-chapter) {
+    bottom: calc(4px + var(--app-inset-bottom));
+  }
+}
+
 /* On a small tablet the text makes room for them: they lay over its ends. */
 @media (min-width: 600px) and (max-width: 767px) {
   body:not(.native-chrome, .platform-ios, .platform-android) bible-reader {
@@ -1339,7 +1404,7 @@ body:has(.verse-selection-bar)
 /* Forced colours drop the tint: a highlighted verse a link opens has only its
    underline to show for it. Here for verse.component.css's 6 kB budget. */
 @media (forced-colors: active) {
-  .verse-highlight[data-mark]:not(.verse-selected) .verseRun:not(.verseText) {
+  .verse-highlight[data-mark] .verseRun:not(.verseText) {
     text-decoration: underline 0.08em;
     text-decoration-style: var(--mark-style, solid);
     text-underline-offset: 0.25em;
@@ -1521,6 +1586,89 @@ bible-reader .index-page > :is(.mat-drawer, .mat-drawer-backdrop) {
 html:has(bible-reader .index-page > .mat-drawer-opened) {
   overflow: hidden;
   scrollbar-gutter: stable;
+}
+
+.print-title {
+  display: none;
+}
+
+/* A printed chapter is its whole text and the copyright notice, in either view
+   or study mode, black on white from the dark theme too. On screen it scrolls
+   in a box, or sideways in columns, and only what showed was printed. */
+@media print {
+  html:has(bible-reader) {
+    color-scheme: light;
+    --background-color: #fff !important;
+    --text-color: #000 !important;
+    --text-secondary: #8b3a2e !important;
+    --text-marker: #8b3a2e !important;
+  }
+
+  html:has(bible-reader) .cdk-overlay-container,
+  bible-reader
+    :is(
+      .reader-header,
+      .mat-drawer,
+      .mat-drawer-backdrop,
+      .chapter-card,
+      .floating-nav-button,
+      app-auto-scroll-controls,
+      verse-selection-bar,
+      .study-rail,
+      .study-aside,
+      .study-resizer,
+      study-beside
+    ),
+  /* What keeps the last page whole (PagedNavigationDirective), far to the right. */
+  bible-reader .paged-view-container > :not(.paged-view) {
+    display: none !important;
+  }
+
+  bible-reader
+    :is(
+      .text-container,
+      .bookSelectorContainer,
+      .mat-drawer-content,
+      .paged-view-container,
+      .bookBlock,
+      .study-layout,
+      .study-column,
+      .study-pane
+    ) {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    columns: auto !important;
+    overflow: visible !important;
+  }
+
+  bible-reader .print-title {
+    display: block;
+    margin: 0 var(--reader-side-margin) 8px;
+    font-weight: 700;
+  }
+
+  /* Where poetry's verse numbers hang. */
+  bible-reader .bookBlock > .chapterBlock {
+    padding-inline: var(--reader-side-margin) !important;
+  }
+
+  /* A card of the dark theme under black text. */
+  bible-reader .intro-sidebar {
+    background: #fff !important;
+  }
+
+  bible-reader :is(.copyright-footer, .study-footer) {
+    position: static !important;
+    visibility: visible !important;
+    width: auto !important;
+    margin: 16px 0 0 !important;
+    background: none !important;
+    color: #000 !important;
+  }
 }
 
 /* A printed index is its themes alone. */
@@ -1830,14 +1978,14 @@ html.font-atkinson {
   --font-reading: "Atkinson Hyperlegible Next Variable", Roboto, sans-serif;
   --band-above: 0.317em;
   --band-below: 0.183em;
-  --band-line: 1.295em;
+  --band-line: 1.295;
 }
 
 html.font-opendyslexic {
   --font-reading: "OpenDyslexic", Roboto, sans-serif;
   --band-above: 0.346em;
   --band-below: 0.21em;
-  --band-line: 1.578em;
+  --band-line: 1.578;
 }
 
 .bookBlock,
@@ -1866,7 +2014,8 @@ pastoral-index :is(.index-intro, .entry),
    as do the reader's own for tablets and the paged view. */
 .bookBlock {
   font-family: var(--font-reading);
-  line-height: calc(1.6 * var(--reading-leading, 1));
+  --reading-line: calc(1.6 * var(--reading-leading, 1));
+  line-height: var(--reading-line);
   text-align: var(--reading-align, justify);
   text-justify: inter-word;
   hyphens: auto;
@@ -1893,11 +2042,11 @@ html.font-opendyslexic .copyright-footer.fixed-footer {
   html.font-opendyslexic {
     --band-above: 0.38em;
     --band-below: 0.224em;
-    --band-line: 1.815em;
+    --band-line: 1.815;
   }
 
   html.font-opendyslexic .bookBlock {
-    line-height: calc(1.84 * var(--reading-leading, 1));
+    --reading-line: calc(1.84 * var(--reading-leading, 1));
   }
 
   html.font-opendyslexic .quoteLineWrapper {

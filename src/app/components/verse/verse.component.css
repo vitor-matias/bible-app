@@ -353,9 +353,10 @@ a.references::after {
 /* A poetry line's band is its line, as the number's box is: the prose
    padding ran past it, so the band stood out above the number's and the
    lines of a wrapped verse overlapped, darker where they did. A hair
-   more than the line less the text's height: a rounding leaves no gap. */
+   more than the line less the text's height: a rounding leaves no gap.
+   All in lh: under Android's text size, its web view scales lh and not em. */
 :host(.verse-highlight) .quoteLineWrapper .verseRun {
-  padding-block: calc((1lh - var(--band-line)) / 2);
+  padding-block: calc(1lh * (1 - var(--band-line) / var(--reading-line, 1.6)) / 2);
 }
 
 /* Square where it meets the number's box, or a notch shows between them.
@@ -462,13 +463,18 @@ a.references::after {
   text-decoration: none;
 }
 
-/* Forced colours drop the tint: the choice is an underline in Highlight. */
+/* Forced colours drop the tint: the choice is the system's own selection, so
+   the underline is left to say the verse is highlighted, and in which colour.
+   Unadjusted, or the plate behind the text would cover the fill. */
 @media (forced-colors: active) {
+  :host(.verse-selected) {
+    --mark-line: HighlightText;
+  }
+
   :host(.verse-selected) .verseRun:not(.verseText) {
-    background-image: none;
-    text-decoration: underline 0.1em Highlight;
-    text-underline-offset: 0.25em;
-    text-decoration-skip-ink: none;
+    forced-color-adjust: none;
+    background-image: linear-gradient(Highlight, Highlight);
+    color: HighlightText;
   }
 
   :host(.verse-selected) .verseNumber {

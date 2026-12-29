@@ -265,6 +265,12 @@ class ChromeController(
             overlay,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
+        // SystemBars' new background on a rotation takes the decor's padding with it,
+        // so onConfigurationChanged finds none: the strips go back once it returns.
+        activity.window.decorView.addOnLayoutChangeListener { decor, _, _, _, _, _, _, _, _ ->
+            val padded = decor.paddingTop != 0 || decor.paddingBottom != 0
+            if (systemBarStripsLost(systemBarStrips, decor.background, padded)) decor.post { applySystemBars() }
+        }
         // The overlay draws its own protection behind the three-button bar,
         // in the page's colour; the system's scrim would stack on it.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -653,3 +659,7 @@ fun notesRestoreExtra(text: String?): JSObject = JSObject().put("text", text ?: 
 
 /** An ARGB colour as CSS hex, without its alpha: "#EEE7E3". */
 fun cssHex(argb: Int): String = String.format("#%06X", argb and 0xFFFFFF)
+
+/** Whether another background took the place of [strips] behind the system bars the page is held clear of. */
+internal fun systemBarStripsLost(strips: Any?, background: Any?, padded: Boolean): Boolean =
+    strips != null && background !== strips && padded

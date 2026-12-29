@@ -141,9 +141,11 @@ struct ChromeState: Equatable {
     var showsSearchField: Bool { mode == .search || (mode == .reader && filterOpen) }
 
     /// The field takes the keyboard as it shows, and on the way into search
-    /// from a filter, the field shown all along.
+    /// from a filter, the field shown all along. Not on coming back to a
+    /// search already made, whose results the keyboard would cover.
     static func focusesSearchField(from previous: ChromeState, to next: ChromeState) -> Bool {
         next.showsSearchField
+            && !(next.mode == .search && !next.query.isEmpty)
             && (!previous.showsSearchField || (next.mode == .search && previous.mode != .search))
     }
 

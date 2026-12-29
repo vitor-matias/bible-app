@@ -118,3 +118,13 @@ export function passageSpokenLabel(
   }
   return `${book.name} ${chapter}`
 }
+
+/** What a chapter's page is called: its heading, and its printed title. */
+export function pageHeading(
+  book: { id: string; name: string; introSlug?: string },
+  chapter: number,
+): string {
+  // The home page, and a standalone introduction, are named after themselves.
+  if (book.id === "about" || book.introSlug) return book.name
+  return chapter === 0 ? `${book.name} Introdução` : `${book.name} ${chapter}`
+}

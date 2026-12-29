@@ -22,6 +22,34 @@
   }
 
   <div class="choice">
+    <mat-button-toggle-group aria-label="Tipo de letra" hideSingleSelectionIndicator
+      [value]="style.font()" (change)="style.setFont($event.value)">
+      <mat-button-toggle value="literata"><span class="sample in-literata" aria-hidden="true">Aa</span>Literata</mat-button-toggle>
+      <mat-button-toggle value="atkinson"><span class="sample in-atkinson" aria-hidden="true">Aa</span>Atkinson</mat-button-toggle>
+      <mat-button-toggle value="opendyslexic"><span class="sample in-opendyslexic" aria-hidden="true">Aa</span>OpenDyslexic</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+
+  <div class="choice">
+    <mat-button-toggle-group aria-label="Espaçamento" hideSingleSelectionIndicator [value]="style.spacing()"
+      (change)="style.setSpacing($event.value)">
+      <mat-button-toggle value="normal"><mat-icon>format_align_justify</mat-icon>Normal</mat-button-toggle>
+      <mat-button-toggle value="wide"><mat-icon>density_small</mat-icon>Amplo</mat-button-toggle>
+      <mat-button-toggle value="wider"><mat-icon>density_medium</mat-icon>Muito amplo</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+
+  @if (data.alignment) {
+  <div class="choice">
+    <mat-button-toggle-group aria-label="Alinhamento" hideSingleSelectionIndicator [value]="ragged ? 'left' : 'justified'"
+      (change)="setRagged($event.value === 'left')">
+      <mat-button-toggle value="justified"><mat-icon>format_align_justify</mat-icon>Justificado</mat-button-toggle>
+      <mat-button-toggle value="left"><mat-icon>format_align_left</mat-icon>À esquerda</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+  }
+
+  <div class="choice">
     <mat-button-toggle-group aria-label="Tema" hideSingleSelectionIndicator [value]="mode()"
       (change)="setTheme($event.value)">
       <mat-button-toggle value="system"><mat-icon>brightness_auto</mat-icon>Automático</mat-button-toggle>
@@ -39,33 +67,5 @@
     </mat-button-toggle-group>
   </div>
   }
-
-  @if (data.alignment) {
-  <div class="choice">
-    <mat-button-toggle-group aria-label="Alinhamento" hideSingleSelectionIndicator [value]="ragged ? 'left' : 'justified'"
-      (change)="setRagged($event.value === 'left')">
-      <mat-button-toggle value="justified"><mat-icon>format_align_justify</mat-icon>Justificado</mat-button-toggle>
-      <mat-button-toggle value="left"><mat-icon>format_align_left</mat-icon>À esquerda</mat-button-toggle>
-    </mat-button-toggle-group>
-  </div>
-  }
-
-  <div class="choice">
-    <mat-button-toggle-group aria-label="Tipo de letra" hideSingleSelectionIndicator
-      [value]="style.font()" (change)="style.setFont($event.value)">
-      <mat-button-toggle value="literata"><span class="sample in-literata" aria-hidden="true">Aa</span>Literata</mat-button-toggle>
-      <mat-button-toggle value="atkinson"><span class="sample in-atkinson" aria-hidden="true">Aa</span>Atkinson</mat-button-toggle>
-      <mat-button-toggle value="opendyslexic"><span class="sample in-opendyslexic" aria-hidden="true">Aa</span>OpenDyslexic</mat-button-toggle>
-    </mat-button-toggle-group>
-  </div>
-
-  <div class="choice">
-    <mat-button-toggle-group aria-label="Espaçamento" hideSingleSelectionIndicator [value]="style.spacing()"
-      (change)="style.setSpacing($event.value)">
-      <mat-button-toggle value="normal"><mat-icon>format_align_justify</mat-icon>Normal</mat-button-toggle>
-      <mat-button-toggle value="wide"><mat-icon>density_small</mat-icon>Amplo</mat-button-toggle>
-      <mat-button-toggle value="wider"><mat-icon>density_medium</mat-icon>Muito amplo</mat-button-toggle>
-    </mat-button-toggle-group>
-  </div>
   </div>
 </div>
