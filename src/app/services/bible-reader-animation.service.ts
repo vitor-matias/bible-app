@@ -278,7 +278,9 @@ export class BibleReaderAnimationService {
       if (
         target instanceof Element &&
         // The paged view's page buttons turn the reading, not leave it.
-        (target.closest(".cdk-overlay-container, button.floating-nav-button") ||
+        (target.closest(
+          ".cdk-overlay-container, button.floating-nav-button:is(.prev-chapter, .next-chapter)",
+        ) ||
           verses.some((verse) => verse.contains(target)))
       ) {
         return
