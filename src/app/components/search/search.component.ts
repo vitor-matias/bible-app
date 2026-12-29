@@ -549,7 +549,7 @@ export class SearchComponent {
           if (reopened) this.keepQueryInUrl(sharedQuery, this.books)
           return
         }
-        if (back) this.fieldValue = sharedQuery
+        if (back || reopened) this.fieldValue = sharedQuery
         // In the native field from the start: Android raises the keyboard
         // over an empty one, and this search may wait for the book list.
         this.syncNativeChrome(sharedQuery)
@@ -563,7 +563,10 @@ export class SearchComponent {
               generation === this.searchGeneration &&
               sharedQuery === this.lastSharedQuery
             ) {
-              if (back && this.suggestPassages(sharedQuery, []).length > 1) {
+              if (
+                (back || reopened) &&
+                this.suggestPassages(sharedQuery, []).length > 1
+              ) {
                 this.offerAgain(sharedQuery)
               } else {
                 // What was typed before a share is no list of its passages.
@@ -602,6 +605,8 @@ export class SearchComponent {
     // still there to open a result from, and come Back to.
     const cleared = !this.fieldText && this.inputRevision > 0
     if (cleared && this.memory.last) this.memory.last.cleared = true
+    // Another search since, or the field emptied: the list is let go.
+    if (cleared || this.passageList !== this.memory.list) this.memory.list = ""
     if (
       !this.hasSearched ||
       this.searching ||
@@ -718,6 +723,7 @@ export class SearchComponent {
    */
   private offerAgain(list: string): void {
     const generation = this.searchGeneration
+    this.passageList = list
     void this.onTyping(list).then(() => {
       if (
         this.passageSuggestions.length === 0 &&
@@ -2083,7 +2089,10 @@ export class SearchComponent {
    * they get a button for it.
    */
   private keepWayBack(list: string, typed = ""): boolean {
-    if (list) this.keepQueryInUrl(list, this.books)
+    if (list) {
+      this.keepQueryInUrl(list, this.books)
+      this.memory.list = list
+    }
     // «Is», searched at a pause on the way to «Is 8,23», is no search to go
     // back to.
     const term = this.searchTerm.trim()

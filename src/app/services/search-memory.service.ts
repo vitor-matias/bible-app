@@ -32,6 +32,8 @@ export const REOPEN_SEARCH = "reopen-search"
 @Injectable({ providedIn: "root" })
 export class SearchMemoryService {
   last: SearchSnapshot | null = null
+  /** A list of passages opened from since, which the button reopens instead. */
+  list = ""
   /** The book page the search for `term` was opened from. */
   origin: { term: string; from: string } | null = null
 }

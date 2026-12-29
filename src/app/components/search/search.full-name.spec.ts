@@ -8,6 +8,7 @@ import { BookService } from "../../services/book.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { ReverseReferencesService } from "../../services/reverse-references.service"
 import { SearchService } from "../../services/search.service"
+import { SearchMemoryService } from "../../services/search-memory.service"
 import { ToastService } from "../../services/toast.service"
 import { createSpyObj } from "../../testing/spy-obj"
 import { SearchComponent } from "./search.component"
@@ -461,6 +462,17 @@ describe("SearchComponent, a book's full name in a reference", () => {
     component.onTyping("Sl 23 (22),1; ".repeat(400))
 
     expect(performance.now() - started).toBeLessThan(3000)
+  })
+
+  it("keeps a list of passages for the search button once one is opened", async () => {
+    const list = "Jo 3,16; Lc 1"
+    component.onTyping(list)
+
+    await component.onSearchSubmit(list)
+
+    expect(TestBed.inject(SearchMemoryService).list).toBe(list)
+    component.ngOnDestroy()
+    expect(TestBed.inject(SearchMemoryService).list).toBe(list)
   })
 
   it("keeps a pair after a piece it cannot read", () => {
