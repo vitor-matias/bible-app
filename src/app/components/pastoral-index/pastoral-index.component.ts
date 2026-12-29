@@ -72,6 +72,7 @@ import { NativeReportService } from "../../services/native-report.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PassagePickerHintService } from "../../services/passage-picker-hint.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
+import { PreferencesService } from "../../services/preferences.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
@@ -199,6 +200,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   private pickerHint = inject(PassagePickerHintService)
   private themeService = inject(ThemeService)
   private readonly readingStyle = inject(ReadingStyleService)
+  private readonly preferences = inject(PreferencesService)
   private toast = inject(ToastService)
   private onboarding = inject(OnboardingService)
   private bookmarkService = inject(BookmarkService)
@@ -1001,6 +1003,10 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     if (slug && !entry) {
       void this.router.navigate(["/indice"], { replaceUrl: true })
       return
+    }
+    // The apps start at "/", which comes back here (resumeIndex, app.routes.ts).
+    if (this.native) {
+      this.preferences.setLastBookId(indexBookmarkId(entry?.slug))
     }
     // A theme opens at its title. Back keeps where the reader was.
     if (entry && this.router.currentNavigation()?.trigger !== "popstate") {

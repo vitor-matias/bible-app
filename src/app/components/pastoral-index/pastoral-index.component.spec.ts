@@ -465,6 +465,21 @@ describe("PastoralIndexComponent", () => {
     expect(seo.updateForPastoralIndex).toHaveBeenCalled()
   })
 
+  // Android had killed the app: it reopened at the last chapter instead.
+  it("is what the apps reopen at, with the theme open", async () => {
+    const save = vi.spyOn(PreferencesService.prototype, "setLastBookId")
+    const fixture = await open(undefined, true)
+    expect(save).toHaveBeenLastCalledWith("indice")
+
+    await tap(fixture, "amor")
+    expect(save).toHaveBeenLastCalledWith("indice/amor")
+
+    save.mockClear()
+    TestBed.resetTestingModule()
+    await open("amor")
+    expect(save).not.toHaveBeenCalled()
+  })
+
   it("filters the themes, whatever the accents", async () => {
     const fixture = await open()
     const el: HTMLElement = fixture.nativeElement
