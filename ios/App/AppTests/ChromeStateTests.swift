@@ -1798,6 +1798,29 @@ final class NoteWithFootnotesTests: XCTestCase {
         window.isHidden = true
     }
 
+    // Turned sideways with the keyboard up, the line being typed was under the title.
+    func testTheFieldComesBackFromUnderTheTitleAsTheKeyboardSettles() {
+        let note = sheet(["title": "1 Samuel 17,7", "text": "A minha nota", "canDelete": true])
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 874, height: 402))
+        window.rootViewController = UINavigationController(rootViewController: note)
+        note.additionalSafeAreaInsets.bottom = 224
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        XCTAssertTrue(note.textView.becomeFirstResponder())
+        let table = note.tableView!
+        let field = IndexPath(row: 0, section: 0)
+        table.contentOffset.y = table.rectForRow(at: field).midY
+        NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil,
+                                        userInfo: [UIResponder.keyboardFrameEndUserInfoKey: CGRect(x: 0, y: 178, width: 874, height: 224)])
+        let deadline = Date().addingTimeInterval(10)
+        let top = { table.contentOffset.y + table.adjustedContentInset.top }
+        while top() > table.rectForRow(at: field).minY, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertLessThanOrEqual(top(), table.rectForRow(at: field).minY)
+    }
+
     func testThePlainEditorIsAsBefore() {
         let note = sheet(["title": "Sl 119,1", "canDelete": true])
         note.loadViewIfNeeded()
