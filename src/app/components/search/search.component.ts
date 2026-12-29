@@ -205,6 +205,8 @@ interface PairedPsalm {
   psalm: number
   verse?: number
   own: string
+  /** Which of the query's references it is. */
+  at: number
 }
 
 @Component({
@@ -821,15 +823,9 @@ export class SearchComponent {
     // Return opens the first: no other offer when it can't be opened.
     if (!first) return []
     const offers = [first]
-    // Each pair's own words, in the order written; the first is taken.
-    const pairs = [...paired]
-    const pairOf = (ref: BibleReference) => {
-      const book = this.bookService.findTypedBook(ref.book, { fullName: true })
-      if (book?.id !== PSALMS_BOOK_ID) return undefined
-      const i = pairs.findIndex(({ psalm }) => psalm === ref.chapter)
-      return i < 0 ? undefined : pairs.splice(i, 1)[0].own
-    }
-    if (references[0]) pairOf(references[0])
+    // A psalm typed with both numbers has its own words.
+    const pairOf = (ref: BibleReference, i: number) =>
+      paired.find(({ at, psalm }) => at === i && psalm === ref.chapter)?.own
     for (const [i, ref] of references.entries()) {
       if (i === 0) continue
       if (offers.length === MAX_PASSAGES) break
@@ -838,7 +834,7 @@ export class SearchComponent {
         .replace(/[\s;,.]+$/, "")
       // A psalm cited with both numbers keeps them, or it would be asked which.
       const own =
-        pairOf(ref) ??
+        pairOf(ref, i) ??
         (ref.match.startsWith(ref.book) ? words : `${ref.book} ${words}`)
       const next = this.resolvePassage(own).target
       const offer = next && this.suggestPassage(next, own)
@@ -1054,20 +1050,36 @@ export class SearchComponent {
     // "Sl 94 (95), 1-2": with both numbers, a leaflet names one psalm, wherever
     // in its list: each is read from between its semicolons.
     const paired: PairedPsalm[] = []
-    const unpaired = query
-      .split(";")
+    const segments = query.split(";")
+    const unpaired = segments
       .map((segment, i) => {
         const pair = parsePsalmPair(segment)
         const book = pair
           ? this.bookService.findTypedBook(pair.book, { fullName: true })
           : null
         if (!pair || book?.id !== PSALMS_BOOK_ID) return segment
+        // Another reference after only a space stays apart from the number.
+        const rest = this.referenceService.asTyped(pair.rest)
+        const next =
+          /^\p{L}/u.test(rest) &&
+          this.referenceService
+            .extract(rest)
+            .some((r) => this.bookService.findTypedBook(r.book))
+        const before = this.referenceService.asTyped(
+          segments.slice(0, i).join(";"),
+        )
         paired.push({
           psalm: pair.psalm,
           verse: pair.verse,
-          own: segment.trim(),
+          own: next
+            ? segment.slice(0, segment.indexOf(")") + 1).trim()
+            : segment.trim(),
+          at: i ? this.referenceService.extract(before).length : 0,
         })
-        return (i ? " " : "") + pairedReference(pair, book.abrv)
+        const named = next
+          ? `${pairedReference({ ...pair, rest: "" }, book.abrv)} ${pair.rest}`
+          : pairedReference(pair, book.abrv)
+        return (i ? " " : "") + named
       })
       .join(";")
     const text = this.referenceService.asTyped(unpaired, unread)
@@ -1081,7 +1093,9 @@ export class SearchComponent {
       // Only a psalm: "Jr 23; Sl 23 (22)" shares the number, not the pair.
       if (target?.book.id === PSALMS_BOOK_ID) {
         const { chapter } = target
-        target.pairedPsalm = paired.some(({ psalm }) => psalm === chapter)
+        target.pairedPsalm = paired.some(
+          ({ psalm, at }) => at === 0 && psalm === chapter,
+        )
       }
     } else {
       // The query is a book's name or abbreviation, or an introduction's
@@ -1095,9 +1109,7 @@ export class SearchComponent {
     }
 
     // "Sl 115 (116B)" names the second half of this edition's 116.
-    const half =
-      target?.pairedPsalm &&
-      paired.find(({ psalm }) => psalm === target.chapter)?.verse
+    const half = target?.pairedPsalm && paired.find(({ at }) => at === 0)?.verse
     if (target && half && target.verseStart === undefined) {
       target.verseStart = half
     }

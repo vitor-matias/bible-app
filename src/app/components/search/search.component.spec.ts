@@ -4960,6 +4960,7 @@ describe("SearchComponent", () => {
           { match: "Sl 95", index: 8, book: "Sl", chapter: 95 },
         ],
         "Sl 95": [{ match: "Sl 95", index: 0, book: "Sl", chapter: 95 }],
+        "Sl 150": [{ match: "Sl 150", index: 0, book: "Sl", chapter: 150 }],
       }
       referenceService.extract.mockImplementation(
         (text: string) => found[text] ?? [],

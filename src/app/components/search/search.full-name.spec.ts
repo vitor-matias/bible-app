@@ -367,6 +367,11 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ],
     ["Jr 23,1-6; Sl 23(22),1-3", ["Jeremias 23,1-6", "Salmo 23 (22),1-3"]],
     ["Sl 23(22),1-3; Jr 23,1-6", ["Salmo 23 (22),1-3", "Jeremias 23,1-6"]],
+    // A pair and another reference after only a space.
+    [
+      "Gn 1,1; Sl 104(103) Jo 3,16",
+      ["Génesis 1,1", "Salmo 104 (103)", "João 3,16"],
+    ],
     // A dot after a book's number, and one between two references.
     ["1. Samuel 3", ["1 Samuel 3"]],
     ["1. Sm 3", ["1 Samuel 3"]],
@@ -386,6 +391,15 @@ describe("SearchComponent, a book's full name in a reference", () => {
       labels.map((label) => `Abrir ${label}`),
     )
     expect(component.unreadNote).toBe("")
+  })
+
+  it("pairs a psalm by its own entry, not by its number", () => {
+    component.onTyping("Sl 116; Sl 115 (116B)")
+
+    expect(component.passageSuggestions.map((s) => s.label)).toEqual([
+      "Escolher o Salmo 116",
+      "Abrir Salmo 116 (114-115),10",
+    ])
   })
 
   // Tapped, an offer fills the field: "psa 23" is no one's writing.
