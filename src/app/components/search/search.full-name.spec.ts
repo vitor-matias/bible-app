@@ -35,6 +35,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["1jn", "1 Jo", "1 João", "Primeira Carta de São João", 5],
     ["isa", "Is", "Isaías", "Livro do Profeta Isaías", 66],
     ["sng", "Ct", "Cântico dos Cânticos", "Cântico dos Cânticos", 8],
+    ["jer", "Jr", "Jeremias", "Livro do Profeta Jeremias", 52],
   ].map(([id, abrv, shortName, name, chapterCount]) => ({
     id,
     abrv,
@@ -359,6 +360,13 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ],
     ["Gn 1,1 até 2,4", ["Génesis 1,1", "Génesis 2,4"]],
     ["Is 12,1ab.2cd.3", ["Isaías 12,1-3"]],
+    // A psalm with both numbers, mid-list or beside a chapter of its number.
+    [
+      "Is 12,1; Sl 72(71),1-2.7-8; Lc 1",
+      ["Isaías 12,1", "Salmo 72 (71),1-2.7-8", "Lucas 1"],
+    ],
+    ["Jr 23,1-6; Sl 23(22),1-3", ["Jeremias 23,1-6", "Salmo 23 (22),1-3"]],
+    ["Sl 23(22),1-3; Jr 23,1-6", ["Salmo 23 (22),1-3", "Jeremias 23,1-6"]],
     // A dot after a book's number, and one between two references.
     ["1. Samuel 3", ["1 Samuel 3"]],
     ["1. Sm 3", ["1 Samuel 3"]],

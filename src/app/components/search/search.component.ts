@@ -200,6 +200,13 @@ export interface PsalmOption {
   title: string
 }
 
+/** A psalm typed with both its numbers, and what was typed for it. */
+interface PairedPsalm {
+  psalm: number
+  verse?: number
+  own: string
+}
+
 @Component({
   selector: "app-search",
   templateUrl: "./search.component.html",
@@ -814,6 +821,15 @@ export class SearchComponent {
     // Return opens the first: no other offer when it can't be opened.
     if (!first) return []
     const offers = [first]
+    // Each pair's own words, in the order written; the first is taken.
+    const pairs = [...paired]
+    const pairOf = (ref: BibleReference) => {
+      const book = this.bookService.findTypedBook(ref.book, { fullName: true })
+      if (book?.id !== PSALMS_BOOK_ID) return undefined
+      const i = pairs.findIndex(({ psalm }) => psalm === ref.chapter)
+      return i < 0 ? undefined : pairs.splice(i, 1)[0].own
+    }
+    if (references[0]) pairOf(references[0])
     for (const [i, ref] of references.entries()) {
       if (i === 0) continue
       if (offers.length === MAX_PASSAGES) break
@@ -822,7 +838,7 @@ export class SearchComponent {
         .replace(/[\s;,.]+$/, "")
       // A psalm cited with both numbers keeps them, or it would be asked which.
       const own =
-        paired.get(ref.chapter)?.own ??
+        pairOf(ref) ??
         (ref.match.startsWith(ref.book) ? words : `${ref.book} ${words}`)
       const next = this.resolvePassage(own).target
       const offer = next && this.suggestPassage(next, own)
@@ -1033,11 +1049,11 @@ export class SearchComponent {
     text: string
     target: PassageTarget | null
     references: BibleReference[]
-    paired: Map<number, { verse?: number; own: string }>
+    paired: PairedPsalm[]
   } {
     // "Sl 94 (95), 1-2": with both numbers, a leaflet names one psalm, wherever
     // in its list: each is read from between its semicolons.
-    const paired = new Map<number, { verse?: number; own: string }>()
+    const paired: PairedPsalm[] = []
     const unpaired = query
       .split(";")
       .map((segment, i) => {
@@ -1046,7 +1062,11 @@ export class SearchComponent {
           ? this.bookService.findTypedBook(pair.book, { fullName: true })
           : null
         if (!pair || book?.id !== PSALMS_BOOK_ID) return segment
-        paired.set(pair.psalm, { verse: pair.verse, own: segment.trim() })
+        paired.push({
+          psalm: pair.psalm,
+          verse: pair.verse,
+          own: segment.trim(),
+        })
         return (i ? " " : "") + pairedReference(pair, book.abrv)
       })
       .join(";")
@@ -1057,8 +1077,12 @@ export class SearchComponent {
     if (references.length > 0) {
       // A well-formed Bible reference jumps straight into the reader instead
       // of going through the broader full-text search results flow.
-      const { chapter } = references[0]
-      target = this.passageTarget(references[0], paired.has(chapter))
+      target = this.passageTarget(references[0], false)
+      // Only a psalm: "Jr 23; Sl 23 (22)" shares the number, not the pair.
+      if (target?.book.id === PSALMS_BOOK_ID) {
+        const { chapter } = target
+        target.pairedPsalm = paired.some(({ psalm }) => psalm === chapter)
+      }
     } else {
       // The query is a book's name or abbreviation, or an introduction's
       // ("Pentateuco"), though a book comes first: "Joao" is João.
@@ -1071,7 +1095,9 @@ export class SearchComponent {
     }
 
     // "Sl 115 (116B)" names the second half of this edition's 116.
-    const half = target?.pairedPsalm && paired.get(target.chapter)?.verse
+    const half =
+      target?.pairedPsalm &&
+      paired.find(({ psalm }) => psalm === target.chapter)?.verse
     if (target && half && target.verseStart === undefined) {
       target.verseStart = half
     }
