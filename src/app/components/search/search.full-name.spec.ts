@@ -431,6 +431,23 @@ describe("SearchComponent, a book's full name in a reference", () => {
     expect(labels.at(-1)).toBe(last)
   })
 
+  it("pairs a psalm after many repeats of another", () => {
+    component.onTyping(`${"Sl 23 (22); ".repeat(20)}Sl 24 (23)`)
+
+    expect(component.passageSuggestions.map((s) => s.label)).toEqual([
+      "Abrir Salmo 23 (22)",
+      "Abrir Salmo 24 (23)",
+    ])
+  })
+
+  it("reads a long list of pairs without parsing it again for each", () => {
+    const started = performance.now()
+
+    component.onTyping("Sl 23 (22),1; ".repeat(400))
+
+    expect(performance.now() - started).toBeLessThan(3000)
+  })
+
   it("keeps a pair after a piece it cannot read", () => {
     component.onTyping("Ex 3; 1 Sem 3,1-10; Sl 23 (22)")
 

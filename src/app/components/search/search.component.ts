@@ -1055,6 +1055,8 @@ export class SearchComponent {
     const paired: PairedPsalm[] = []
     // Each segment as it will be read, so that the ones after count the same.
     const rewritten: string[] = []
+    // Where the last pair stands in it.
+    let since = 0
     const segments = query.split(";")
     const list = segments.filter((segment) => segment.trim()).length > 1
     for (const [i, segment] of segments.entries()) {
@@ -1082,29 +1084,28 @@ export class SearchComponent {
       // In a list, words after the pair are a piece of their own, or they are
       // glued to its number ("Sl 23e 24").
       const apart = next || (list && /^\p{L}/u.test(rest))
-      // Only the first few can be offered, and each place takes a parse of all
-      // that comes before: a long shared link froze the page.
-      if (paired.length < MAX_PASSAGES) {
-        // With the pair itself: a lone unknown piece before it is only dropped
-        // when there is another to read.
-        const upTo = this.referenceService.asTyped(
-          [
-            ...rewritten,
-            ` ${pairedReference({ ...pair, rest: "" }, book.abrv)}`,
-          ]
-            .join(";")
-            .trim(),
-          [],
-        )
-        paired.push({
-          psalm: pair.psalm,
-          verse: pair.verse,
-          own: apart
-            ? segment.slice(0, segment.indexOf(")") + 1).trim()
-            : segment.trim(),
-          at: this.referenceService.extract(upTo).length - 1,
-        })
-      }
+      // Counted from the pair before, or a long list is parsed again at every
+      // pair. With the pair itself: a lone unknown piece before it is only
+      // dropped when there is another to read.
+      const before = paired.at(-1)
+      const upTo = this.referenceService.asTyped(
+        [
+          ...rewritten.slice(since),
+          ` ${pairedReference({ ...pair, rest: "" }, book.abrv)}`,
+        ]
+          .join(";")
+          .trim(),
+        [],
+      )
+      paired.push({
+        psalm: pair.psalm,
+        verse: pair.verse,
+        own: apart
+          ? segment.slice(0, segment.indexOf(")") + 1).trim()
+          : segment.trim(),
+        at: (before?.at ?? 0) + this.referenceService.extract(upTo).length - 1,
+      })
+      since = rewritten.length
       const named = apart
         ? `${pairedReference({ ...pair, rest: "" }, book.abrv)}; ${rest}`
         : pairedReference(pair, book.abrv)
