@@ -825,7 +825,10 @@ export class SearchComponent {
     const offers = [first]
     // A psalm typed with both numbers has its own words.
     const pairOf = (ref: BibleReference, i: number) =>
-      paired.find(({ at, psalm }) => at === i && psalm === ref.chapter)?.own
+      this.bookService.findTypedBook(ref.book, { fullName: true })?.id ===
+      PSALMS_BOOK_ID
+        ? paired.find(({ at, psalm }) => at === i && psalm === ref.chapter)?.own
+        : undefined
     for (const [i, ref] of references.entries()) {
       if (i === 0) continue
       if (offers.length === MAX_PASSAGES) break
@@ -1052,7 +1055,9 @@ export class SearchComponent {
     const paired: PairedPsalm[] = []
     // Each segment as it will be read, so that the ones after count the same.
     const rewritten: string[] = []
-    for (const [i, segment] of query.split(";").entries()) {
+    const segments = query.split(";")
+    const list = segments.filter((segment) => segment.trim()).length > 1
+    for (const [i, segment] of segments.entries()) {
       const pair = parsePsalmPair(segment)
       const book = pair
         ? this.bookService.findTypedBook(pair.book, { fullName: true })
@@ -1064,7 +1069,7 @@ export class SearchComponent {
       // Another reference after only a space or a comma stays apart.
       const rest = pair.rest.replace(/^[,:.]\s*/, "")
       const after = this.referenceService.asTyped(rest)
-      const numbered = /^[1-3]\s*\p{L}/u.test(rest)
+      const numbered = /^[1-3]\s*\.?\s*[ªº]?\s*\p{L}/u.test(rest)
       const next =
         (numbered || /^\p{L}/u.test(rest)) &&
         this.referenceService
@@ -1074,23 +1079,33 @@ export class SearchComponent {
               (!numbered || r.index === 0) &&
               this.bookService.findTypedBook(r.book, { fullName: true }),
           )
-      // With the pair itself: a lone unknown piece before it is only dropped
-      // when there is another to read.
-      const upTo = this.referenceService.asTyped(
-        [...rewritten, ` ${pairedReference({ ...pair, rest: "" }, book.abrv)}`]
-          .join(";")
-          .trim(),
-        [],
-      )
-      paired.push({
-        psalm: pair.psalm,
-        verse: pair.verse,
-        own: next
-          ? segment.slice(0, segment.indexOf(")") + 1).trim()
-          : segment.trim(),
-        at: this.referenceService.extract(upTo).length - 1,
-      })
-      const named = next
+      // In a list, words after the pair are a piece of their own, or they are
+      // glued to its number ("Sl 23e 24").
+      const apart = next || (list && /^\p{L}/u.test(rest))
+      // Only the first few can be offered, and each place takes a parse of all
+      // that comes before: a long shared link froze the page.
+      if (paired.length < MAX_PASSAGES) {
+        // With the pair itself: a lone unknown piece before it is only dropped
+        // when there is another to read.
+        const upTo = this.referenceService.asTyped(
+          [
+            ...rewritten,
+            ` ${pairedReference({ ...pair, rest: "" }, book.abrv)}`,
+          ]
+            .join(";")
+            .trim(),
+          [],
+        )
+        paired.push({
+          psalm: pair.psalm,
+          verse: pair.verse,
+          own: apart
+            ? segment.slice(0, segment.indexOf(")") + 1).trim()
+            : segment.trim(),
+          at: this.referenceService.extract(upTo).length - 1,
+        })
+      }
+      const named = apart
         ? `${pairedReference({ ...pair, rest: "" }, book.abrv)}; ${rest}`
         : pairedReference(pair, book.abrv)
       rewritten.push((i ? " " : "") + named)

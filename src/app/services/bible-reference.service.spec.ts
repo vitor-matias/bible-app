@@ -1167,6 +1167,16 @@ describe("BibleReferenceService", () => {
     })
 
     // Cut at «c», "3cd-4" was verse 3 alone, and what followed another psalm.
+    // Two ways to match "2a" took exponential time once the gap failed.
+    it("gives up on a long run of half-verses without backtracking", () => {
+      const run = Array.from({ length: 30 }, (_, i) => `.${i + 2}a`).join("")
+      const started = performance.now()
+
+      service.extract(`Sl 98,1${run} palavra 99,1`, "jhn", 3)
+
+      expect(performance.now() - started).toBeLessThan(1000)
+    })
+
     it("does not take the word «de» for half-verse letters", () => {
       const out = service.extract("Sl 98,1 de 99,1", "jhn", 3)
 

@@ -398,6 +398,8 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Lc 1 e 1. Cor 13,4", ["Lucas 1", "1 Coríntios 13,4"]],
     ["Lc 3,1. Jo 4,5", ["Lucas 3,1", "João 4,5"]],
     ["Lc 1; i. cor 13,4", ["Lucas 1", "1 Coríntios 13,4"]],
+    // Words after a pair of a list are not glued to its number.
+    ["Sl 23 (22) 1.ª Cor 13,4", ["Salmo 23 (22)", "1 Coríntios 13,4"]],
   ])("still reads «%s»", (query, labels) => {
     component.onTyping(query)
 
@@ -405,6 +407,28 @@ describe("SearchComponent, a book's full name in a reference", () => {
       labels.map((label) => `Abrir ${label}`),
     )
     expect(component.unreadNote).toBe("")
+  })
+
+  it.each(["Is 12,1; Sl 23 (22) e 24", "amor; Sl 23 (22) v. 1-3"])(
+    "offers the psalm of a list when words follow its pair: «%s»",
+    (query) => {
+      component.onTyping(query)
+
+      const labels = component.passageSuggestions.map((s) => s.label)
+      expect(labels.join()).toContain("Salmo 23 (22)")
+      expect(component.unreadNote).not.toContain("Sl 23")
+    },
+  )
+
+  it.each([
+    ["Gn 1; Sl 23 (22) amor; Sl 23", "Escolher o Salmo 23"],
+    ["Gn 1; Sl 23 (22) amor; Jr 23", "Abrir Jeremias 23"],
+  ])("gives no later reference the pair's own words: «%s»", (query, last) => {
+    component.onTyping(query)
+
+    const labels = component.passageSuggestions.map((s) => s.label)
+    expect(labels).toContain("Abrir Salmo 23 (22)")
+    expect(labels.at(-1)).toBe(last)
   })
 
   it("keeps a pair after a piece it cannot read", () => {
