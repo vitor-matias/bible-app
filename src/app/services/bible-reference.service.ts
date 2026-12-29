@@ -3,26 +3,27 @@ import { BookService } from "./book.service"
 
 // ---------------- Types (unchanged) ----------------
 /** A part of a verse: "16b" is the second. */
-export type VersePart = "a" | "b" | "c"
+/** Liturgy sheets cite half-verses past "c": "3cd-4". */
+export type VersePart = "a" | "b" | "c" | "d" | "e" | "f"
 
 export type VerseReference =
-  | { type: "single"; verse: number; part?: "a" | "b" | "c" }
+  | { type: "single"; verse: number; part?: VersePart }
   | {
       type: "range"
       start: number
       end: number
-      startPart?: "a" | "b" | "c"
-      endPart?: "a" | "b" | "c"
+      startPart?: VersePart
+      endPart?: VersePart
     }
 
 export type CrossChapterRange = {
   type: "crossChapterRange"
   startChapter: number
   startVerse: number
-  startPart?: "a" | "b" | "c"
+  startPart?: VersePart
   endChapter: number
   endVerse: number
-  endPart?: "a" | "b" | "c"
+  endPart?: VersePart
 }
 
 export interface BibleReference {
@@ -56,7 +57,7 @@ const TYPED_NAME_RE = /^(?:[1-3]\D+|\D+)(?=\d)/
 const JOINING = "e|ou|ver|veja|cfr?|até|ate|ao|também|tambem|depois|ainda"
 /** "joao 3 16", "1 Jo 4 9-10.16": the blank that stands for the comma. */
 const SPACED_VERSE_RE =
-  /^((?:\s*[1-3])?[^\d,;:]+\d+)\s+(?=\d+[a-c]{0,2}(?:\s*[-‐-―−.]\s*\d+[a-c]{0,2})*\s*$)/i
+  /^((?:\s*[1-3])?[^\d,;:]+\d+)\s+(?=\d+[a-f]{0,4}(?:\s*[-‐-―−.]\s*\d+[a-f]{0,4})*\s*$)/i
 /** What may stand between the references of a list; not the dot of "1.ª". */
 const JOINT_RE = new RegExp(
   String.raw`([;,]|\.(?!\s*[ªº])|\s(?:(?:${JOINING})\s)+)`,
@@ -107,14 +108,14 @@ const compactName = (name: string) =>
  * Reino de Deus (1,12-13" in João is João 1.
  */
 const SAME_BOOK_GAP_RE =
-  /^(?:[^\p{L}()]|(?:notas?|par|e|ou|ss?|v|[a-c]{1,2})(?!\p{L})|\((?:notas?|n|par\.?|[\d\s-]+)\))*$/iu
+  /^(?:[^\p{L}()\d]|\d(?![a-f]{1,4}(?!\p{L}))|\d[a-f]{1,4}(?!\p{L})|(?:notas?|par|e|ou|ss?|v|[a-c]{1,2})(?!\p{L})|\((?:notas?|n|par\.?|[\d\s-]+)\))*$/iu
 
 /** Words of the notes that are also books' names: "os 12", "na 1.ª", "o número 70". */
 const PLAIN_WORD_RE = /^(?:os?|na|número)$/
 
 /** The end of a one-chapter book's range, "-7" in "Jd 6-7"; not "-2,4", a chapter's. */
 const ONE_CHAPTER_RANGE_RE =
-  /^\s*[-‐-―−]\s*(?<v2>\d+(?:[a-c]{1,2})?)(?!\d|[,:]\d)/
+  /^\s*[-‐-―−]\s*(?<v2>\d+(?:[a-f]{1,4})?)(?!\d|[,:]\d)/
 
 @Injectable({ providedIn: "root" })
 export class BibleReferenceService {
@@ -137,7 +138,7 @@ export class BibleReferenceService {
   // Its end takes no dot: a dot after a range starts the next verses
   // ("Gn 15,20-21.29"), not a chapter ("21.29").
   private implicitFullRe =
-    /\b(?<chapter>\d+)\s*(?:[:.]|,(?!\s))\s*(?<v1>\d+(?:[a-c]{1,2})?)(?:\s*[-\u2010-\u2015\u2212]\s*(?:(?<endCh>\d+)\s*(?::|,(?!\s))\s*(?<endV>\d+(?:[a-c]{1,2})?)|(?<v2>\d+(?:[a-c]{1,2})?)))?\b/gi
+    /\b(?<chapter>\d+)\s*(?:[:.]|,(?!\s))\s*(?<v1>\d+(?:[a-f]{1,4})?)(?:\s*[-\u2010-\u2015\u2212]\s*(?:(?<endCh>\d+)\s*(?::|,(?!\s))\s*(?<endV>\d+(?:[a-f]{1,4})?)|(?<v2>\d+(?:[a-f]{1,4})?)))?\b/gi
 
   // Chapter-only AFTER a semicolon:  "... ; 104 ; ..."  (reuse last explicit/current book)
   private tailChapterOnlyRe =
@@ -145,7 +146,7 @@ export class BibleReferenceService {
 
   // Verse-only shorthand (uses current book + current chapter): "v.12" / "v.12-13" / "v.2a" / "v.24.32"
   private verseOnlyRe =
-    /\bv\.?\s*(?<v1>\d+(?:[a-c]{1,2})?)(?:\s*[-\u2010-\u2015\u2212]\s*(?<v2>\d+(?:[a-c]{1,2})?))?\b/gi
+    /\bv\.?\s*(?<v1>\d+(?:[a-f]{1,4})?)(?:\s*[-\u2010-\u2015\u2212]\s*(?<v2>\d+(?:[a-f]{1,4})?))?\b/gi
 
   constructor() {
     this.bookService.books$.subscribe(() => {
@@ -209,8 +210,8 @@ export class BibleReferenceService {
     // but only before chapter and verse (extract skips a bare "Is50").
     const pattern = (runs: boolean) =>
       String.raw`\b(?<book>${this.bookAlternation})(?<gap>\s*)(?<chapter>\d+)` +
-      String.raw`(?:\s*(?:[:.]|,(?!\s))\s*(?<v1>\d+(?:[a-c]{1,2})?)` +
-      String.raw`(?:\s*[-\u2010-\u2015\u2212]\s*(?:(?<endCh>\d+)\s*(?::|,(?!\s))\s*(?<endV>\d+(?:[a-c]{1,2})?)|(?<v2>\d+(?:[a-c]{1,2})?)))?` +
+      String.raw`(?:\s*(?:[:.]|,(?!\s))\s*(?<v1>\d+(?:[a-f]{1,4})?)` +
+      String.raw`(?:\s*[-\u2010-\u2015\u2212]\s*(?:(?<endCh>\d+)\s*(?::|,(?!\s))\s*(?<endV>\d+(?:[a-f]{1,4})?)|(?<v2>\d+(?:[a-f]{1,4})?)))?` +
       (runs
         ? // Whole chapters, no verse named on either side: "Jb 38-39". Only
           // when no verse follows the second number, so "Jb 38,1-39,30" still
@@ -239,7 +240,77 @@ export class BibleReferenceService {
    * 3", "Atos 2; I Cor 13". For what a reader types only: in the Bible's own
    * notes "Atos" and "I" are mostly words.
    */
-  asTyped(typed: string, unread?: string[]): string {
+  /**
+   * What a leaflet writes and the parser does not: "vv. 16-18", a dot after a
+   * book's abbreviation ("Lc. 2"), verses or psalms joined by "e" ("3,16 e
+   * 18", "Sl 8 e 19"), and a chapter's end spaced from its verse ("52, 13 –
+   * 53, 12").
+   */
+  tidyTyped(typed: string): string {
+    let tidy = typed
+      .replace(/(\p{L}\.?\s*\d{1,3}|\))\s*,?\s*vv?\.\s*(?=\d)/giu, "$1,")
+      .replace(
+        /(\d?)(\p{L}+)\.(?=\s*\d)/gu,
+        // Not a verse's parts: the "ef." of "5ef.8" is no Efésios.
+        (dotted, digit: string, name: string) =>
+          !(digit && /^[a-f]+$/i.test(name)) &&
+          this.bookService.findTypedBook(name)
+            ? `${digit}${name} `
+            : dotted,
+      )
+      // More verses of the chapter: "13-16 e vv. 43-48", "3,16; vv. 18".
+      .replace(
+        /([,:]\s*\d[\da-f.\-–]*)(?:\s*;\s*|\s+e\s+)vv?\.\s*(?=\d)/giu,
+        "$1.",
+      )
+      .replace(
+        /(\p{L}\.?\s*)(\d{1,3})(\s*,\s*)(\d{1,3}[a-f]{0,4})(\s*[-\u2010-\u2015\u2212]\s*)(\d{1,3})\s*,\s*(?![1-3]\s*\.\s*\p{L})(\d{1,3}[a-f]{0,4})(?![\da-z]|\s*[,:]\d|\s*[-\u2010-\u2015\u2212]\s*(?![1-3]\s*\p{L}{2})\d|\s*\.?\s*[ªº]|\s*(?!e(?!\p{L}))\p{L})/giu,
+        (whole, book, chapter, comma, verse, dash, end, last, at, all) => {
+          // More numbers after it, not a numbered book's: "5,1-12, 6, 1-6".
+          const goesOn =
+            /^\s*[,:]\s*(?![1-3](?:\s*\.)?(?:\s*[ªº])?\s*\p{L})\d/u.test(
+              all.slice(at + whole.length),
+            )
+          // No second chapter past the book's last: "Jo 4, 5 - 42, 45".
+          const [, ordinal, name] =
+            /(?:([1-3])\s*)?(\p{L}+)\.?\s*$/u.exec(
+              all.slice(0, at + book.length),
+            ) ?? []
+          const named =
+            (ordinal && this.bookService.findTypedBook(`${ordinal} ${name}`)) ||
+            this.bookService.findTypedBook(name ?? "")
+          // "3-10, 12" is a list of verses, which ascends; a second chapter
+          // comes after the first. A leaflet that spaces the first comma
+          // spaces the dash before it: "Jo 13, 1 – 17, 26".
+          const chapters =
+            Number(end) > Number(chapter) &&
+            !(named && Number(end) > named.chapterCount) &&
+            (Number.parseInt(end, 10) < Number.parseInt(verse, 10) ||
+              (!goesOn &&
+                ((/\s/u.test(comma) && /^\s.*\s$/u.test(dash)) ||
+                  Number.parseInt(last, 10) <= Number(end))))
+          return chapters ? `${book}${chapter},${verse}-${end},${last}` : whole
+        },
+      )
+    // Only after a chapter's verse, and not before a book or another chapter;
+    // an "e" before one more verse is neither.
+    const joined =
+      /([,:]\s*\d[\da-f.\-–]*)\s+e\s+(?=\d{1,3}[a-f]{0,4}(?![\d,:a-z]|\s*(?!e\s+\d)\p{L}|\.\s*\p{L}))/iu
+    while (joined.test(tidy)) tidy = tidy.replace(joined, "$1.")
+    // A book's chapters: "Sl 8 e 19", "1 Cor 12 e 13".
+    return tidy.replace(
+      /((?:[1-3](?:\s*\.)?(?:\s*[ªº])?\s*)?)(\p{L}+)(\.?\s*\d{1,3})((?:\s+e\s+\d{1,3})+)(?![\da-z]|\s*[ªº]|\s*\.\s*[ªº\p{L}]|\s*(?!e\s+\d)\p{L})/giu,
+      (whole, ordinal: string, name: string, first: string, more: string) =>
+        (ordinal &&
+          this.bookService.findTypedBook(`${ordinal.trim()[0]} ${name}`)) ||
+        this.bookService.findTypedBook(name)
+          ? `${ordinal}${name}${first}${more.replace(/\s+e\s+/giu, "; ")}`
+          : whole,
+    )
+  }
+
+  asTyped(input: string, unread?: string[]): string {
+    const typed = this.tidyTyped(input)
     const spaced = typed.replace(SPACED_VERSE_RE, "$1,")
     const query = this.asReference(spaced) === undefined ? typed : spaced
     if (unread) return this.readList(query, unread)
@@ -734,7 +805,7 @@ export class BibleReferenceService {
     verses: VerseReference[],
   ): string {
     const listRe =
-      /^(?:\s*\(n\)|\s+notas?(?=\.\d+(?!\d|\s*\p{Lu})))?(?:\s*,\s*|\.(?<spaced>\s)?)(?<v1>\d+(?:[a-c]{1,2})?)(?:\s*[-\u2010-\u2015\u2212]\s*(?<v2>\d+(?:[a-c]{1,2})?)|(?!\s*[-\u2010-\u2015\u2212]))(?!\d)/u
+      /^(?:\s*\(n\)|\s+notas?(?=\.\d+(?!\d|\s*\p{Lu})))?(?:\s*,\s*|\.(?<spaced>\s)?)(?<v1>\d+(?:[a-f]{1,4})?)(?:\s*[-\u2010-\u2015\u2212]\s*(?<v2>\d+(?:[a-f]{1,4})?)|(?!\s*[-\u2010-\u2015\u2212]))(?!\d)/u
     // After a dot or a spaced comma, a number followed by ",5" or ":5" is a
     // new chapter ("Jo 3,16.4,5", "v.5, 6,1"); after a bare comma it is the
     // next verse ("Mt 5,3,4,5").
@@ -768,13 +839,13 @@ export class BibleReferenceService {
     part?: VersePart
     lastPart?: VersePart
   } {
-    const m = /^(\d+)([a-c]{1,2})?$/i.exec(s.trim())
+    const m = /^(\d+)([a-f]{1,4})?$/i.exec(s.trim())
     if (!m) return { num: Number(s) }
     const parts = (m[2] ?? "").toLowerCase()
     return {
       num: Number(m[1]),
       ...(parts ? { part: parts[0] as VersePart } : {}),
-      ...(parts.length > 1 ? { lastPart: parts[1] as VersePart } : {}),
+      ...(parts.length > 1 ? { lastPart: parts.at(-1) as VersePart } : {}),
     }
   }
 

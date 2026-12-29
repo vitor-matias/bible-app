@@ -1,13 +1,20 @@
-import { NgTemplateOutlet } from "@angular/common"
+import { Location, NgTemplateOutlet } from "@angular/common"
 import { NO_ERRORS_SCHEMA } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { ActivatedRoute, convertToParamMap, Router } from "@angular/router"
 import { of } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
+import { BibleReferenceService } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { ReverseReferencesService } from "../../services/reverse-references.service"
 import { SearchService } from "../../services/search.service"
+import {
+  NEXT_OF_LIST,
+  REOPEN_SEARCH,
+  SearchMemoryService,
+  type SearchSnapshot,
+} from "../../services/search-memory.service"
 import { ToastService } from "../../services/toast.service"
 import { createSpyObj } from "../../testing/spy-obj"
 import { SearchComponent } from "./search.component"
@@ -35,6 +42,8 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["1jn", "1 Jo", "1 João", "Primeira Carta de São João", 5],
     ["isa", "Is", "Isaías", "Livro do Profeta Isaías", 66],
     ["sng", "Ct", "Cântico dos Cânticos", "Cântico dos Cânticos", 8],
+    ["jer", "Jr", "Jeremias", "Livro do Profeta Jeremias", 52],
+    ["eph", "Ef", "Efésios", "Carta aos Efésios", 6],
   ].map(([id, abrv, shortName, name, chapterCount]) => ({
     id,
     abrv,
@@ -91,7 +100,7 @@ describe("SearchComponent, a book's full name in a reference", () => {
           useValue: {
             getAvailableBooks: () => of(books),
             getIntros: () => of([]),
-            getVerse: () => of({}),
+            getVerse: () => of({ text: [] }),
             getChapter: (_book: string, chapter: number) =>
               of({
                 verses: [{ number: 1 }, { number: chapter === 119 ? 176 : 20 }],
@@ -358,7 +367,48 @@ describe("SearchComponent, a book's full name in a reference", () => {
       ["Lucas 1", "1 Coríntios 13,4"],
     ],
     ["Gn 1,1 até 2,4", ["Génesis 1,1", "Génesis 2,4"]],
-    ["Is 12,1ab.2cd.3", ["Isaías 12,1-2"]],
+    ["Is 12,1ab.2cd.3", ["Isaías 12,1-3"]],
+    // A psalm with both numbers, mid-list or beside a chapter of its number.
+    [
+      "Is 12,1; Sl 72(71),1-2.7-8; Lc 1",
+      ["Isaías 12,1", "Salmo 72 (71),1-2.7-8", "Lucas 1"],
+    ],
+    ["Jr 23,1-6; Sl 23(22),1-3", ["Jeremias 23,1-6", "Salmo 23 (22),1-3"]],
+    ["Sl 23(22),1-3; Jr 23,1-6", ["Salmo 23 (22),1-3", "Jeremias 23,1-6"]],
+    // A pair and another reference after only a space.
+    [
+      "Gn 1,1; Sl 104(103) Jo 3,16",
+      ["Génesis 1,1", "Salmo 104 (103)", "João 3,16"],
+    ],
+    // A later pair counts what comes before it as it is read.
+    [
+      "Sl 72(71),1-2.7; Sl 96(95),1-2",
+      ["Salmo 72 (71),1-2.7", "Salmo 96 (95),1-2"],
+    ],
+    [
+      "Is 12,1; Sl 23 (22) 1 Cor 13,4",
+      ["Isaías 12,1", "Salmo 23 (22)", "1 Coríntios 13,4"],
+    ],
+    // A full title after a pair and only a space.
+    [
+      "Gn 1; Sl 23 (22) Carta aos Romanos 8",
+      ["Génesis 1", "Salmo 23 (22)", "Romanos 8"],
+    ],
+    // As leaflets write them.
+    ["Jo 3, 16 e 18", ["João 3,16.18"]],
+    ["Is 61,1-2a e 10-11", ["Isaías 61,1-2.10-11"]],
+    ["Jo 3 vv. 16-18", ["João 3,16-18"]],
+    ["Jo 3, v. 16", ["João 3,16"]],
+    ["Lc. 2, 1-14", ["Lucas 2,1-14"]],
+    ["Jo 3,4.9bc", ["João 3,4.9"]],
+    ["Is 52,7-10 Sl 98 (97), 1.2-3ab", ["Isaías 52,7-10", "Salmo 98 (97),1-3"]],
+    ["Refrão: Sl 33 (32), 12", ["Salmo 33 (32),12"]],
+    ["(Sl 33 (32), 12)", ["Salmo 33 (32),12"]],
+    ["1. Sl 33 (32), 12", ["Salmo 33 (32),12"]],
+    ["Sl 24 (25), 4bc-5ab.8-9.10 e 14", ["Salmo 25 (24),4-5.8-9.10.14"]],
+    // A verse part's letters before a dot are no book's abbreviation.
+    ["Sl 24 (25), 5ab.8-9", ["Salmo 25 (24),5.8-9"]],
+    ["Sl 24 (25), 5ef.8", ["Salmo 25 (24),5.8"]],
     // A dot after a book's number, and one between two references.
     ["1. Samuel 3", ["1 Samuel 3"]],
     ["1. Sm 3", ["1 Samuel 3"]],
@@ -371,6 +421,8 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Lc 1 e 1. Cor 13,4", ["Lucas 1", "1 Coríntios 13,4"]],
     ["Lc 3,1. Jo 4,5", ["Lucas 3,1", "João 4,5"]],
     ["Lc 1; i. cor 13,4", ["Lucas 1", "1 Coríntios 13,4"]],
+    // Words after a pair of a list are not glued to its number.
+    ["Sl 23 (22) 1.ª Cor 13,4", ["Salmo 23 (22)", "1 Coríntios 13,4"]],
   ])("still reads «%s»", (query, labels) => {
     component.onTyping(query)
 
@@ -378,6 +430,204 @@ describe("SearchComponent, a book's full name in a reference", () => {
       labels.map((label) => `Abrir ${label}`),
     )
     expect(component.unreadNote).toBe("")
+  })
+
+  it.each(["Is 12,1; Sl 23 (22) e 24", "amor; Sl 23 (22) v. 1-3"])(
+    "offers the psalm of a list when words follow its pair: «%s»",
+    (query) => {
+      component.onTyping(query)
+
+      const labels = component.passageSuggestions.map((s) => s.label)
+      expect(labels.join()).toContain("Salmo 23 (22)")
+      expect(component.unreadNote).not.toContain("Sl 23")
+    },
+  )
+
+  it.each([
+    ["Gn 1; Sl 23 (22) amor; Sl 23", "Escolher o Salmo 23"],
+    ["Gn 1; Sl 23 (22) amor; Jr 23", "Abrir Jeremias 23"],
+  ])("gives no later reference the pair's own words: «%s»", (query, last) => {
+    component.onTyping(query)
+
+    const labels = component.passageSuggestions.map((s) => s.label)
+    expect(labels).toContain("Abrir Salmo 23 (22)")
+    expect(labels.at(-1)).toBe(last)
+  })
+
+  it("pairs a psalm after many repeats of another", () => {
+    component.onTyping(`${"Sl 23 (22); ".repeat(20)}Sl 24 (23)`)
+
+    expect(component.passageSuggestions.map((s) => s.label)).toEqual([
+      "Abrir Salmo 23 (22)",
+      "Abrir Salmo 24 (23)",
+    ])
+  })
+
+  it("reads a long list of pairs without parsing it again for each", () => {
+    const started = performance.now()
+
+    component.onTyping("Sl 23 (22),1; ".repeat(400))
+
+    expect(performance.now() - started).toBeLessThan(3000)
+  })
+
+  it("keeps a list of passages for the search button once one is opened", async () => {
+    const list = "Jo 3,16; Lc 1"
+    component.onTyping(list)
+
+    await component.onSearchSubmit(list)
+
+    expect(TestBed.inject(SearchMemoryService).list).toBe(list)
+    component.ngOnDestroy()
+    expect(TestBed.inject(SearchMemoryService).list).toBe(list)
+  })
+
+  it.each(["Mt 5,1-12, 6,1-6", "Gn 1,1-5, 3,1", "Jo 3,16-18, 1. Cor 13,4"])(
+    "makes no chapter range of «%s»",
+    (typed) => {
+      const tidied = TestBed.inject(BibleReferenceService).tidyTyped(typed)
+
+      expect(tidied).toBe(typed)
+    },
+  )
+
+  it.each([
+    ["Jo 3,16 e 18 e 20", "Jo 3,16.18.20"],
+    ["Sl 8 e 19 e 20", "Sl 8; 19; 20"],
+    ["1 Cor 12 e 13", "1 Cor 12; 13"],
+    ["2 Sm 3 e 4", "2 Sm 3; 4"],
+    // A list of verses, however its dashes are spaced.
+    ["Jo 1, 1 - 5, 9 - 14", "Jo 1, 1 - 5, 9 - 14"],
+    ["Jo 3,16 - 18, 20", "Jo 3,16 - 18, 20"],
+    ["Mt 5,1-12, 6, 1-6", "Mt 5,1-12, 6, 1-6"],
+    ["Gn 1,1-5, 3, 1", "Gn 1,1-5, 3, 1"],
+    ["Is 52, 13 – 53, 12, 1 Cor 13,4", "Is 52,13-53,12, 1 Cor 13,4"],
+    // No chapter past the book's last: verses, then.
+    ["Jo 4, 5 - 42, 45", "Jo 4, 5 - 42, 45"],
+    ["Lc 24, 13 - 35, 48", "Lc 24, 13 - 35, 48"],
+  ])("tidies «%s»", (typed, tidied) => {
+    expect(TestBed.inject(BibleReferenceService).tidyTyped(typed)).toBe(tidied)
+  })
+
+  // The header's button, on the list a passage was opened from.
+  it("reopens the list, under its own filter, opening nothing", async () => {
+    const memory = TestBed.inject(SearchMemoryService)
+    memory.last = { term: "amor", books: "luk" } as SearchSnapshot
+    memory.list = "Jo 3,16; Lc 1"
+    memory.listBooks = "jhn"
+    const written = vi.spyOn(TestBed.inject(Location), "replaceState")
+    const query = convertToParamMap({ q: memory.list })
+    Object.assign(TestBed.inject(ActivatedRoute), {
+      queryParamMap: of(query),
+      snapshot: { queryParamMap: query },
+    })
+    Object.assign(TestBed.inject(Router), {
+      currentNavigation: () => ({ extras: { info: REOPEN_SEARCH } }),
+    })
+
+    const fixture = TestBed.createComponent(SearchComponent)
+    fixture.detectChanges()
+
+    const reopened = fixture.componentInstance
+    await vi.waitFor(() =>
+      expect(reopened.passageSuggestions.map((s) => s.label)).toEqual([
+        "Abrir João 3,16",
+        "Abrir Lucas 1",
+      ]),
+    )
+    expect(reopened.fieldValue).toBe(memory.list)
+    expect(reopened.books).toBe("jhn")
+    expect(written.mock.calls.at(-1)?.[2]).toEqual({ books: "jhn" })
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it("lets the list go once the field is emptied", async () => {
+    const memory = TestBed.inject(SearchMemoryService)
+    component.onTyping("Jo 3,16; Lc 1")
+    await component.onSearchSubmit("Jo 3,16; Lc 1")
+
+    component.onTyping("")
+    component.ngOnDestroy()
+
+    expect(memory.list).toBe("")
+  })
+
+  // «A seguir» asking which psalm is the list carrying on.
+  it("keeps the list through the psalm question of its next passage", async () => {
+    const memory = TestBed.inject(SearchMemoryService)
+    memory.list = "Jo 3,16; Sl 94; Lc 1"
+    Object.assign(TestBed.inject(ActivatedRoute), {
+      snapshot: { queryParamMap: convertToParamMap({ q: "Sl 94" }) },
+    })
+    Object.assign(TestBed.inject(Router), {
+      currentNavigation: () => ({ extras: { info: NEXT_OF_LIST } }),
+    })
+    const written = vi.spyOn(TestBed.inject(Location), "replaceState")
+    const asked = TestBed.createComponent(SearchComponent).componentInstance
+
+    await asked.onSearchSubmit("Sl 94")
+    asked.ngOnDestroy()
+
+    expect(memory.list).toBe("Jo 3,16; Sl 94; Lc 1")
+    // The entry Back returns to names the list, as it carries no info.
+    expect(written.mock.calls.at(-1)?.[2]).toEqual({ list: memory.list })
+  })
+
+  it("keeps the list on Back to the psalm question", async () => {
+    const memory = TestBed.inject(SearchMemoryService)
+    memory.list = "Jo 3,16; Sl 94; Lc 1"
+    Object.assign(TestBed.inject(ActivatedRoute), {
+      snapshot: { queryParamMap: convertToParamMap({ q: "Sl 94" }) },
+    })
+    vi.spyOn(TestBed.inject(Location), "getState").mockReturnValue({
+      list: memory.list,
+    })
+    const asked = TestBed.createComponent(SearchComponent).componentInstance
+
+    await asked.onSearchSubmit("Sl 94")
+    asked.ngOnDestroy()
+
+    expect(memory.list).toBe("Jo 3,16; Sl 94; Lc 1")
+  })
+
+  // The search button of another page, and away again without a word.
+  it("keeps the list when a blank page is left untouched", () => {
+    const memory = TestBed.inject(SearchMemoryService)
+    memory.list = "Jo 3,16; Lc 1"
+
+    component.ngOnDestroy()
+
+    expect(memory.list).toBe("Jo 3,16; Lc 1")
+  })
+
+  it("keeps a pair after a piece it cannot read", () => {
+    component.onTyping("Ex 3; 1 Sem 3,1-10; Sl 23 (22)")
+
+    expect(component.passageSuggestions.map((s) => s.label)).toEqual([
+      "Abrir Êxodo 3",
+      "Abrir Salmo 23 (22)",
+    ])
+    expect(component.unreadNote).toBe("Não reconheço: 1 Sem 3,1-10")
+  })
+
+  it.each(["Samuel 3; Sl 23 (22)", "Cor 13,4; Sl 72(71),1-2"])(
+    "keeps a pair after a numbered book without its number: «%s»",
+    (query) => {
+      component.onTyping(query)
+
+      expect(component.passageSuggestions.map((s) => s.label)).toEqual([
+        expect.stringMatching(/^Abrir Salmo /),
+      ])
+    },
+  )
+
+  it("pairs a psalm by its own entry, not by its number", () => {
+    component.onTyping("Sl 116; Sl 115 (116B)")
+
+    expect(component.passageSuggestions.map((s) => s.label)).toEqual([
+      "Escolher o Salmo 116",
+      "Abrir Salmo 116 (114-115),10",
+    ])
   })
 
   // Tapped, an offer fills the field: "psa 23" is no one's writing.

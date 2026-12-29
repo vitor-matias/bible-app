@@ -362,6 +362,45 @@ describe("VerseSectionComponent", () => {
     })
   })
 
+  // Ez 34 at the largest sizes: «pastor» broke «PASTO/R» beside the number.
+  describe("a heading that runs into the text, beside the chapter number", () => {
+    it("goes below the number, its words whole, at the largest text sizes", () => {
+      const host = fixture.nativeElement as HTMLElement
+      const container = document.createElement("div")
+      container.className = "text-container large-text"
+      // Room beside the number for «O», none for «pastor».
+      container.style.cssText =
+        "width: 320px; overflow-wrap: anywhere; font-size: 40px"
+      const number = document.createElement("div")
+      number.style.cssText = "float: left; width: 250px; height: 80px"
+      host.before(container)
+      container.append(number, host)
+
+      fixture.componentRef.setInput("changeLine", false)
+      fixture.componentRef.setInput("besideChapterNumber", true)
+      setData(
+        fixture,
+        makeVerse({
+          bookId: "ezk",
+          chapterNumber: 34,
+          number: 1,
+          text: [
+            { type: "section", tag: "s1", text: "O pastor e o rebanho" },
+            { type: "text", text: "Foi-me dirigida a palavra" },
+          ],
+        }),
+      )
+      fixture.detectChanges()
+      const box = (
+        host.querySelector("[data-section-heading]") as HTMLElement
+      ).getBoundingClientRect()
+      const numberBottom = number.getBoundingClientRect().bottom
+      container.replaceWith(host)
+
+      expect(box.top).toBeGreaterThanOrEqual(numberBottom)
+    })
+  })
+
   // Is 14,23: the verse ends on the heading of the next oracle, and verse 24
   // opens with poetry, so the heading is centred on lines of its own. As a
   // block box inside the inline text, Safari drew it over the verse's last

@@ -68,6 +68,25 @@ describe("BibleReferenceService", () => {
     service = TestBed.inject(BibleReferenceService)
   })
 
+  it.each([
+    ["Is 52, 13 – 53, 12", "Is 52,13-53,12"],
+    ["Is 52,13 – 53, 12", "Is 52,13-53,12"],
+    ["2 Cor 5, 20 – 6, 2", "2 Cor 5,20-6,2"],
+    ["Gn 1, 1 – 2, 2", "Gn 1,1-2,2"],
+    ["Mt 4, 25-5, 12", "Mt 4,25-5,12"],
+    ["1 Jo 3, 18 – 4, 6", "1 Jo 3,18-4,6"],
+    ["Jo 13, 1 – 17, 26", "Jo 13,1-17,26"],
+    // Lists of verses stay as they are.
+    ["Mt 5,3-10, 12", "Mt 5,3-10, 12"],
+    ["Mt 5, 3-10, 12", "Mt 5, 3-10, 12"],
+    ["Mt 5, 13-16 e vv. 43-48", "Mt 5, 13-16.43-48"],
+    ["Mt 5,13-16; vv. 43-48", "Mt 5,13-16.43-48"],
+    ["Mt 5,13-16 e v. 48", "Mt 5,13-16.48"],
+    ["Jb 8 e 19", "Jb 8; 19"],
+  ])("tidies «%s» as typed", (typed, tidied) => {
+    expect(service.tidyTyped(typed)).toBe(tidied)
+  })
+
   describe("whole-chapter ranges", () => {
     const RUNS = { chapterRuns: true }
 
@@ -1163,6 +1182,40 @@ describe("BibleReferenceService", () => {
         { type: "single", verse: 5 },
         { type: "single", verse: 8 },
         { type: "single", verse: 23 },
+      ])
+    })
+
+    // Cut at «c», "3cd-4" was verse 3 alone, and what followed another psalm.
+    // Two ways to match "2a" took exponential time once the gap failed.
+    it("gives up on a long run of half-verses without backtracking", () => {
+      const run = Array.from({ length: 30 }, (_, i) => `.${i + 2}a`).join("")
+      const started = performance.now()
+
+      service.extract(`Sl 98,1${run} palavra 99,1`, "jhn", 3)
+
+      expect(performance.now() - started).toBeLessThan(1000)
+    })
+
+    it("does not take the word «de» for half-verse letters", () => {
+      const out = service.extract("Sl 98,1 de 99,1", "jhn", 3)
+
+      expect(out.at(-1)).toMatchObject({ book: "jhn", chapter: 99 })
+    })
+
+    it("keeps the cited book across a d-f half-verse", () => {
+      const out = service.extract("Sl 98,1.2d; 99,1", "jhn", 3)
+
+      expect(out.at(-1)).toMatchObject({ book: "Sl", chapter: 99 })
+    })
+
+    it('reads half-verses past "c": "Sl 98,1.2-3ab.3cd-4.5-6"', () => {
+      const out = service.extract("Sl 98,1.2-3ab.3cd-4.5-6")
+      expect(out.length).toBe(1)
+      expect(out[0].verses).toEqual([
+        { type: "single", verse: 1 },
+        { type: "range", start: 2, end: 3, endPart: "b" },
+        { type: "range", start: 3, startPart: "c", end: 4 },
+        { type: "range", start: 5, end: 6 },
       ])
     })
 

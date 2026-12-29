@@ -2720,6 +2720,27 @@ describe("BibleReaderComponent", () => {
         expect(view.columnGap).toBe("0px")
       })
 
+      it.each([
+        ["16px", 0.5],
+        ["48px", 1],
+        // Android's system zoom leaves "em" lengths as they were.
+        ["24px", 1, "2"],
+      ])(
+        "give a tablet's page, at %s text, columns of %s its width",
+        (size, share, zoom = "1") => {
+          pagedAt(834)
+          const host = fixture.nativeElement as HTMLElement
+          const view = host.querySelector(".paged-view") as HTMLElement
+          view.style.fontSize = size
+          view.style.setProperty("--text-zoom", zoom)
+          const block = view.querySelector(".chapterBlock") as HTMLElement
+
+          expect(
+            block.getClientRects()[0].width / view.clientWidth,
+          ).toBeCloseTo(share, 1)
+        },
+      )
+
       // Poetry's verse numbers hang into that margin (verse.component.css):
       // told 20px of a tablet's 2vw, three digits were cut at the column's edge.
       it.each([390, 834, 1500])(

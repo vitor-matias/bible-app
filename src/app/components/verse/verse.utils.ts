@@ -81,7 +81,14 @@ export function getVerseQueryParams(
   )
   if (named.size > verseEnd - verseStart) return { verseStart, verseEnd }
   const list = verses
-    .map((v) => (v.type === "single" ? v.verse : `${v.start}-${v.end}`))
+    // "9bc" is a range within one verse: written "9", not "9-9".
+    .map((v) =>
+      v.type === "single"
+        ? v.verse
+        : v.start === v.end
+          ? v.start
+          : `${v.start}-${v.end}`,
+    )
     .join(".")
   return { verseStart, verseEnd, verses: list }
 }
