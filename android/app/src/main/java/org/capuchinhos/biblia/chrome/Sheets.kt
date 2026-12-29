@@ -270,36 +270,6 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
             TextSizeControls(chrome, state.textSize)
-            ConnectedChoices(
-                name = "Tema",
-                options = listOf(
-                    Choice("system", "Automático", R.drawable.ic_brightness_auto),
-                    Choice("light", "Claro", R.drawable.ic_light_mode),
-                    Choice("dark", "Escuro", R.drawable.ic_dark_mode),
-                ),
-                selected = state.themeMode,
-            ) { chrome.send("theme-$it") }
-            state.viewMode?.let { viewMode ->
-                ConnectedChoices(
-                    name = "Leitura",
-                    options = listOf(
-                        Choice("paged", "Página a página", R.drawable.ic_auto_stories),
-                        Choice("scrolling", "Texto contínuo", R.drawable.ic_article),
-                    ),
-                    selected = viewMode,
-                ) { if (it != viewMode) chrome.send("view-mode") }
-            }
-            state.raggedText?.let { ragged ->
-                val current = if (ragged) "ragged" else "justified"
-                ConnectedChoices(
-                    name = "Alinhamento",
-                    options = listOf(
-                        Choice("justified", "Justificado", R.drawable.ic_format_align_justify),
-                        Choice("ragged", "À esquerda", R.drawable.ic_format_align_left),
-                    ),
-                    selected = current,
-                ) { if (it != current) chrome.send("text-align") }
-            }
             state.readingFont?.let { font ->
                 ConnectedChoices(
                     name = "Tipo de letra",
@@ -321,6 +291,36 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                     ),
                     selected = spacing,
                 ) { chrome.send("text-spacing-$it") }
+            }
+            state.raggedText?.let { ragged ->
+                val current = if (ragged) "ragged" else "justified"
+                ConnectedChoices(
+                    name = "Alinhamento",
+                    options = listOf(
+                        Choice("justified", "Justificado", R.drawable.ic_format_align_justify),
+                        Choice("ragged", "À esquerda", R.drawable.ic_format_align_left),
+                    ),
+                    selected = current,
+                ) { if (it != current) chrome.send("text-align") }
+            }
+            ConnectedChoices(
+                name = "Tema",
+                options = listOf(
+                    Choice("system", "Automático", R.drawable.ic_brightness_auto),
+                    Choice("light", "Claro", R.drawable.ic_light_mode),
+                    Choice("dark", "Escuro", R.drawable.ic_dark_mode),
+                ),
+                selected = state.themeMode,
+            ) { chrome.send("theme-$it") }
+            state.viewMode?.let { viewMode ->
+                ConnectedChoices(
+                    name = "Leitura",
+                    options = listOf(
+                        Choice("paged", "Página a página", R.drawable.ic_auto_stories),
+                        Choice("scrolling", "Texto contínuo", R.drawable.ic_article),
+                    ),
+                    selected = viewMode,
+                ) { if (it != viewMode) chrome.send("view-mode") }
             }
             }
         }

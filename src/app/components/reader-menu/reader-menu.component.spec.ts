@@ -455,7 +455,7 @@ describe("ReaderMenuComponent", () => {
         "radiogroup",
       ])
       expect(sheet()?.textContent).toMatch(
-        /A−.*120%.*A\+.*Automático.*Claro.*Escuro.*Página a página.*Texto contínuo.*Justificado.*À esquerda.*Literata.*Atkinson.*OpenDyslexic.*Normal.*Amplo.*Muito amplo/s,
+        /A−.*120%.*A\+.*Literata.*Atkinson.*OpenDyslexic.*Normal.*Amplo.*Muito amplo.*Justificado.*À esquerda.*Automático.*Claro.*Escuro.*Página a página.*Texto contínuo/s,
       )
       expect(sheet()?.querySelector('[role="radio"]')).not.toBeNull()
       expect(sheet()?.querySelector("h2")?.textContent).toBe(
