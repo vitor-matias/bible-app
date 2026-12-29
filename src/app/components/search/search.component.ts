@@ -836,12 +836,12 @@ export class SearchComponent {
     verseStart,
   }: PassageTarget): Promise<boolean> {
     // Not stored under that number (offline, a 404): it may still be printed.
-    let missing: unknown
+    let missing = false
     const probe = await firstValueFrom(
       this.apiService.getVerse(book.id, chapter, verseStart || 1),
     ).catch((err) => {
       if (!verseStart || httpStatus(err) !== 404) throw err
-      missing = err
+      missing = true
       return undefined
     })
     // The probe finds a verse by the number it is stored under. Where a
@@ -856,11 +856,10 @@ export class SearchComponent {
     ) {
       return true
     }
+    // Its own failure: offline or the server's, the verse is not known missing.
     const { verses = [] } = await firstValueFrom(
       this.apiService.getChapter(book.id, chapter),
-    ).catch((err) => {
-      throw missing ?? err
-    })
+    )
     // A number the chapter lacks resolves to itself: it must be a verse's.
     const key = resolveVerseKey(verses, { number: verseStart ?? 1 })
     return verses.some(({ number }) => number === key)

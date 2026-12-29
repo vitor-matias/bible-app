@@ -180,6 +180,7 @@ export class NotesService {
       typed: string,
       failed?: () => void,
       offer?: (undo: () => void) => void,
+      unless?: number,
     ) => {
       const stored = this.marks.noteOf(from)
       const last = typed.trim() ? typed : (stored?.text ?? text)
@@ -196,6 +197,7 @@ export class NotesService {
         stored ? stored.title : title,
         failed,
         offer,
+        unless,
       )
     }
     if (this.nativeChrome.enabled) {
@@ -204,10 +206,12 @@ export class NotesService {
         text,
         save,
         // An erased text is the note deleted, with its Desfazer.
-        (failed, offer) => {
-          if (!this.marks.noteOf(from)) return false
-          remove("", failed, offer)
-          return true
+        (failed, offer, unless) => {
+          const note = this.marks.noteOf(from)
+          if (!note) return false
+          remove("", failed, offer, unless)
+          // What an automatic retry may still erase: this note, none newer.
+          return note.updated + 1
         },
         // The apps' sheet cannot be told of a note made while it is open
         // (no bridge method for it): its button is for a note that existed.
@@ -278,16 +282,24 @@ export class NotesService {
     failed?: () => void,
     // Takes the Desfazer to show later, when it can be seen.
     offer = (show: () => void) => show(),
+    // A note this new or newer stays.
+    unless?: number,
   ) {
-    this.marks.setNote(from, "", cite, to).then(
-      () =>
+    const written =
+      unless === undefined
+        ? this.marks.setNote(from, "", cite, to)
+        : this.marks.setNote(from, "", cite, to, undefined, unless)
+    written.then(
+      () => {
+        if (unless !== undefined && this.marks.noteOf(from)) return
         offer(() =>
           this.toast.showUndo(
             "Nota apagada",
             "Nota apagada. Toque para desfazer.",
             () => void this.marks.putNoteBack(from, text, cite, to, title),
           ),
-        ),
+        )
+      },
       () => {
         failed?.()
         this.toast.show("Não foi possível apagar a nota")
@@ -303,7 +315,11 @@ export class NotesService {
     cite: Citation,
     text: string,
     save: (text: string) => Promise<boolean>,
-    erase: (failed?: () => void, offer?: (undo: () => void) => void) => boolean,
+    erase: (
+      failed?: () => void,
+      offer?: (undo: () => void) => void,
+      unless?: number,
+    ) => number | false,
     remove?: (typed: string) => void,
     widened = false,
     footnotes?: { block: NoteFootnotes; follow: (index: number) => void },
@@ -339,6 +355,7 @@ export class NotesService {
     // Erased in the background: its «Desfazer», kept for the sheet's close.
     let erased = false
     let undo: (() => void) | undefined
+    let erasing: number | false = false
     // An erased note goes only as the sheet closes, with «Desfazer».
     const pause = () => {
       if (typed.trim()) write(typed)
@@ -390,14 +407,18 @@ export class NotesService {
         if (saved !== "") return
         saved = undefined
         // Closed meanwhile: once more, unless a later sheet has taken over.
-        if (session.closed && this.session === session) erase()
+        if (session.closed && this.session === session) {
+          erase(undefined, undefined, erasing || undefined)
+        }
       }
       // Shown now, it would run out unseen, under the sheet or in the background.
       const later = (show: () => void) => {
         if (session.closed) show()
         else undo = show
       }
-      if (!typed.trim() && saved !== "" && erase(retry, later)) {
+      if (!typed.trim() && saved !== "") erasing = erase(retry, later)
+      else erasing = false
+      if (erasing) {
         clearTimeout(timer)
         saved = ""
         erased = true

@@ -382,6 +382,30 @@ describe("NoteSheetComponent", () => {
     expect(status()).toContain("Esta nota foi apagada noutro separador.")
   })
 
+  it("erases again as it closes what was refused as the page went", async () => {
+    remove.mockImplementationOnce((_: string, failed: () => void) => failed())
+    create({ text: "Antes", stored: signal<string | undefined>("Antes") })
+    await settle()
+    type("")
+    window.dispatchEvent(new Event("pagehide"))
+    dismissed.next()
+    expect(remove).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps what another tab wrote since the erase was refused", async () => {
+    const stored = signal<string | undefined>("Antes")
+    remove.mockImplementationOnce((_: string, failed: () => void) => failed())
+    create({ text: "Antes", stored })
+    await settle()
+    type("")
+    window.dispatchEvent(new Event("pagehide"))
+    stored.set("De outro separador")
+    await settle()
+    expect(field().value).toBe("De outro separador")
+    dismissed.next()
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
+
   it("saves nothing when it closes as it opened", () => {
     create({ text: "Antes" })
     dismissed.next()
@@ -530,7 +554,7 @@ describe("NoteSheetComponent", () => {
 
     dismissed.next()
     fixture.destroy()
-    expect(remove).toHaveBeenCalledExactlyOnceWith("")
+    expect(remove).toHaveBeenCalledExactlyOnceWith("", expect.any(Function))
     expect(save).not.toHaveBeenCalled()
   })
 

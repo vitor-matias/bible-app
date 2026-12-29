@@ -1137,6 +1137,36 @@ describe("NotesService", () => {
       expect(marks.setNote).toHaveBeenCalledTimes(2)
     })
 
+    // iCloud's note, merged behind the refused erasing, is not this one.
+    it("retries a refused erasing only on the note it was for", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      let refuse: (reason: Error) => void = () => {}
+      marks.setNote.mockReturnValueOnce(
+        new Promise<boolean>((_, reject) => {
+          refuse = reject
+        }),
+      )
+      notes.edit(verse(3), vi.fn())
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-input", text: "" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+      document.dispatchEvent(new Event("visibilitychange"))
+      actions.next({ id: "note-closed", text: "" })
+
+      existing = { text: "Do iCloud", to: 5, cite, updated: 9 }
+      refuse(new Error("quota"))
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(lastCall(marks.setNote).slice(1)).toEqual([
+        "",
+        cite,
+        5,
+        undefined,
+        2,
+      ])
+      expect(toast.showUndo).not.toHaveBeenCalled()
+    })
+
     it("does not erase over text saved since the refused erasing", async () => {
       existing = { text: "Antes", to: 5, cite, updated: 1 }
       let refuse: (reason: Error) => void = () => {}

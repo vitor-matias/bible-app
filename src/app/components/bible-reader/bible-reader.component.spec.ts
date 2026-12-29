@@ -329,15 +329,23 @@ describe("BibleReaderComponent", () => {
     fixture.detectChanges()
     // Or the first load would put its own book over the one set here.
     await vi.waitFor(() => expect(component.chapter).toBeDefined())
-    component.book = { id: "gen", name: "Génesis", chapterCount: 50 } as Book
-    component.chapterNumber = 3
-    fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck()
-    fixture.detectChanges()
-    expect(title()).toBe("Génesis 3")
+    const redraw = () => {
+      fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck()
+      fixture.detectChanges()
+    }
+    redraw()
+    expect(title()).toBe("Genesis 1")
 
-    component.book = { id: "about", name: "Sobre", chapterCount: 1 } as Book
-    fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck()
-    fixture.detectChanges()
+    // The next book is asked for; the text on screen is still Genesis.
+    component.book = { id: "exo", name: "Êxodo", chapterCount: 40 } as Book
+    redraw()
+    expect(title()).toBe("Genesis 1")
+
+    component["shown"] = {
+      book: { id: "about", name: "Sobre", chapterCount: 1 } as Book,
+      chapter: 1,
+    }
+    redraw()
     expect(title()).toBe("Sobre")
   })
 

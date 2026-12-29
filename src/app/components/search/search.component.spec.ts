@@ -152,6 +152,10 @@ describe("SearchComponent", () => {
       "getChapter",
       "search",
     ])
+    // A chapter without the verse asked for, unless a spec says otherwise.
+    apiService.getChapter.mockReturnValue(
+      of({ verses: [] } as unknown as Chapter),
+    )
     referenceService = createSpyObj("BibleReferenceService", [
       "extract",
       "asTyped",
@@ -2248,6 +2252,19 @@ describe("SearchComponent", () => {
 
     expect(component.noSuchPassage).toBe(true)
     expect(router.navigate).not.toHaveBeenCalled()
+  })
+
+  it("does not call a verse missing when its chapter could not be asked", async () => {
+    apiService.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
+    apiService.getChapter.mockReturnValue(throwError(() => ({ status: 503 })))
+
+    await expect(
+      component["passageExists"]({
+        book: { id: "jhn" } as Book,
+        chapter: 3,
+        verseStart: 16,
+      } as never),
+    ).rejects.toEqual({ status: 503 })
   })
 
   // Sir 1 stores 38 verses (the prologue's eight, then the chapter's 1-30 as

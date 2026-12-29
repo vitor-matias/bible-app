@@ -599,7 +599,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   }
 
   get printTitle(): string {
-    return pageHeading(this.book, this.chapterNumber)
+    // The chapter on screen: the book changes before its text arrives.
+    return pageHeading(
+      this.shown?.book ?? this.book,
+      this.shown?.chapter ?? this.chapterNumber,
+    )
   }
 
   get isIntroChapter(): boolean {
