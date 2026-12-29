@@ -318,11 +318,7 @@ export class ToastService {
   }
 
   /** The chapter's page, by any of its book's names ("/is/8", "/isaias/8"). */
-  private isPassage(
-    url: string,
-    book: Pick<Book, "id">,
-    chapter: number,
-  ): boolean {
+  isPassage(url: string, book: Pick<Book, "id">, chapter: number): boolean {
     const [name, segment, ...rest] =
       this.router.parseUrl(url).root.children["primary"]?.segments ?? []
     // As the reader reads it: "joao" is João, not «Cartas de João».

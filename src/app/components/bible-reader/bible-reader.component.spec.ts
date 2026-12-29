@@ -904,16 +904,19 @@ describe("BibleReaderComponent", () => {
         expect(retry).toHaveBeenCalledTimes(1)
       })
 
-      it("says where a link goes on only once the splash has gone", () => {
+      it.each([
+        ["once the splash has gone", "/gen/1?verseStart=1&verses=1-4,6", 1],
+        ["not over the chapter the arrow keys moved to", "/gen/2", 0],
+      ])("says where a link goes on %s", (_, url, times) => {
+        const toast = TestBed.inject(ToastService)
         const show = vi
-          .spyOn(TestBed.inject(ToastService), "showContinuation")
+          .spyOn(toast, "showContinuation")
           .mockReturnValue(undefined)
-        let gone = () => {}
-        vi.spyOn(TestBed.inject(SplashService), "whenGone").mockImplementation(
-          (action) => {
-            gone = action
-          },
+        vi.spyOn(toast, "isPassage").mockImplementation(
+          (at, _book, chapter) => at.split("?")[0] === `/gen/${chapter}`,
         )
+        const splash = TestBed.inject(SplashService)
+        splash.shown()
         navigationInFlight.set({ id: 1, extras: {} } as Navigation)
         queryTo([
           ["verseStart", "1"],
@@ -921,8 +924,9 @@ describe("BibleReaderComponent", () => {
         ])
         expect(show).not.toHaveBeenCalled()
 
-        gone()
-        expect(show).toHaveBeenCalledTimes(1)
+        Object.assign(routerSpy, { url })
+        splash.gone()
+        expect(show).toHaveBeenCalledTimes(times)
         navigationInFlight.set(null)
       })
 

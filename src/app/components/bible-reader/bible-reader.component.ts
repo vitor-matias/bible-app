@@ -2202,9 +2202,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const verses = linkedVerses(query.get("verses"), query.get("verseStart"))
     if (!verses) return
     this.saidFor = id
-    this.splash.whenGone(() =>
-      this.toast.showContinuation(book, chapter, verses),
-    )
+    const waits = this.splash.showing
+    this.splash.whenGone(() => {
+      // The arrow keys turn chapters under the splash.
+      if (waits && !this.toast.isPassage(this.router.url, book, chapter)) return
+      this.toast.showContinuation(book, chapter, verses)
+    })
   }
 
   /** The app's first address is a link, unless it is being loaded again. */
