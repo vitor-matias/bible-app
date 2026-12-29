@@ -365,6 +365,23 @@ describe("NoteSheetComponent", () => {
     expect(status()).toBe("A nota guarda-se sozinha.")
   })
 
+  it("says of a deletion elsewhere after its own erase was undone there", async () => {
+    const stored = signal<string | undefined>("Antes")
+    create({ text: "Antes", stored })
+    await settle()
+    type("")
+    window.dispatchEvent(new Event("pagehide"))
+    stored.set(undefined)
+    await settle()
+    expect(status()).not.toContain("noutro separador")
+
+    stored.set("Antes")
+    await settle()
+    stored.set(undefined)
+    await settle()
+    expect(status()).toContain("Esta nota foi apagada noutro separador.")
+  })
+
   it("saves nothing when it closes as it opened", () => {
     create({ text: "Antes" })
     dismissed.next()

@@ -448,12 +448,12 @@ export class ToastService {
         this.endStanding()
         // The check can take seconds: not to pull back a reader who moved on.
         let left = false
-        const watch = this.leaving(
-          book,
-          chapter,
-        )(() => {
-          left = true
-        })
+        // Any navigation: another verse of this chapter counts too.
+        const watch = this.router.events
+          .pipe(filter((event) => event instanceof NavigationStart))
+          .subscribe(() => {
+            left = true
+          })
         const exists = await next.exists?.()
         watch.unsubscribe()
         if (left || this.router.currentNavigation()) return

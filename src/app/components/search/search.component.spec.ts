@@ -2182,6 +2182,41 @@ describe("SearchComponent", () => {
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
+  // Offline, the stored number asked for is a 404: Zc 3 prints 10 under key 9.
+  it("opens a typed verse printed under another stored number", async () => {
+    referenceService.extract.mockReturnValue([
+      {
+        match: "Zc 3,10",
+        index: 0,
+        book: "zec",
+        chapter: 3,
+        verses: [{ type: "single", verse: 10 }],
+      },
+    ])
+    bookService.findBook.mockReturnValue({
+      id: "zec",
+      abrv: "Zc",
+      shortName: "Zacarias",
+      name: "Livro de Zacarias",
+      chapterCount: 14,
+    })
+    apiService.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
+    apiService.getChapter.mockReturnValue(
+      of({
+        bookId: "zec",
+        number: 3,
+        verses: [
+          { number: 9, numberLabel: "10", bookId: "zec", chapterNumber: 3 },
+        ],
+      } as unknown as Chapter),
+    )
+
+    await component.onSearchSubmit("Zc 3,10")
+
+    expect(component.noSuchPassage).toBe(false)
+    expect(router.navigate).toHaveBeenCalled()
+  })
+
   // Sir 1 stores 38 verses (the prologue's eight, then the chapter's 1-30 as
   // keys 9-38): the probe finds key 35, which prints 27, though the chapter has
   // no verse 35, and the reader would open nothing.

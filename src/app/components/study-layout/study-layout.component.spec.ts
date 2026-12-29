@@ -20,6 +20,7 @@ import { ReadingTrailService } from "../../services/reading-trail.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { contrastRatio } from "../../testing/contrast"
+import { printMedia } from "../../testing/forced-colors"
 import { StudyBesideComponent } from "../study-beside/study-beside.component"
 import { StudyPanelComponent } from "../study-panel/study-panel.component"
 import { StudyShortcutsComponent } from "../study-shortcuts/study-shortcuts.component"
@@ -163,6 +164,22 @@ describe("StudyLayoutComponent", () => {
       ".study-column .study-pane",
     ) as HTMLElement
     expect(pane.querySelectorAll("verse").length).toBe(3)
+  })
+
+  // The panel is not printed, so the text must keep its references on paper.
+  it("prints the headings' references the open panel stands in for", async () => {
+    await render()
+    const section = document.createElement("verse-section")
+    section.innerHTML = '<span class="references">Jo 1</span>'
+    fixture.nativeElement.querySelector(".study-pane").append(section)
+    const reference = section.querySelector(".references") as Element
+    expect(reference.checkVisibility()).toBe(false)
+    try {
+      await printMedia(true)
+      expect(reference.checkVisibility()).toBe(true)
+    } finally {
+      await printMedia(false)
+    }
   })
 
   // The header's chrome row reads the same widths, from the reader's container.

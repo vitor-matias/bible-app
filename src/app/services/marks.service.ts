@@ -511,7 +511,7 @@ export class MarksService {
       // Unread marks would take the deletion for «nothing there»: next time.
       if (!text.trim() && !this.isLoaded()) continue
       const from = { bookId, chapterNumber: chapter, number: verse } as Verse
-      this.setNote(from, text, cite, to, title).then(done, () => {})
+      this.setNote(from, text, cite, to, title, typed).then(done, () => {})
     }
   }
 
@@ -718,6 +718,8 @@ export class MarksService {
     cite: Citation,
     to?: number,
     title?: string,
+    /** When a draft being replayed was typed: a note since then stays. */
+    replayed?: number,
   ): Promise<boolean> {
     const k = key(from.bookId, from.chapterNumber, from.number)
     const body = text.slice(0, MAX_NOTE)
@@ -741,7 +743,7 @@ export class MarksService {
             : { title: title.trim().slice(0, MAX_TITLE) }),
           text: body,
           // After the note it replaces or takes away, as the write itself will be.
-          typed: later(noteTime(this.byVerse().get(k))),
+          typed: replayed ?? later(noteTime(this.byVerse().get(k))),
         }
       : undefined
     if (draft) {
@@ -750,7 +752,7 @@ export class MarksService {
       if (this.leaving) this.journal(k, draft)
     }
     const waiting = this.unconfirmed.get(k)
-    const written = this.write(from, body, cite, to, title, k)
+    const written = this.write(from, body, cite, to, title, k, false, replayed)
     void written.then(
       (kept) => {
         // Stored, or taken away: its draft must not bring it back. One typed
@@ -795,6 +797,7 @@ export class MarksService {
     title: string | undefined,
     k: string,
     onlyIfNone = false,
+    replayed?: number,
   ): Promise<boolean> {
     return this.save((marks) => {
       // Counted by the save that stores it (countNotes). Not Desfazer's return.
@@ -811,6 +814,8 @@ export class MarksService {
       const range = to !== undefined && to !== from.number ? to : undefined
       const had = current.note
       if (had && onlyIfNone) return marks
+      // Checked here too: another tab may have written since the list was read.
+      if (replayed !== undefined && noteTime(current) >= replayed) return marks
       if (
         had &&
         had.text === body &&
@@ -820,7 +825,8 @@ export class MarksService {
       ) {
         return marks
       }
-      const updated = later(noteTime(current))
+      // A replayed draft keeps its own time, or a later draft would look older.
+      const updated = replayed ?? later(noteTime(current))
       const note: Note | undefined = body.trim()
         ? {
             text: body,

@@ -73,6 +73,7 @@ describe("global styles", () => {
     reader.innerHTML = `
       <div class="text-container study-active" style="${box}">
         <div class="reader-header">.</div>
+        <p class="print-title">Génesis 3</p>
         <div class="study-layout" style="${box}">
           <div class="study-rail">.</div>
           <div class="study-resizer">.</div>
@@ -90,8 +91,11 @@ describe("global styles", () => {
         <aside class="intro-sidebar" style="background:#241e19">.</aside>
       </div>`
     document.body.append(reader)
+    const title = reader.querySelector(".print-title")
     try {
+      expect(title?.checkVisibility()).toBe(false)
       await printMedia(true)
+      expect(title?.checkVisibility()).toBe(true)
       const seen = (selector: string) =>
         reader.querySelector(selector)?.checkVisibility()
       for (const chrome of [

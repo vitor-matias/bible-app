@@ -1588,6 +1588,10 @@ html:has(bible-reader .index-page > .mat-drawer-opened) {
   scrollbar-gutter: stable;
 }
 
+.print-title {
+  display: none;
+}
+
 /* A printed chapter is its whole text and the copyright notice, in either view
    or study mode, black on white from the dark theme too. On screen it scrolls
    in a box, or sideways in columns, and only what showed was printed. */
@@ -1639,6 +1643,12 @@ html:has(bible-reader .index-page > .mat-drawer-opened) {
     padding: 0 !important;
     columns: auto !important;
     overflow: visible !important;
+  }
+
+  bible-reader .print-title {
+    display: block;
+    margin: 0 var(--reader-side-margin) 8px;
+    font-weight: 700;
   }
 
   /* Where poetry's verse numbers hang. */

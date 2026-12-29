@@ -835,24 +835,33 @@ export class SearchComponent {
     chapter,
     verseStart,
   }: PassageTarget): Promise<boolean> {
+    // Not stored under that number (offline, a 404): it may still be printed.
+    let missing: unknown
     const probe = await firstValueFrom(
       this.apiService.getVerse(book.id, chapter, verseStart || 1),
-    )
+    ).catch((err) => {
+      if (!verseStart || httpStatus(err) !== 404) throw err
+      missing = err
+      return undefined
+    })
     // The probe finds a verse by the number it is stored under. Where a
     // chapter numbers some verses apart (Ester, Ben Sira) that verse prints
     // another, and the reader opens the printed one: ask the chapter whether
     // it has it, or "Sir 1,35" would open nothing.
     if (
-      !verseStart ||
-      probe?.numberLabel === undefined ||
-      printedNumber(probe) === verseStart
+      !missing &&
+      (!verseStart ||
+        probe?.numberLabel === undefined ||
+        printedNumber(probe) === verseStart)
     ) {
       return true
     }
     const { verses = [] } = await firstValueFrom(
       this.apiService.getChapter(book.id, chapter),
-    )
-    return resolveVerseKey(verses, { number: verseStart }) !== undefined
+    ).catch((err) => {
+      throw missing ?? err
+    })
+    return resolveVerseKey(verses, { number: verseStart ?? 1 }) !== undefined
   }
 
   /** The passages of the typed list after the one `query` opened. */

@@ -383,6 +383,8 @@ export class NotesService {
       // Emptied of a stored note: erased now, or closing the app kept it.
       // Refused, it is still to be erased: here again, or as the sheet closes.
       const retry = () => {
+        // Text saved since the erase supersedes it.
+        if (saved !== "") return
         saved = undefined
         // Closed meanwhile: once more, unless a later sheet has taken over.
         if (session.closed && this.session === session) erase()

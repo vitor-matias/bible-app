@@ -230,6 +230,8 @@ export class NoteSheetComponent implements OnDestroy {
       const stored = this.data.stored?.()
       untracked(() => {
         if (stored && !this.dirty && !this.saving) this.text.set(stored)
+        // Back again (restored elsewhere): losing it next is not this sheet's.
+        if (stored && !had) this.erasedHere = false
         const mine = this.removed || this.erasedHere || this.closed
         if (had && !stored && !mine) {
           this.status.set(DELETED_ELSEWHERE)
