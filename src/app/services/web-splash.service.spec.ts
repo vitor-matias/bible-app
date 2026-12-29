@@ -121,8 +121,9 @@ describe("WebSplashService", () => {
     expect(getComputedStyle(strip).backgroundColor).toBe("rgb(1, 2, 3)")
   })
 
-  it("draws iOS's startup image in a tab on an iPhone, once it is ready", async () => {
+  it("draws iOS's startup image in a tab on an iPhone, light in any theme", async () => {
     installed(false)
+    document.documentElement.classList.add("dark-theme")
     vi.spyOn(navigator, "maxTouchPoints", "get").mockReturnValue(5)
     const links = () =>
       document.querySelectorAll<HTMLLinkElement>(

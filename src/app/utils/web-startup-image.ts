@@ -2,7 +2,8 @@
  * Gives the page the picture iOS shows from the tap on a web app's icon until
  * the page paints, where it otherwise shows white: the splash's opening
  * picture, drawn as the installed page will. iOS keeps the one it finds when
- * the site is added to the home screen, so it stays in that day's theme.
+ * the site is added to the home screen, whatever the theme is later, so it is
+ * always the light one.
  */
 export function addStartupImage(splash: Element): void {
   const ratio = devicePixelRatio
@@ -14,6 +15,7 @@ export function addStartupImage(splash: Element): void {
   const context = canvas.getContext("2d")
   if (!context) return
 
+  splash.classList.add("light")
   context.fillStyle = getComputedStyle(splash).backgroundColor
   context.fillRect(0, 0, canvas.width, canvas.height)
   // The page starts below the clock, and centres the picture in what is left.
