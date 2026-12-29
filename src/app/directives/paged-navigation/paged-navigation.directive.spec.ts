@@ -139,6 +139,21 @@ describe("PagedNavigationDirective", () => {
       },
     )
 
+    it("is measured again when a font arrives late", async () => {
+      const moved = layOut(3, headed.centred)
+      const block = hostComponent.block.nativeElement
+      // Past the relayouts of the first look.
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      // The font's text takes a line more than the fallback's: no new nodes.
+      const run = block.querySelector(".verseRun") as HTMLElement
+      run.style.lineHeight = "53px"
+      expect(moved()).toBe(false)
+
+      document.fonts.dispatchEvent(new Event("loadingdone"))
+
+      await vi.waitFor(() => expect(moved()).toBe(true))
+    })
+
     it("stays where a line of its text follows it, or does again", () => {
       const heading = `${headed.centred}`
       expect(layOut(3, heading)()).toBe(false)

@@ -967,6 +967,18 @@ describe("NotesService", () => {
       )
     })
 
+    it("leaves alone a note that arrived while an untouched, empty sheet was up", async () => {
+      selection.inPassage.mockReturnValue(true)
+      notes.openForFootnotes(verse(3), [])
+      await vi.advanceTimersByTimeAsync(0)
+      existing = { text: "De outro lado", to: 5, cite, updated: 1 }
+
+      actions.next({ id: "note-closed", text: "" })
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(marks.setNote).not.toHaveBeenCalled()
+    })
+
     // Erased, it went at the next pause, with no Desfazer.
     it("deletes a note whose text was erased as the sheet closes, with Desfazer", async () => {
       existing = { text: "Antes", to: 5, cite, updated: 1 }

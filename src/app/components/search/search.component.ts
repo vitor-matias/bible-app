@@ -741,6 +741,7 @@ export class SearchComponent {
     // Typing a reference submits nothing: the question would stay under it.
     if (this.psalmChoice && query !== this.searchTerm.trim()) {
       this.dropPsalmChoice()
+      this.keepQueryInUrl("")
     }
     this.unread = []
     this.passageSuggestions = query
@@ -843,7 +844,14 @@ export class SearchComponent {
         chapter,
         // Which of the two psalms: the search asks.
         ...(isAmbiguousPsalm(target)
-          ? { commands: ["/search"], extras: { queryParams: { q: own } } }
+          ? {
+              commands: ["/search"],
+              extras: { queryParams: { q: own } },
+              otherChapter: psalmOfLiturgicalVerse(
+                chapter,
+                target.verseStart ?? 1,
+              )?.psalm,
+            }
           : {
               commands: ["/", book.id, chapter],
               extras: verseExtras(target),

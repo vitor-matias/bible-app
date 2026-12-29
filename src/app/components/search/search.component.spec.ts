@@ -3110,6 +3110,45 @@ describe("SearchComponent", () => {
       )
     })
 
+    it("takes a dismissed psalm question out of the address", async () => {
+      referenceService.extract.mockReturnValue([reference("Sl", 22)])
+      bookService.findBook.mockReturnValue({
+        ...john,
+        id: "psa",
+        chapterCount: 150,
+      })
+      apiService.getVerse.mockReturnValue(of({ text: [] } as unknown as Verse))
+      await component.onSearchSubmit("Sl 22")
+
+      referenceService.extract.mockReturnValue([])
+      component.onTyping("")
+
+      expect(component.psalmChoice).toBeNull()
+      expect(location.replaceState).toHaveBeenLastCalledWith("/search", "")
+    })
+
+    it("carries both of a listed psalm's numbers to the next of a list", async () => {
+      const list = "Jo 3; Sl 22"
+      extracts({
+        [list]: [reference("Jo", 3, 1), { ...reference("Sl", 22), index: 6 }],
+        "Sl 22": [reference("Sl", 22)],
+      })
+      bookService.findBook.mockImplementation((name: string) =>
+        name === "Sl" ? { ...john, id: "psa", chapterCount: 150 } : john,
+      )
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+      const next = vi
+        .spyOn(TestBed.inject(ToastService), "showNext")
+        .mockReturnValue(undefined)
+
+      component.onTyping(list)
+      await component.onSearchSubmit(list)
+
+      expect(next.mock.calls[0][1]).toMatchObject([
+        { chapter: 22, otherChapter: 23 },
+      ])
+    })
+
     // Submitted twice, the notice was kept as the status to go back to.
     it("goes back to the earlier status after the same reference is submitted twice", async () => {
       referenceService.extract.mockReturnValue([reference("Jo", 99)])

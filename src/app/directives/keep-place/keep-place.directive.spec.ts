@@ -91,6 +91,21 @@ describe("KeepPlaceDirective", () => {
     }
   })
 
+  // A closed theme of the index: its lines overflow, unseen, under what follows.
+  it("does not hold on to a hidden line", async () => {
+    const closed = document.createElement("div")
+    closed.style.cssText = "height:0;visibility:hidden"
+    closed.textContent = "what a closed theme says, unseen ".repeat(60)
+    text.querySelectorAll(".verse")[9].before(closed)
+    await wait()
+    await readAt(14)
+    const word = topWord()
+
+    await resize(250)
+
+    expect(Math.abs(fromTop(word))).toBeLessThan(10)
+  })
+
   it("comes back to exactly where it was when nothing was scrolled", async () => {
     await readAt(14, 7)
     const before = scroller.scrollTop

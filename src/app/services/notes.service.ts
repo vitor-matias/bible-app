@@ -336,11 +336,15 @@ export class NotesService {
         timer = setTimeout(pause, NOTE_SAVE_MS)
       } else if (action.id === "note-closed") {
         clearTimeout(timer)
-        if (!action.text.trim() && erase()) {
+        const blank = !action.text.trim()
+        // Opened empty and nothing saved: a note that arrived since was not
+        // seen here, and is not this sheet's to erase or overwrite.
+        const untouched = blank && saved === ""
+        if (blank && !untouched && erase()) {
           session.unsubscribe()
           return
         }
-        if (action.text !== saved) write(action.text)
+        if (!untouched && action.text !== saved) write(action.text)
         session.unsubscribe()
         onClosed?.()
       } else if (action.id === "footnote-link") {

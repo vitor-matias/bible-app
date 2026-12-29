@@ -269,6 +269,31 @@ describe("ToastService", () => {
     expect(snackBar.open).toHaveBeenCalledTimes(2)
   })
 
+  // «Sl 22» is asked about: the liturgy's 22 is 23 here.
+  it("keeps a typed list's next passage in either of a psalm's numbers", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    Object.assign(snackRef, { onAction: () => new Subject<void>() })
+    snackBar.open.mockReturnValue(snackRef as never)
+    snackRef.dismiss.mockClear()
+    await router.navigateByUrl("/search")
+    service.showNext({ book: { id: "isa" }, chapter: 8, otherChapter: 9 }, [
+      {
+        label: "Isaías 10",
+        book: { id: "isa" },
+        chapter: 10,
+        commands: ["/", "is", 10],
+        extras: {},
+      },
+    ])
+
+    await router.navigateByUrl("/is/9")
+    expect(snackRef.dismiss).not.toHaveBeenCalled()
+
+    await router.navigateByUrl("/genesis/1")
+    expect(snackRef.dismiss).toHaveBeenCalledTimes(1)
+  })
+
   // Read on a cold start, the chapter arrives after «Abrir».
   it("doesn't say «Continua em» again once it was used", async () => {
     const service = create(false)

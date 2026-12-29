@@ -82,6 +82,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
   private resizeTimeout?: number
   private alignmentTimeout?: number
   private mutationObserver?: MutationObserver
+  private stopFontListener?: () => void
   private spacer?: HTMLElement
   private layoutFrame?: number
   private _stayAtEnd = false
@@ -180,6 +181,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     clearTimeout(this.wheelTimeout)
     if (this.layoutFrame !== undefined) cancelAnimationFrame(this.layoutFrame)
     this.mutationObserver?.disconnect()
+    this.stopFontListener?.()
     this.resizeObserver?.disconnect()
     this.drag = undefined
     this.removeSpacer()
@@ -767,11 +769,18 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     // The server DOM has no observers.
     if (!isPlatformBrowser(this.platformId)) return
     this.mutationObserver?.disconnect()
+    this.stopFontListener?.()
     const block = this._bookBlock
     if (!block) return
 
     this.mutationObserver = new MutationObserver(() => this.alignSoon(block))
     this.mutationObserver.observe(block, { childList: true, subtree: true })
+    // A late font rewraps the columns, and the heading's rest was measured.
+    this.stopFontListener = this.renderer.listen(
+      document.fonts,
+      "loadingdone",
+      () => this.alignSoon(block),
+    )
   }
 
   private alignSoon(block: HTMLElement): void {

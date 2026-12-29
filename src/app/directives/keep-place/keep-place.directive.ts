@@ -287,6 +287,8 @@ function lineBelow(root: Node, y: number): Place | undefined {
       if (!Array.from(range.getClientRects()).some((r) => isBelow(r, y))) {
         continue
       }
+      // A closed panel keeps its lines, hidden, under the rows that follow.
+      if (getComputedStyle(node).visibility === "hidden") continue
       const place = lineBelow(node, y)
       if (place) return place
     }

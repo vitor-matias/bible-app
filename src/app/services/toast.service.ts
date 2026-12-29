@@ -62,6 +62,8 @@ export interface NextPassage {
   label: string
   book: Pick<Book, "id">
   chapter: number
+  /** A psalm the search asks about: the number the liturgy's answer opens. */
+  otherChapter?: number
   commands: (string | number)[]
   extras: NavigationExtras
 }
@@ -409,14 +411,19 @@ export class ToastService {
   }
 
   /** Calls `end` once the reader leaves the chapter. */
-  private leaving(book: Pick<Book, "id">, chapter: number) {
+  private leaving(
+    book: Pick<Book, "id">,
+    chapter: number,
+    otherChapter = chapter,
+  ) {
     return (end: () => void) =>
       this.router.events
         .pipe(
           filter(
             (event) =>
               event instanceof NavigationEnd &&
-              !this.isPassage(event.urlAfterRedirects, book, chapter),
+              !this.isPassage(event.urlAfterRedirects, book, chapter) &&
+              !this.isPassage(event.urlAfterRedirects, book, otherChapter),
           ),
           take(1),
         )
@@ -428,7 +435,11 @@ export class ToastService {
    * and after it the one after, until the reader leaves the chapter.
    */
   showNext(
-    { book, chapter }: Pick<NextPassage, "book" | "chapter">,
+    {
+      book,
+      chapter,
+      otherChapter,
+    }: Pick<NextPassage, "book" | "chapter" | "otherChapter">,
     [next, ...rest]: NextPassage[],
   ): void {
     if (!next) return
@@ -441,7 +452,11 @@ export class ToastService {
         if (opened) this.showNext(next, rest)
       },
     }
-    this.put(`A seguir: ${next.label}`, options, this.leaving(book, chapter))
+    this.put(
+      `A seguir: ${next.label}`,
+      options,
+      this.leaving(book, chapter, otherChapter),
+    )
   }
 
   /** What «Continua em» says and opens; undefined for a range that ends here. */
