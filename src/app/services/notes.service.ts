@@ -337,6 +337,7 @@ export class NotesService {
       )
     }
     // Erased in the background: its «Desfazer», kept for the sheet's close.
+    let erased = false
     let undo: (() => void) | undefined
     // An erased note goes only as the sheet closes, with «Desfazer».
     const pause = () => {
@@ -363,7 +364,8 @@ export class NotesService {
         if (!untouched && action.text !== saved) write(action.text)
         if (blank) undo?.()
         session.unsubscribe()
-        onClosed?.()
+        // Not over the Desfazer of a background erase, shown or on its way.
+        if (!(blank && erased)) onClosed?.()
       } else if (action.id === "footnote-link") {
         footnotes?.follow(action.index)
       } else if (action.id === "note-delete") {
@@ -393,6 +395,7 @@ export class NotesService {
       if (!typed.trim() && saved !== "" && erase(retry, later)) {
         clearTimeout(timer)
         saved = ""
+        erased = true
       } else pause()
     }
     this.document.addEventListener("visibilitychange", flush)

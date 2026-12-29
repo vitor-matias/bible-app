@@ -292,6 +292,19 @@ describe("NoteSheetComponent", () => {
     expect(save).toHaveBeenCalledExactlyOnceWith("Antes")
   })
 
+  // Back through the back/forward cache, the sheet is still up.
+  it("does not blame another tab for what it erased as the page went", async () => {
+    const stored = signal<string | undefined>("Paz")
+    create({ text: "Paz", stored, remove: () => stored.set(undefined) })
+    await settle()
+    type("")
+
+    window.dispatchEvent(new Event("pagehide"))
+    await settle()
+
+    expect(document.body.textContent).not.toContain("noutro separador")
+  })
+
   // Two tabs on one note: the last to save silently replaced the other's text.
   it("takes what another tab wrote, unless something is being typed", async () => {
     const stored = signal<string | undefined>("Paz")

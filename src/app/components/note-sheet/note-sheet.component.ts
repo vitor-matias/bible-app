@@ -214,6 +214,8 @@ export class NoteSheetComponent implements OnDestroy {
   private timer?: ReturnType<typeof setTimeout>
   private dirty = !!this.data.unsaved
   private removed = false
+  /** Emptied and erased by this sheet, which is still up: not another tab's. */
+  private erasedHere = false
   private closed = false
   /** Saves on their way: until they are in, the note stored is an older one. */
   private saving = 0
@@ -228,7 +230,8 @@ export class NoteSheetComponent implements OnDestroy {
       const stored = this.data.stored?.()
       untracked(() => {
         if (stored && !this.dirty && !this.saving) this.text.set(stored)
-        if (had && !stored && !this.removed && !this.closed) {
+        const mine = this.removed || this.erasedHere || this.closed
+        if (had && !stored && !mine) {
           this.status.set(DELETED_ELSEWHERE)
         } else if (stored && this.status() === DELETED_ELSEWHERE) {
           this.status.set(this.saved)
@@ -255,6 +258,7 @@ export class NoteSheetComponent implements OnDestroy {
   onInput(text: string): void {
     this.text.set(text)
     this.dirty = true
+    this.erasedHere = false
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.onPause(), NOTE_SAVE_MS)
   }
@@ -277,6 +281,7 @@ export class NoteSheetComponent implements OnDestroy {
     if (!this.dirty || this.removed) return
     this.dirty = false
     if (this.erased && this.data.remove) {
+      this.erasedHere = true
       this.data.remove("")
       return
     }
