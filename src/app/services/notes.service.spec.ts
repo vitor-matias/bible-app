@@ -1046,9 +1046,13 @@ describe("NotesService", () => {
 
       document.dispatchEvent(new Event("visibilitychange"))
       existing = undefined
+      await vi.advanceTimersByTimeAsync(0)
       document.dispatchEvent(new Event("visibilitychange"))
+      // Not yet: it would run out while the reader is away.
+      expect(toast.showUndo).not.toHaveBeenCalled()
       actions.next({ id: "note-closed", text: "" })
       await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      expect(toast.showUndo).toHaveBeenCalledTimes(1)
 
       expect(marks.setNote).toHaveBeenCalledExactlyOnceWith(
         verse(3),
