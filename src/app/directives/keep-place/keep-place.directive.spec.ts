@@ -386,4 +386,54 @@ describe("KeepPlaceDirective", () => {
 
     expect(scroller.scrollTop).toBe(before)
   })
+
+  describe("on a page that scrolls itself", () => {
+    @Component({
+      template: `
+        <div #text [appKeepPlace]="true" [pageScrolls]="pageScrolls()"
+          style="font: 20px/30px serif; width: 500px; scroll-margin-top: 40px">
+          @for (n of verses; track n) {
+            <p>Verse {{ n }} opens here, and goes on for long enough to wrap onto more than one line at any of the widths used.</p>
+          }
+        </div>
+      `,
+      imports: [KeepPlaceDirective],
+      changeDetection: ChangeDetectionStrategy.OnPush,
+    })
+    class PageComponent {
+      readonly verses = VERSES
+      readonly pageScrolls = signal(true)
+      @ViewChild("text", { static: true }) text!: ElementRef<HTMLElement>
+    }
+
+    async function turned(pageScrolls: boolean): Promise<number> {
+      fixture.nativeElement.remove()
+      // As in WebKit.
+      document.documentElement.style.overflowAnchor = "none"
+      const page = TestBed.createComponent(PageComponent)
+      page.componentInstance.pageScrolls.set(pageScrolls)
+      page.detectChanges()
+      const host = page.componentInstance.text.nativeElement
+      const verse = host.querySelectorAll("p")[13]
+      const top = () => verse.getBoundingClientRect().top - 40
+      await wait()
+      window.scrollBy({ top: top(), behavior: "instant" })
+      await wait()
+
+      host.style.width = "250px"
+      await wait()
+      const moved = Math.abs(top())
+      window.scrollTo({ top: 0, behavior: "instant" })
+      document.documentElement.style.overflowAnchor = ""
+      return moved
+    }
+
+    it("keeps the line at the top, under what covers it", async () => {
+      expect(await turned(true)).toBeLessThan(10)
+    })
+
+    it("leaves the page alone unless told it is what scrolls", async () => {
+      expect(await turned(false)).toBeGreaterThan(100)
+    })
+  })
 })

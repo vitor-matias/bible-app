@@ -39,6 +39,7 @@ import { animationFrameScheduler, fromEvent, merge, tap } from "rxjs"
 import { auditTime, debounceTime, filter, map } from "rxjs/operators"
 import { PASTORAL_INDEX_BOOK } from "../../bible-canon"
 import { PRIVACY_POLICY_URL, shareableUrl } from "../../config"
+import { KeepPlaceDirective } from "../../directives/keep-place/keep-place.directive"
 import {
   type TextSize,
   UnifiedGesturesDirective,
@@ -48,6 +49,7 @@ import {
   indexBookmarkId,
 } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
+import { LAYOUT_SETTLE_MS } from "../../services/bible-reader-animation.service"
 import {
   type BibleReference,
   BibleReferenceService,
@@ -175,6 +177,7 @@ const scrollUnderPanels = new Map<number, number>()
     MatFormFieldModule,
     MatInputModule,
     UnifiedGesturesDirective,
+    KeepPlaceDirective,
     AlphabeticalScrollBarComponent,
     FastScrollerComponent,
   ],
@@ -941,6 +944,11 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       },
       { injector: this.injector },
     )
+  }
+
+  /** The apps' list put back after a rotation: no scrolling of the reader's. */
+  onPlaceKept(): void {
+    this.nativeChrome.holdBars(LAYOUT_SETTLE_MS)
   }
 
   /** Closing a long theme above moves this one, so settle it once that ends. */
