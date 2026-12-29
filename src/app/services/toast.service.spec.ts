@@ -300,6 +300,37 @@ describe("ToastService", () => {
     expect(router.url).toBe("/is/8")
   })
 
+  it("stays where the reader went while a listed verse was checked", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/is/8")
+    let answer: (exists: boolean) => void = () => {}
+    const exists = () =>
+      new Promise<boolean>((resolve) => {
+        answer = resolve
+      })
+    service.showNext({ book: { id: "isa" }, chapter: 8 }, [
+      {
+        label: "Isaías 9",
+        book: { id: "isa" },
+        chapter: 9,
+        commands: ["/", "is", 9],
+        extras: {},
+        exists,
+      },
+    ])
+    action.next()
+
+    await router.navigateByUrl("/genesis/1")
+    answer(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(router.url).toBe("/genesis/1")
+  })
+
   it("says where the last listed passage's range goes on", async () => {
     const service = create(false)
     const action = new Subject<void>()

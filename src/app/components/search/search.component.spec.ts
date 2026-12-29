@@ -2662,12 +2662,21 @@ describe("SearchComponent", () => {
       await component.onTyping(list)
       await component.onSearchSubmit(list)
       expect(component.psalmChoice?.length).toBe(2)
+      const next = vi
+        .spyOn(TestBed.inject(ToastService), "showNext")
+        .mockReturnValue(undefined)
 
       component.openPassage(new MouseEvent("click"), "psa", 95)
 
       expect(location.replaceState).toHaveBeenLastCalledWith(
         "/search",
         `q=${encodeURIComponent(list)}`,
+      )
+      await vi.waitFor(() =>
+        expect(next).toHaveBeenCalledWith(
+          { book: { id: "psa" }, chapter: 95 },
+          [expect.objectContaining({ label: "João 3,16" })],
+        ),
       )
     })
 

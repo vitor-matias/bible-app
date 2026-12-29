@@ -446,7 +446,18 @@ export class ToastService {
       duration: UNDO_MS,
       onAction: async () => {
         this.endStanding()
-        if ((await next.exists?.()) === false) {
+        // The check can take seconds: not to pull back a reader who moved on.
+        let left = false
+        const watch = this.leaving(
+          book,
+          chapter,
+        )(() => {
+          left = true
+        })
+        const exists = await next.exists?.()
+        watch.unsubscribe()
+        if (left || this.router.currentNavigation()) return
+        if (exists === false) {
           this.showNext({ book, chapter }, rest)
           this.show(`«${next.label}» não existe.`)
           return
