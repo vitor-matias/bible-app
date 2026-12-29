@@ -2723,13 +2723,16 @@ describe("BibleReaderComponent", () => {
       it.each([
         ["16px", 0.5],
         ["48px", 1],
+        // Android's system zoom leaves "em" lengths as they were.
+        ["24px", 1, "2"],
       ])(
         "give a tablet's page, at %s text, columns of %s its width",
-        (size, share) => {
+        (size, share, zoom = "1") => {
           pagedAt(834)
           const host = fixture.nativeElement as HTMLElement
           const view = host.querySelector(".paged-view") as HTMLElement
           view.style.fontSize = size
+          view.style.setProperty("--text-zoom", zoom)
           const block = view.querySelector(".chapterBlock") as HTMLElement
 
           expect(

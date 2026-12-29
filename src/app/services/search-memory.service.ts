@@ -20,6 +20,9 @@ export interface SearchSnapshot {
 /** Marks the navigation of «Voltar à pesquisa» (ToastService). */
 export const RETURN_TO_SEARCH = "return-to-search"
 
+/** Marks «A seguir» going to the search, for a psalm of the list being read. */
+export const NEXT_OF_LIST = "next-of-list"
+
 /** Marks the header's search button going back to the last search. */
 export const REOPEN_SEARCH = "reopen-search"
 

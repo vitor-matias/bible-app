@@ -271,11 +271,20 @@ export class BibleReferenceService {
             /^\s*[,:]\s*(?![1-3](?:\s*\.)?(?:\s*[ªº])?\s*\p{L})\d/u.test(
               all.slice(at + whole.length),
             )
+          // No second chapter past the book's last: "Jo 4, 5 - 42, 45".
+          const [, ordinal, name] =
+            /(?:([1-3])\s*)?(\p{L}+)\.?\s*$/u.exec(
+              all.slice(0, at + book.length),
+            ) ?? []
+          const named =
+            (ordinal && this.bookService.findTypedBook(`${ordinal} ${name}`)) ||
+            this.bookService.findTypedBook(name ?? "")
           // "3-10, 12" is a list of verses, which ascends; a second chapter
           // comes after the first. A leaflet that spaces the first comma
           // spaces the dash before it: "Jo 13, 1 – 17, 26".
           const chapters =
             Number(end) > Number(chapter) &&
+            !(named && Number(end) > named.chapterCount) &&
             (Number.parseInt(end, 10) < Number.parseInt(verse, 10) ||
               (!goesOn &&
                 ((/\s/u.test(comma) && /^\s.*\s$/u.test(dash)) ||

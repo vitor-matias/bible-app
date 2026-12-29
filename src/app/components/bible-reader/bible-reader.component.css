@@ -363,7 +363,7 @@ h6 {
 
   .paged-view {
     /* Two, while each holds some 20 letters: large text gets one. */
-    columns: 10em 2;
+    columns: calc(10em * var(--text-zoom, 1)) 2;
     column-fill: auto;
     column-gap: 0;
     padding: 0;
@@ -395,7 +395,7 @@ h6 {
 
   .paged-view {
     /* Two, while each holds some 20 letters: large text gets one. */
-    columns: 10em 2;
+    columns: calc(10em * var(--text-zoom, 1)) 2;
     column-fill: auto;
     column-gap: 0;
     padding: 0;

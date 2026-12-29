@@ -42,6 +42,7 @@ import type { SearchFilter } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
 import {
+  NEXT_OF_LIST,
   REOPEN_SEARCH,
   RETURN_TO_SEARCH,
   SearchMemoryService,
@@ -403,6 +404,11 @@ export class SearchComponent {
   /** Read as cameBack is: by ngOnInit the navigation may be over. */
   private reopened =
     inject(Router).currentNavigation()?.extras?.info === REOPEN_SEARCH
+  /** The psalm «A seguir» came to ask about: no new search, the list stays. */
+  private nextOfList =
+    inject(Router).currentNavigation()?.extras?.info === NEXT_OF_LIST
+      ? inject(ActivatedRoute).snapshot.queryParamMap.get("q")?.trim()
+      : undefined
   /** The book part of the page search was opened from: "gn" of /gn/3. */
   private cameFrom = this.originBook()
   /** Past the address the page opened with: a `q` from now on is another. */
@@ -547,10 +553,10 @@ export class SearchComponent {
                 : this.memory.last?.books) ?? "")
             : (entry?.books ?? "")
         this.urlBooks = this.books
-        if ((back || reopened) && this.restore(sharedQuery)) {
-          if (reopened) this.keepQueryInUrl(sharedQuery, this.books)
-          return
-        }
+        const restored = (back || reopened) && this.restore(sharedQuery)
+        // A list reopened too: a reload finds its book filter there.
+        if (reopened) this.keepQueryInUrl(sharedQuery, this.books)
+        if (restored) return
         if (back || reopened) this.fieldValue = sharedQuery
         // In the native field from the start: Android raises the keyboard
         // over an empty one, and this search may wait for the book list.
@@ -608,7 +614,13 @@ export class SearchComponent {
     const cleared = !this.fieldText && this.inputRevision > 0
     if (cleared && this.memory.last) this.memory.last.cleared = true
     // Another search since, or the field emptied: the list is let go.
-    if (cleared || this.passageList !== this.memory.list) this.memory.list = ""
+    if (
+      cleared ||
+      (this.passageList !== this.memory.list &&
+        this.fieldText !== this.nextOfList)
+    ) {
+      this.memory.list = ""
+    }
     if (
       !this.hasSearched ||
       this.searching ||
@@ -910,7 +922,7 @@ export class SearchComponent {
         ...(isAmbiguousPsalm(target)
           ? {
               commands: ["/search"],
-              extras: { queryParams: { q: own } },
+              extras: { queryParams: { q: own }, info: NEXT_OF_LIST },
               otherChapter: psalmOfLiturgicalVerse(
                 chapter,
                 target.verseStart ?? 1,

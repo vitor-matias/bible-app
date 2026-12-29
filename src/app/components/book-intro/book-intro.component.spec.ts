@@ -175,6 +175,19 @@ describe("BookIntroComponent", () => {
     },
   )
 
+  // Android's system zoom draws the font twice the size asked for.
+  it("holds the title to its column under the system's zoom", () => {
+    fixture.nativeElement.style.cssText =
+      "display: block; width: 450px; font-size: 40px; --text-zoom: 2"
+    setIntroduction([{ type: "introTitle", level: 1, text: "EVANGELHO" }])
+    const title = fixture.nativeElement.querySelector("h2.intro-title-1")
+
+    expect(Number.parseFloat(getComputedStyle(title).fontSize)).toBeCloseTo(
+      (450 * 0.125) / 2,
+      0,
+    )
+  })
+
   it("should render the top-level intro title as h2, leaving h1 to the page", () => {
     setIntroduction([
       { type: "introTitle", level: 1, text: "EVANGELHO SEGUNDO SÃO JOÃO" },
