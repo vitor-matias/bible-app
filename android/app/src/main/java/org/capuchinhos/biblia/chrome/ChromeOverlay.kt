@@ -4,7 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -54,6 +53,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -252,6 +252,36 @@ private class ToastVisuals(val toast: Toast) : SnackbarVisuals {
 }
 
 /**
+ * A toast's words and buttons side by side, or, without room for both, the
+ * words at the start and the buttons below them at the end. FlowRow aligns
+ * every line alike, which pushed short words to the end.
+ */
+@Composable
+private fun WordsThenButtons(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val buttons = measurables.last().measure(loose)
+        val words = measurables.dropLast(1).singleOrNull()
+            ?: return@Layout layout(buttons.width, buttons.height) { buttons.placeRelative(0, 0) }
+        val beside = words.maxIntrinsicWidth(constraints.maxHeight) + buttons.width <= constraints.maxWidth
+        val text = words.measure(loose)
+        if (beside) {
+            val height = maxOf(text.height, buttons.height)
+            layout(text.width + buttons.width, height) {
+                text.placeRelative(0, (height - text.height) / 2)
+                buttons.placeRelative(text.width, (height - buttons.height) / 2)
+            }
+        } else {
+            val width = maxOf(text.width, buttons.width)
+            layout(width, text.height + buttons.height) {
+                text.placeRelative(0, 0)
+                buttons.placeRelative(width - buttons.width, text.height)
+            }
+        }
+    }
+}
+
+/**
  * A snackbar above the bottom bars. A button toast is the way back after
  * following a reference: the message is the button, with ✕ beside it, as the
  * web app's snackbar has; it stays until either is tapped or another toast
@@ -298,17 +328,13 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
                 val undone = visuals.toast.undone
                 // At large text the buttons took the line and the words broke in pieces
                 // («Sub/lin/ha/do»): without room beside them, they go below.
-                FlowRow(
-                    Modifier.padding(start = 8.dp, end = 4.dp),
-                    horizontalArrangement = Arrangement.End,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
+                WordsThenButtons(Modifier.padding(start = 8.dp, end = 4.dp)) {
                     // Only «Desfazer» undoes: a tap on the words, meant for
                     // the verse under them, took a highlight away.
                     if (undone != null) {
                         Text(
                             undone,
-                            Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
+                            Modifier.padding(start = 8.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }

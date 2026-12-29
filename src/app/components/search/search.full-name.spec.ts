@@ -412,6 +412,17 @@ describe("SearchComponent, a book's full name in a reference", () => {
     expect(component.unreadNote).toBe("Não reconheço: 1 Sem 3,1-10")
   })
 
+  it.each(["Samuel 3; Sl 23 (22)", "Cor 13,4; Sl 72(71),1-2"])(
+    "keeps a pair after a numbered book without its number: «%s»",
+    (query) => {
+      component.onTyping(query)
+
+      expect(component.passageSuggestions.map((s) => s.label)).toEqual([
+        expect.stringMatching(/^Abrir Salmo /),
+      ])
+    },
+  )
+
   it("pairs a psalm by its own entry, not by its number", () => {
     component.onTyping("Sl 116; Sl 115 (116B)")
 

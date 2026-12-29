@@ -1074,14 +1074,21 @@ export class SearchComponent {
               (!numbered || r.index === 0) &&
               this.bookService.findTypedBook(r.book),
           )
-      const before = this.referenceService.asTyped(rewritten.join(";"), [])
+      // With the pair itself: a lone unknown piece before it is only dropped
+      // when there is another to read.
+      const upTo = this.referenceService.asTyped(
+        [...rewritten, ` ${pairedReference({ ...pair, rest: "" }, book.abrv)}`]
+          .join(";")
+          .trim(),
+        [],
+      )
       paired.push({
         psalm: pair.psalm,
         verse: pair.verse,
         own: next
           ? segment.slice(0, segment.indexOf(")") + 1).trim()
           : segment.trim(),
-        at: i ? this.referenceService.extract(before).length : 0,
+        at: this.referenceService.extract(upTo).length - 1,
       })
       const named = next
         ? `${pairedReference({ ...pair, rest: "" }, book.abrv)}; ${rest}`
