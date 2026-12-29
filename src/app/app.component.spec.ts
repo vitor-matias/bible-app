@@ -19,6 +19,7 @@ import { NotesSyncService } from "./services/notes-sync.service"
 import { OfflineDataService } from "./services/offline-data.service"
 import { OnboardingService } from "./services/onboarding.service"
 import { PreferencesService } from "./services/preferences.service"
+import { SplashService } from "./services/splash.service"
 import { ToastService } from "./services/toast.service"
 import { UpdatePromptService } from "./services/update-prompt.service"
 import { WebSplashService } from "./services/web-splash.service"
@@ -627,6 +628,14 @@ describe("AppComponent", () => {
 
       expect(historyBack).not.toHaveBeenCalled()
       expect(mockAppPlugin.minimizeApp).toHaveBeenCalledTimes(1)
+    })
+
+    it("leaves on one back while the splash holds the warning back", () => {
+      TestBed.inject(SplashService).shown()
+      backButton({ canGoBack: false })
+
+      expect(mockAppPlugin.minimizeApp).toHaveBeenCalledTimes(1)
+      expect(toastSpy.show).not.toHaveBeenCalled()
     })
 
     it("only warns again when the second back comes too late", async () => {

@@ -114,6 +114,13 @@ describe("WebSplashService", () => {
     expect(up()).toBe(false)
   })
 
+  it("doesn't bring back a splash the stylesheet has given up on", () => {
+    mount().style.visibility = "hidden"
+    TestBed.inject(WebSplashService).init()
+    expect(TestBed.inject(SplashService).showing).toBe(false)
+    expect(up()).toBe(false)
+  })
+
   it("doesn't play again after a reload", () => {
     sessionStorage.setItem(SPLASH_SESSION_KEY, "1")
     expect(start().showing).toBe(false)
