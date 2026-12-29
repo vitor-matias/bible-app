@@ -2,7 +2,9 @@ package org.capuchinhos.biblia.chrome
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -294,40 +296,48 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
                 shadowElevation = 6.dp,
             ) {
                 val undone = visuals.toast.undone
-                Row(Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                // At large text the buttons took the line and the words broke in pieces
+                // («Sub/lin/ha/do»): without room beside them, they go below.
+                FlowRow(
+                    Modifier.padding(start = 8.dp, end = 4.dp),
+                    horizontalArrangement = Arrangement.End,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                     // Only «Desfazer» undoes: a tap on the words, meant for
                     // the verse under them, took a highlight away.
                     if (undone != null) {
                         Text(
                             undone,
-                            Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                            Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
-                    TextButton(
-                        onClick = { data.performAction() },
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = if (dark) colors.primary else colors.inversePrimary,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        modifier = if (undone != null) {
-                            Modifier.heightIn(min = 48.dp)
-                        } else {
-                            Modifier.heightIn(min = 48.dp).weight(1f, fill = false)
-                        },
-                    ) {
-                        Icon(
-                            painterResource(if (visuals.toast.forward) R.drawable.ic_chevron_right else R.drawable.ic_undo),
-                            contentDescription = null,
-                        )
-                        Text(
-                            if (undone != null) "Desfazer" else visuals.message,
-                            Modifier.padding(start = 12.dp),
-                            // All of it: a long reference cut off "Toque para desfazer."
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = { data.performAction() },
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = if (dark) colors.primary else colors.inversePrimary,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = if (undone != null) {
+                                Modifier.heightIn(min = 48.dp)
+                            } else {
+                                Modifier.heightIn(min = 48.dp).weight(1f, fill = false)
+                            },
+                        ) {
+                            Icon(
+                                painterResource(if (visuals.toast.forward) R.drawable.ic_chevron_right else R.drawable.ic_undo),
+                                contentDescription = null,
+                            )
+                            Text(
+                                if (undone != null) "Desfazer" else visuals.message,
+                                Modifier.padding(start = 12.dp),
+                                // All of it: a long reference cut off "Toque para desfazer."
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                        BarButton(R.drawable.ic_close, "Fechar") { data.dismiss() }
                     }
-                    BarButton(R.drawable.ic_close, "Fechar") { data.dismiss() }
                 }
             }
         } else {
