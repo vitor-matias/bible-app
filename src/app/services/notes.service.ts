@@ -255,7 +255,11 @@ export class NotesService {
         noteFirst,
         quote,
       },
-      ariaLabel: `A sua nota: ${cite.label}`,
+      // Opened to read the edition's footnotes, it is not yet their note.
+      ariaLabel:
+        footnotes.length && !text && !noteFirst
+          ? `Notas de rodapé: ${cite.label}`
+          : `A sua nota: ${cite.label}`,
       // Straight into the field, as the apps' sheets open; with footnotes to
       // read, the sheet itself: the keyboard would cover them.
       autoFocus: footnotes.length ? "dialog" : "textarea",

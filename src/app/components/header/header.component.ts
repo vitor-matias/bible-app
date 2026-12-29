@@ -159,7 +159,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   /** The Índice Bíblico-Pastoral, or a theme of it: no chapters, no view mode. */
   /** The website's search button goes back to the last search, if any. */
   protected get lastSearch(): { q: string } | null {
-    const kept = this.searchMemory.last
+    const { last: kept, list } = this.searchMemory
+    if (list) return { q: list }
     return kept && !kept.cleared ? { q: kept.term } : null
   }
 

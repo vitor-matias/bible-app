@@ -1335,6 +1335,24 @@ describe("global styles", () => {
       )
     })
 
+    // Ten lines between the arrows at 320px and the largest text.
+    it("on a very narrow screen keeps only the publisher between the arrows", async () => {
+      document.body.classList.add("native-chrome", "platform-android")
+      try {
+        await page.viewport(320, 640)
+        const rowTop = screen().bottom - BOTTOM
+        const publisher = rect(".fixed-footer > span:first-child")
+        const details = rect(".fixed-footer > .copyright-details")
+
+        expect(publisher.top).toBeCloseTo(rowTop, 0)
+        expect(publisher.height).toBeCloseTo(56, 0)
+        expect(details.bottom).toBeLessThanOrEqual(publisher.top + 0.5)
+        expect(details.width).toBeGreaterThan(280)
+      } finally {
+        await page.viewport(800, 600)
+      }
+    })
+
     // At 200% system font the WebView doubles it: seven lines between the
     // arrows, a third of every page. Specs run unzoomed, so the sizes asked
     // for are what the rule sets.

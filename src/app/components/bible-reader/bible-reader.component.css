@@ -363,10 +363,10 @@ h6 {
 
   /* Two columns only where each keeps a reading line (~40 letters, at
      the text's size): an upright tablet or large text broke the Psalms into
-     one- or two-word lines (blind playtest). Else one. */
+     one- or two-word lines (blind playtest). Else one. ch, like em, leaves
+     out Android's system zoom (--text-zoom). */
   .paged-view {
-    column-count: 2;
-    column-width: 36ch;
+    columns: calc(36ch * var(--text-zoom, 1)) 2;
     column-fill: auto;
     column-gap: 0;
     padding: 0;
@@ -398,10 +398,10 @@ h6 {
 
   /* Two columns only where each keeps a reading line (~40 letters, at
      the text's size): an upright tablet or large text broke the Psalms into
-     one- or two-word lines (blind playtest). Else one. */
+     one- or two-word lines (blind playtest). Else one. ch, like em, leaves
+     out Android's system zoom (--text-zoom). */
   .paged-view {
-    column-count: 2;
-    column-width: 36ch;
+    columns: calc(36ch * var(--text-zoom, 1)) 2;
     column-fill: auto;
     column-gap: 0;
     padding: 0;

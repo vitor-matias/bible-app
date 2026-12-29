@@ -282,7 +282,10 @@ export class BibleReaderAnimationService {
       // Nor the tap opening one: the Menu's erased it (playtest Dec 1).
       if (
         target instanceof Element &&
-        (target.closest(".cdk-overlay-container, [aria-haspopup]") ||
+        // The paged view's page buttons turn the reading, not leave it.
+        (target.closest(
+          ".cdk-overlay-container, [aria-haspopup], button.floating-nav-button:is(.prev-chapter, .next-chapter)",
+        ) ||
           verses.some((verse) => verse.contains(target)))
       ) {
         return

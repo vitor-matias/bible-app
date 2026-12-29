@@ -511,6 +511,9 @@ describe("HeaderComponent", () => {
     TestBed.inject(SearchMemoryService).last = { term: "luz" } as SearchSnapshot
 
     expect(sought()).toEqual({ q: "luz" })
+    // A list of passages opened from since is what comes back.
+    TestBed.inject(SearchMemoryService).list = "Jo 3,16; Rm 8"
+    expect(sought()).toEqual({ q: "Jo 3,16; Rm 8" })
   })
 
   // References open from the stored Bible offline, and words are searched in it.

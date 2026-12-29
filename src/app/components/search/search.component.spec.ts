@@ -161,8 +161,10 @@ describe("SearchComponent", () => {
     referenceService = createSpyObj("BibleReferenceService", [
       "extract",
       "asTyped",
+      "tidyTyped",
     ])
     referenceService.asTyped.mockImplementation((query: string) => query)
+    referenceService.tidyTyped.mockImplementation((query: string) => query)
     bookService = createSpyObj("BookService", [
       "findBook",
       "findBookById",
@@ -5054,14 +5056,27 @@ describe("SearchComponent", () => {
       expect(referenceService.extract).toHaveBeenCalledWith("Sl 23,1-6")
     })
 
+    // A leaflet's psalm sits mid-list: "Sl 72(71),1-2.7" was read as psalm
+    // 72's verse 1 and then psalm 2.
+    it("reads a psalm with both numbers in the middle of a list", () => {
+      referenceService.extract.mockReturnValue([])
+      component.onTyping("Is 60,1; Sl 72(71),1-2.7; Mt 2,1")
+
+      expect(referenceService.asTyped).toHaveBeenCalledWith(
+        "Is 60,1; Sl 72,1-2.7; Mt 2,1",
+        expect.anything(),
+      )
+    })
+
     // «Jo 3,16; Sl 94 (95)» offered «Escolher o Salmo 94» second.
     it("keeps the pair in a later reference", async () => {
       const found: Record<string, BibleReference[]> = {
-        "Sl 150; Sl 94 (95)": [
+        "Sl 150; Sl 95": [
           { match: "Sl 150", index: 0, book: "Sl", chapter: 150 },
-          { match: "Sl 94", index: 8, book: "Sl", chapter: 94 },
+          { match: "Sl 95", index: 8, book: "Sl", chapter: 95 },
         ],
         "Sl 95": [{ match: "Sl 95", index: 0, book: "Sl", chapter: 95 }],
+        "Sl 150": [{ match: "Sl 150", index: 0, book: "Sl", chapter: 150 }],
       }
       referenceService.extract.mockImplementation(
         (text: string) => found[text] ?? [],
@@ -5722,8 +5737,10 @@ describe("SearchComponent in the iOS app", () => {
     const referenceService = createSpyObj("BibleReferenceService", [
       "extract",
       "asTyped",
+      "tidyTyped",
     ])
     referenceService.asTyped.mockImplementation((query: string) => query)
+    referenceService.tidyTyped.mockImplementation((query: string) => query)
     referenceService.extract.mockReturnValue([])
     bookService = Object.assign(
       createSpyObj<BookService>("BookService", [

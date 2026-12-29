@@ -2485,6 +2485,27 @@ html.dark-theme .platform-ios.native-chrome:has(app-search, pastoral-index, mais
   }
 }
 
+/* Under 360px the pages' notice between the arrows was a column of ten lines,
+   40% of the page at the largest text: the reservation goes above the arrows,
+   a screen wide, and only the publisher stays between them. */
+@media (max-width: 359px) {
+  .platform-android.native-chrome bible-reader .copyright-footer.fixed-footer {
+    margin-inline: calc(var(--app-inset-left) + 8px) calc(var(--app-inset-right) + 8px);
+
+    > .copyright-details {
+      order: -1;
+    }
+
+    > span:first-child {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 56px;
+      padding-inline: 80px;
+    }
+  }
+}
+
 /* The text's default alignment, one rule for the chapters, the book
    introductions and the pastoral index; TextAlignService reads it back.
    Justified lines of a few words open rivers: on a phone, and on the website
