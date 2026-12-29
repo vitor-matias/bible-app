@@ -240,7 +240,25 @@ export class BibleReferenceService {
    * 3", "Atos 2; I Cor 13". For what a reader types only: in the Bible's own
    * notes "Atos" and "I" are mostly words.
    */
-  asTyped(typed: string, unread?: string[]): string {
+  /**
+   * What a leaflet writes and the parser does not: "vv. 16-18", a dot after a
+   * book's abbreviation ("Lc. 2"), and verses joined by "e" ("3,16 e 18").
+   */
+  tidyTyped(typed: string): string {
+    let tidy = typed
+      .replace(/(\p{L}\.?\s*\d{1,3}|\))\s*,?\s*vv?\.\s*(?=\d)/giu, "$1,")
+      .replace(/(\p{L}+)\.(?=\s*\d)/gu, (dotted, name: string) =>
+        this.bookService.findTypedBook(name) ? `${name} ` : dotted,
+      )
+    // Only after a chapter's verse, and not before a book or another chapter.
+    const joined =
+      /([,:]\s*\d[\da-f.\-–]*)\s+e\s+(?=\d{1,3}[a-f]{0,4}(?![\d,:a-z]|\s*\p{L}|\.\s*\p{L}))/iu
+    while (joined.test(tidy)) tidy = tidy.replace(joined, "$1.")
+    return tidy
+  }
+
+  asTyped(input: string, unread?: string[]): string {
+    const typed = this.tidyTyped(input)
     const spaced = typed.replace(SPACED_VERSE_RE, "$1,")
     const query = this.asReference(spaced) === undefined ? typed : spaced
     if (unread) return this.readList(query, unread)

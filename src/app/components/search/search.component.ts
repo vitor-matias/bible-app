@@ -1052,7 +1052,7 @@ export class SearchComponent {
     const paired: PairedPsalm[] = []
     // Each segment as it will be read, so that the ones after count the same.
     const rewritten: string[] = []
-    for (const [i, segment] of query.split(";").entries()) {
+    for (const [i, segment] of this.entriesOf(query).entries()) {
       const pair = parsePsalmPair(segment)
       const book = pair
         ? this.bookService.findTypedBook(pair.book, { fullName: true })
@@ -1128,6 +1128,36 @@ export class SearchComponent {
       target.verseStart = half
     }
     return { text, target, references, paired }
+  }
+
+  /**
+   * A list's entries: what ";" parts, and what stands before a psalm typed
+   * with both numbers ("Jo 3,1 Sl 98 (97)", "Refrão: Sl 33 (32)"). A label
+   * there is dropped, having no number to be a reference.
+   */
+  private entriesOf(query: string): string[] {
+    const pairStart =
+      /(^|[^\p{L}\d])(?:Livro\s+dos\s+)?\p{L}+\.?\s*\d{1,3}(?:\s*-\s*\d{1,3})?\s*[A-Za-z]?\s*\(\s*\d/giu
+    return this.referenceService
+      .tidyTyped(query)
+      .split(";")
+      .flatMap((segment) => {
+        const cuts = [...segment.matchAll(pairStart)]
+          .map((match) => match.index + match[1].length)
+          .filter((at) => {
+            const pair = parsePsalmPair(segment.slice(at))
+            return (
+              !!pair &&
+              this.bookService.findTypedBook(pair.book, { fullName: true })
+                ?.id === PSALMS_BOOK_ID
+            )
+          })
+        if (!cuts.length) return [segment]
+        const entries = [0, ...cuts].map((at, i) => segment.slice(at, cuts[i]))
+        // Before the first pair: a label, a bullet or "1.", unless numbered.
+        const before = entries[0].replace(/^\s*\d+[.)]/, "")
+        return /\d/.test(before) ? entries : entries.slice(1)
+      })
   }
 
   /** Where a reference opens in the reader; null for a book it doesn't know. */

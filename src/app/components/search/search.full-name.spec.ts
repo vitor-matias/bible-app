@@ -386,6 +386,17 @@ describe("SearchComponent, a book's full name in a reference", () => {
       "Gn 1; Sl 23 (22) Carta aos Romanos 8",
       ["Génesis 1", "Salmo 23 (22)", "Romanos 8"],
     ],
+    // As leaflets write them.
+    ["Jo 3, 16 e 18", ["João 3,16.18"]],
+    ["Is 61,1-2a e 10-11", ["Isaías 61,1-2.10-11"]],
+    ["Jo 3 vv. 16-18", ["João 3,16-18"]],
+    ["Jo 3, v. 16", ["João 3,16"]],
+    ["Lc. 2, 1-14", ["Lucas 2,1-14"]],
+    ["Jo 3,4.9bc", ["João 3,4.9"]],
+    ["Is 52,7-10 Sl 98 (97), 1.2-3ab", ["Isaías 52,7-10", "Salmo 98 (97),1-3"]],
+    ["Refrão: Sl 33 (32), 12", ["Salmo 33 (32),12"]],
+    ["(Sl 33 (32), 12)", ["Salmo 33 (32),12"]],
+    ["1. Sl 33 (32), 12", ["Salmo 33 (32),12"]],
     // A dot after a book's number, and one between two references.
     ["1. Samuel 3", ["1 Samuel 3"]],
     ["1. Sm 3", ["1 Samuel 3"]],
