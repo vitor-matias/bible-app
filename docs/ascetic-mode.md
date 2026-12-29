@@ -15,6 +15,9 @@ they chose. Debug builds have it. **Store builds leave it out** until Apple and 
   on screen. Known limit: a video already in picture-in-picture as a new day starts plays on,
   as Android doesn't report it. On Android 8 and 9, neither does the half of a split screen
   not in use: it is covered once touched.
+  Nor is an app in a window of its own (Samsung's pop-up view and DeX, a tablet's desktop
+  windows) sure to be covered: the blocking screen may open under or beside it, and is not
+  shown again until the app is left and reopened. Not tried on a device.
 - **Umami:** `ascetic_toggle` (`enabled`) and `ascetic_unlock` (`minutes`; 0 is a chapter).
   Never the apps chosen.
 

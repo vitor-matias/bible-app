@@ -419,7 +419,6 @@ final class ChromeStateTests: XCTestCase {
         let listener = CAPPluginCall(callbackId: "1", methodName: "addListener", options: [:], success: { result, _ in
             if result?.data?["id"] as? String == "toast-closed" { closed.append(result?.data?["seq"] as? Int) }
         }, error: { _ in })!
-        chrome.plugin.addEventListener("action", listener: listener)
         let state = NotesSheetState(CAPPluginCall(callbackId: "2", methodName: "showNotes", options: [:],
                                                   success: { _, _ in }, error: { _ in })!)
         chrome.presentNotes(state) { _ in }
@@ -428,6 +427,8 @@ final class ChromeStateTests: XCTestCase {
         chrome.dismiss(animated: false)
         let raised = expectation(for: NSPredicate { _, _ in chrome.toast.activeButton != nil }, evaluatedWith: nil)
         wait(for: [raised], timeout: 5)
+        // Only now: the page drops every listener as it starts to load.
+        chrome.plugin.addEventListener("action", listener: listener)
         let late = chrome.toast.onClose
         chrome.showToast("Voltar para o Índice", button: true, seq: 8)
         late?()
@@ -1682,8 +1683,9 @@ final class NotesSheetToastRoutingTests: XCTestCase {
         return notes
     }
 
+    /// Long, for a build machine that stalls: one took 18 s to start a web page.
     private func wait(_ done: () -> Bool) {
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(30)
         while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         XCTAssertTrue(done())
     }
