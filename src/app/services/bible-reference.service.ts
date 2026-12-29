@@ -108,7 +108,7 @@ const compactName = (name: string) =>
  * Reino de Deus (1,12-13" in João is João 1.
  */
 const SAME_BOOK_GAP_RE =
-  /^(?:[^\p{L}()]|(?:notas?|par|e|ou|ss?|v|[a-f]{1,4})(?!\p{L})|\((?:notas?|n|par\.?|[\d\s-]+)\))*$/iu
+  /^(?:[^\p{L}()]|(?:notas?|par|e|ou|ss?|v|[a-c]{1,2})(?!\p{L})|(?<=\d)[a-f]{1,4}(?!\p{L})|\((?:notas?|n|par\.?|[\d\s-]+)\))*$/iu
 
 /** Words of the notes that are also books' names: "os 12", "na 1.ª", "o número 70". */
 const PLAIN_WORD_RE = /^(?:os?|na|número)$/

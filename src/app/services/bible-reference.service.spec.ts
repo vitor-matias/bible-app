@@ -1167,6 +1167,12 @@ describe("BibleReferenceService", () => {
     })
 
     // Cut at «c», "3cd-4" was verse 3 alone, and what followed another psalm.
+    it("does not take the word «de» for half-verse letters", () => {
+      const out = service.extract("Sl 98,1 de 99,1", "jhn", 3)
+
+      expect(out.at(-1)).toMatchObject({ book: "jhn", chapter: 99 })
+    })
+
     it("keeps the cited book across a d-f half-verse", () => {
       const out = service.extract("Sl 98,1.2d; 99,1", "jhn", 3)
 
