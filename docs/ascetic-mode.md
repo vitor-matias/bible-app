@@ -39,7 +39,8 @@ stand-in profiles only; the real ones come from the Account Holder.
 
 The simulator blocks nothing. With a Debug build:
 
-1. Turn it on, pick an app: it shows Apple's blocked screen. Can the Bible itself be picked?
+1. Turn it on, pick an app: it gets blocked (**confirmed on an iPhone Air, December 2026**). Can the
+   Bible itself be picked?
 2. Read: the app opens again.
 3. **The next morning, without opening the Bible: the app is blocked again.** Then read: it
    opens. This also proves that the app can lift what the extension blocked, which Apple's
