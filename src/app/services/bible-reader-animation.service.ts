@@ -277,7 +277,8 @@ export class BibleReaderAnimationService {
     const onClick = ({ target }: MouseEvent) => {
       if (
         target instanceof Element &&
-        (target.closest(".cdk-overlay-container") ||
+        // The paged view's page buttons turn the reading, not leave it.
+        (target.closest(".cdk-overlay-container, button.floating-nav-button") ||
           verses.some((verse) => verse.contains(target)))
       ) {
         return

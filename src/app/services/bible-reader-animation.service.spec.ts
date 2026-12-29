@@ -338,6 +338,31 @@ describe("BibleReaderAnimationService", () => {
       await vi.advanceTimersByTimeAsync(LAYOUT_SETTLE_MS)
     })
 
+    it("keeps a marked range through the page buttons", async () => {
+      const bookBlock = document.createElement("div")
+      const verses = [1, 2].map((id) => {
+        const verse = document.createElement("div")
+        verse.id = String(id)
+        vi.spyOn(verse, "scrollIntoView").mockReturnValue(undefined)
+        return bookBlock.appendChild(verse)
+      })
+      const button = document.createElement("button")
+      button.className = "floating-nav-button"
+      document.body.append(bookBlock, button)
+      try {
+        service.scrollToVerseElement(bookBlock, undefined, 1, 2)
+        await vi.advanceTimersByTimeAsync(100)
+
+        button.click()
+        expect(verses[1].classList.contains(HIGHLIGHT_CLASS)).toBe(true)
+        document.body.click()
+        expect(verses[1].classList.contains(HIGHLIGHT_CLASS)).toBe(false)
+      } finally {
+        bookBlock.remove()
+        button.remove()
+      }
+    })
+
     it("should restart the fade when the same verse is highlighted again", async () => {
       const bookBlock = document.createElement("div")
       const verse1 = document.createElement("div")
