@@ -825,7 +825,10 @@ export class SearchComponent {
     const offers = [first]
     // A psalm typed with both numbers has its own words.
     const pairOf = (ref: BibleReference, i: number) =>
-      paired.find(({ at, psalm }) => at === i && psalm === ref.chapter)?.own
+      this.bookService.findTypedBook(ref.book, { fullName: true })?.id ===
+      PSALMS_BOOK_ID
+        ? paired.find(({ at, psalm }) => at === i && psalm === ref.chapter)?.own
+        : undefined
     for (const [i, ref] of references.entries()) {
       if (i === 0) continue
       if (offers.length === MAX_PASSAGES) break
@@ -1052,7 +1055,11 @@ export class SearchComponent {
     const paired: PairedPsalm[] = []
     // Each segment as it will be read, so that the ones after count the same.
     const rewritten: string[] = []
-    for (const [i, segment] of this.entriesOf(query).entries()) {
+    // Where the last pair stands in it.
+    let since = 0
+    const segments = this.entriesOf(query)
+    const list = segments.filter((segment) => segment.trim()).length > 1
+    for (const [i, segment] of segments.entries()) {
       const pair = parsePsalmPair(segment)
       const book = pair
         ? this.bookService.findTypedBook(pair.book, { fullName: true })
@@ -1064,7 +1071,7 @@ export class SearchComponent {
       // Another reference after only a space or a comma stays apart.
       const rest = pair.rest.replace(/^[,:.]\s*/, "")
       const after = this.referenceService.asTyped(rest)
-      const numbered = /^[1-3]\s*\p{L}/u.test(rest)
+      const numbered = /^[1-3]\s*\.?\s*[ªº]?\s*\p{L}/u.test(rest)
       const next =
         (numbered || /^\p{L}/u.test(rest)) &&
         this.referenceService
@@ -1074,10 +1081,18 @@ export class SearchComponent {
               (!numbered || r.index === 0) &&
               this.bookService.findTypedBook(r.book, { fullName: true }),
           )
-      // With the pair itself: a lone unknown piece before it is only dropped
-      // when there is another to read.
+      // In a list, words after the pair are a piece of their own, or they are
+      // glued to its number ("Sl 23e 24").
+      const apart = next || (list && /^\p{L}/u.test(rest))
+      // Counted from the pair before, or a long list is parsed again at every
+      // pair. With the pair itself: a lone unknown piece before it is only
+      // dropped when there is another to read.
+      const before = paired.at(-1)
       const upTo = this.referenceService.asTyped(
-        [...rewritten, ` ${pairedReference({ ...pair, rest: "" }, book.abrv)}`]
+        [
+          ...rewritten.slice(since),
+          ` ${pairedReference({ ...pair, rest: "" }, book.abrv)}`,
+        ]
           .join(";")
           .trim(),
         [],
@@ -1085,12 +1100,13 @@ export class SearchComponent {
       paired.push({
         psalm: pair.psalm,
         verse: pair.verse,
-        own: next
+        own: apart
           ? segment.slice(0, segment.indexOf(")") + 1).trim()
           : segment.trim(),
-        at: this.referenceService.extract(upTo).length - 1,
+        at: (before?.at ?? 0) + this.referenceService.extract(upTo).length - 1,
       })
-      const named = next
+      since = rewritten.length
+      const named = apart
         ? `${pairedReference({ ...pair, rest: "" }, book.abrv)}; ${rest}`
         : pairedReference(pair, book.abrv)
       rewritten.push((i ? " " : "") + named)
