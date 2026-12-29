@@ -47,8 +47,15 @@ import {
   RouterLink,
 } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
-import { combineLatest, of, Subject, Subscription } from "rxjs"
-import { filter, first, switchMap, take, takeUntil } from "rxjs/operators"
+import { combineLatest, fromEvent, of, Subject, Subscription } from "rxjs"
+import {
+  auditTime,
+  filter,
+  first,
+  switchMap,
+  take,
+  takeUntil,
+} from "rxjs/operators"
 import {
   CHOOSE_CHAPTER,
   nextCanonBook,
@@ -56,7 +63,10 @@ import {
   RESUME_READING,
 } from "../../bible-canon"
 import { CopyReferenceDirective } from "../../directives/copy-reference.directive"
-import { KeepPlaceDirective } from "../../directives/keep-place/keep-place.directive"
+import {
+  KeepPlaceDirective,
+  NOTE_MS,
+} from "../../directives/keep-place/keep-place.directive"
 import {
   PagedNavigationDirective,
   PageState,
@@ -103,6 +113,7 @@ import { PreferencesService } from "../../services/preferences.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
 import { StudyModeService } from "../../services/study-mode.service"
+import { TextAlignService } from "../../services/text-align.service"
 import { TextSelectionService } from "../../services/text-selection.service"
 import {
   CHAPTER_STEP,
@@ -112,7 +123,11 @@ import {
 } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { pageReloaded } from "../../utils/page-reloaded"
-import { introductionTitle, passageLabel } from "../../utils/passage-label"
+import {
+  introductionTitle,
+  pageHeading,
+  passageLabel,
+} from "../../utils/passage-label"
 import { isStandaloneApp } from "../../utils/platform"
 import { scrollsTheText } from "../../utils/scroll-key"
 import { markLinked } from "../../utils/shown-location"
@@ -235,6 +250,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private bookService = inject(BookService)
   private preferencesService = inject(PreferencesService)
   private readingStyle = inject(ReadingStyleService)
+  private readonly textAlign = inject(TextAlignService)
   private cdr = inject(ChangeDetectorRef)
   private router = inject(Router)
   // Read as the reader is built: the navigation is over before the books load.
@@ -748,6 +764,12 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    * so noted anew at each switch the place walked back through the chapter.
    */
   private carried?: string
+  /**
+   * The verse being read as the scrolling last rested, and the window's width
+   * then. A resize that switches layout has squeezed or stretched the old one
+   * by the time it is heard of: what shows there is another verse, or none.
+   */
+  private rested?: { verse?: string; width: number }
 
   /**
    * Switching layout swaps the element that scrolls, and left at that dropped a
@@ -777,6 +799,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     effect(() => {
       this.readingStyle.font()
       this.readingStyle.spacing()
+      this.textAlign.choice()
       // The first is the text as it opens: nothing has moved.
       if (!styled) {
         styled = true
@@ -798,7 +821,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
           this.resuming !== undefined
             ? `${this.resuming}`
             : this.book && this.bookBlock
-              ? this.verseBeingRead(this.studyWas, this.carried)?.id
+              ? this.rested && this.rested.width !== window.innerWidth
+                ? this.rested.verse
+                : this.verseBeingRead(this.studyWas, this.carried)?.id
               : undefined
         this.carried = this.studyReading
         this.resuming = undefined
@@ -834,7 +859,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     if (this.effectiveViewMode === "paged") {
       this.pagedNav?.scrollToPage(verse, "instant")
     } else {
-      verse.scrollIntoView({ block: "start" })
+      // Its number: WebKit takes the inline verse to the top of the chapter.
+      const start = verse.querySelector(".verseNumber") ?? verse
+      start.scrollIntoView({ block: "start" })
     }
   }
 
@@ -851,6 +878,14 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   get hasIntro(): boolean {
     return (
       !!this.book?.introduction?.length || !!BookService.introSlugFor(this.book)
+    )
+  }
+
+  get printTitle(): string {
+    // The chapter on screen: the book changes before its text arrives.
+    return pageHeading(
+      this.shown?.book ?? this.book,
+      this.shown?.chapter ?? this.chapterNumber,
     )
   }
 
@@ -1964,7 +1999,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.lookUpChapterAudio()
     this.pauseUncontrolledAudio()
     // Verse numbers start over with each chapter.
-    this.linkedVerse = this.carried = undefined
+    this.linkedVerse = this.carried = this.rested = undefined
     this.verseSelection.setChapter(this.book, chapter, chapterData.verses)
     if (chapterData.verses?.length) this.verseSelection.offerHint()
     // An introduction has no verses for the hint to speak of.
@@ -2232,7 +2267,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.studyReading = `${verse}`
       return
     }
-    if (this.chapter?.verses?.some(({ number }) => number === verse)) {
+    // An introduction has no verses: its blocks are numbered instead.
+    if (
+      this.chapter?.verses?.some(({ number }) => number === verse) ||
+      (this.isIntroChapter && verse <= (this.book.introduction?.length ?? 0))
+    ) {
       this.resuming = verse
     }
     this.holdArrows(USER_SCROLL_WINDOW_MS)
@@ -2291,6 +2330,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     window.addEventListener("pagehide", note)
     const scrolling = { capture: true, passive: true }
     this.host.addEventListener("scroll", onScroll, scrolling)
+    fromEvent(this.host, "scroll", scrolling)
+      .pipe(auditTime(NOTE_MS), takeUntil(this.destroy$))
+      .subscribe(() => this.noteRested())
     this.destroyRef.onDestroy(() => {
       clearTimeout(rest)
       this.host.removeEventListener("scroll", onScroll, scrolling)
@@ -2328,19 +2370,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       ? undefined
       : // Not the linked one, mid-screen: the page reopens at its top.
         this.verseBeingRead(undefined, null)
-    // More than a line of the verse before it is still on screen: opened at the
-    // next one, the reader would miss its end. A page opens whole.
-    if (verse && this.effectiveViewMode === "scrolling") {
-      const { scrollPaddingTop } = getComputedStyle(scroller)
-      const top =
-        scroller.getBoundingClientRect().top +
-        (Number.parseFloat(scrollPaddingTop) || 0)
-      const start = verse.querySelector(".verseNumber") ?? verse
-      const line = Number.parseFloat(getComputedStyle(verse).lineHeight)
-      if (start.getClientRects()[0]?.top - top > line) {
-        verse = verse.previousElementSibling
-      }
-    }
+    if (verse) verse = this.withLinesAbove(verse, scroller)
     const place = {
       bookId: this.shown.book.id,
       chapter: this.shown.chapter,
@@ -2362,6 +2392,44 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     }
     notedPlaces.delete(pageDepth(state))
     history.replaceState({ ...history.state, appPlace: place }, "")
+  }
+
+  /**
+   * The verse before, when more than a line of it is still on screen: opened at
+   * the next one, the reader would miss its end. A page opens whole.
+   */
+  private withLinesAbove(verse: Element, scroller: Element): Element | null {
+    if (this.effectiveViewMode === "paged") return verse
+    const { scrollPaddingTop } = getComputedStyle(scroller)
+    const top =
+      scroller.getBoundingClientRect().top +
+      (Number.parseFloat(scrollPaddingTop) || 0)
+    const start = verse.querySelector(".verseNumber") ?? verse
+    const line = Number.parseFloat(getComputedStyle(verse).lineHeight)
+    return start.getClientRects()[0]?.top - top > line
+      ? verse.previousElementSibling
+      : verse
+  }
+
+  /** Notes the verse being read, for a resize that switches layout. */
+  private noteRested(): void {
+    // Study mode comes and goes only where it was asked for.
+    if (!this.studyMode.enabled() || this.isPage) {
+      this.rested = undefined
+      return
+    }
+    // Nor before the page has got to the verse it is to be put back at.
+    if (this.resuming !== undefined || this.studyReading) return
+    if (this.effectiveViewMode === "paged" && this.pagedNav?.resizing) return
+    const verse = this.verseBeingRead(undefined, this.carried)
+    const kept =
+      !verse || [this.carried, `${this.linkedVerse}`].includes(verse.id)
+    const scroller = this.scrollHost
+    this.rested = {
+      verse: (kept || !scroller ? verse : this.withLinesAbove(verse, scroller))
+        ?.id,
+      width: window.innerWidth,
+    }
   }
 
   openBookDrawer(event: { open: boolean }) {
@@ -2572,7 +2640,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         start.left < view.right
       )
     }
-    const verses = Array.from(block.querySelectorAll<HTMLElement>("verse"))
+    // An introduction's paragraphs stand in for verses.
+    const verses = Array.from(
+      block.querySelectorAll<HTMLElement>("verse, .intro-block[id]"),
+    )
     const wanted = preferred === null ? [] : [preferred, this.linkedVerse]
     return (
       wanted

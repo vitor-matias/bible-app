@@ -82,6 +82,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
   private resizeTimeout?: number
   private alignmentTimeout?: number
   private mutationObserver?: MutationObserver
+  private stopFontListener?: () => void
   private spacer?: HTMLElement
   private layoutFrame?: number
   private _stayAtEnd = false
@@ -128,7 +129,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
    * pages changed size and the observer is yet to say so: a layout read
    * before the next frame sends the browser's clamping scroll ahead of it.
    */
-  private get resizing(): boolean {
+  get resizing(): boolean {
     return (
       this.resizeTimeout !== undefined ||
       (this.observedSize !== undefined && this.size() !== this.observedSize)
@@ -180,6 +181,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     clearTimeout(this.wheelTimeout)
     if (this.layoutFrame !== undefined) cancelAnimationFrame(this.layoutFrame)
     this.mutationObserver?.disconnect()
+    this.stopFontListener?.()
     this.resizeObserver?.disconnect()
     this.drag = undefined
     this.removeSpacer()
@@ -576,7 +578,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     // window takes long enough for a resize to come before it rests.
     this.noteAnchor(page)
     this.setTarget(page)
-    this.container.scrollTo({ left: page * advanceWidth, behavior })
+    this.scrollPages(page * advanceWidth, behavior)
   }
 
   private setTarget(page: number | undefined): void {
@@ -595,10 +597,9 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     this.drag = undefined
     const block = this.bookBlock
     if (!block?.style.transform) return
-    const reduced = window.matchMedia?.(
-      "(prefers-reduced-motion: reduce)",
-    ).matches
-    block.style.transition = reduced ? "none" : "transform 0.3s ease-out"
+    block.style.transition = reducedMotion()
+      ? "none"
+      : "transform 0.3s ease-out"
     block.style.transform = ""
   }
 
@@ -640,9 +641,14 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
       0,
       this.container.scrollWidth - this.container.clientWidth,
     )
+    this.scrollPages(Math.min(page * advanceWidth, maxScroll), behavior)
+  }
+
+  /** Every scroll to a page: no sliding with reduced motion asked for. */
+  private scrollPages(left: number, behavior: ScrollBehavior): void {
     this.container.scrollTo({
-      left: Math.min(page * advanceWidth, maxScroll),
-      behavior,
+      left,
+      behavior: reducedMotion() ? "instant" : behavior,
     })
   }
 
@@ -678,10 +684,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
 
     this.setTarget(undefined)
     const pageIndex = Math.round(scrollLeft / advanceWidth)
-    this.container.scrollTo({
-      left: pageIndex * advanceWidth,
-      behavior: "smooth",
-    })
+    this.scrollPages(pageIndex * advanceWidth, "smooth")
   }
 
   /**
@@ -721,6 +724,13 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
 
     const advanceWidth = this.getAdvanceWidth(block)
     if (advanceWidth <= 0) return
+
+    // Laid out without them, a last page they add is gone, and the scroll with it.
+    const { scrollLeft } = this.container
+    keepHeadingsWithText(block)
+    if (this.container.scrollLeft !== scrollLeft) {
+      this.container.scrollLeft = scrollLeft
+    }
 
     const scrollWidth = this.container.scrollWidth
     const clientWidth = this.container.clientWidth
@@ -763,11 +773,18 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     // The server DOM has no observers.
     if (!isPlatformBrowser(this.platformId)) return
     this.mutationObserver?.disconnect()
+    this.stopFontListener?.()
     const block = this._bookBlock
     if (!block) return
 
     this.mutationObserver = new MutationObserver(() => this.alignSoon(block))
     this.mutationObserver.observe(block, { childList: true, subtree: true })
+    // A late font rewraps the columns, and the heading's rest was measured.
+    this.stopFontListener = this.renderer.listen(
+      document.fonts,
+      "loadingdone",
+      () => this.alignSoon(block),
+    )
   }
 
   private alignSoon(block: HTMLElement): void {
@@ -787,6 +804,52 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     }, MUTATION_DEBOUNCE_MS)
   }
 }
+
+/** What fills the rest of the column before a heading (styles.css). */
+const PAGE_REST = "--page-rest"
+
+/**
+ * Sends a section heading left alone at the foot of a column on to the text
+ * it heads. By hand: headings are inline boxes in the verses' text, for
+ * Safari's sake (verse.component.css), and `break-after` works on blocks.
+ */
+function keepHeadingsWithText(block: HTMLElement): void {
+  const parts = Array.from(
+    block.querySelectorAll<HTMLElement>(
+      "verse [data-section-heading], .verseRun:not(.verseText)",
+    ),
+  )
+  const isText = (part: HTMLElement) => part.classList.contains("verseRun")
+  // What draws the rest stands before the heading's own line break.
+  const holderOf = (heading: HTMLElement) =>
+    heading.closest<HTMLElement>("verse-section, .verseText")
+  for (const part of parts) {
+    if (!isText(part)) holderOf(part)?.style.removeProperty(PAGE_REST)
+  }
+
+  const padding = Number.parseFloat(getComputedStyle(block).paddingBottom) || 0
+  const foot = block.getBoundingClientRect().bottom - padding
+  parts.forEach((part, i) => {
+    if (isText(part)) return
+    const text = parts
+      .slice(i + 1)
+      .find((next) => isText(next) && next.textContent?.trim())
+    const holder = holderOf(part)
+    if (!text || !holder) return
+    const box = part.closest(".center") ?? part
+    // The text ends its first line above the heading: in the next column.
+    const alone = () =>
+      (text.getClientRects()[0]?.bottom ?? 0) <= box.getBoundingClientRect().top
+    if (!alone()) return
+    const rest = foot - box.getBoundingClientRect().top
+    holder.style.setProperty(PAGE_REST, `${Math.floor(rest)}px`)
+    // Taller than a page, it can't have its text beside it.
+    if (alone()) holder.style.removeProperty(PAGE_REST)
+  })
+}
+
+const reducedMotion = (): boolean =>
+  !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
 /**
  * How far content follows a finger `overshoot` px past an edge of a

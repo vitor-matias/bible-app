@@ -73,12 +73,12 @@
     @if (isFirst) {
     <button type="button" mat-button (click)="skip()">Saltar</button>
     } @else {
-    <button type="button" mat-button (click)="back()">Anterior</button>
+    <button type="button" mat-button data-single-tap (click)="back()">Anterior</button>
     }
     @if (isLast) {
     <button type="button" mat-flat-button (click)="finish()">Começar a ler</button>
     } @else {
-    <button type="button" mat-flat-button (click)="next()">Seguinte</button>
+    <button type="button" mat-flat-button data-single-tap (click)="next()">Seguinte</button>
     }
   </div>
 </footer>

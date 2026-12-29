@@ -18,7 +18,7 @@
   padding-top: 0;
 }
 
-.intro-container > :first-child {
+.intro-block:first-child > :first-child {
   margin-top: 0;
 }
 

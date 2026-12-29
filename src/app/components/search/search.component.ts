@@ -48,7 +48,7 @@ import {
 } from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
-import { ToastService } from "../../services/toast.service"
+import { type NextPassage, ToastService } from "../../services/toast.service"
 import { pageReloaded } from "../../utils/page-reloaded"
 import { passageLabel } from "../../utils/passage-label"
 import { isStandaloneApp, leftToTheBrowser } from "../../utils/platform"
@@ -306,6 +306,8 @@ export class SearchComponent {
    * as if nothing had been typed.
    */
   noSuchPassage = false
+  /** The search the address had before the notice took it. */
+  private urlBeforeNotice?: { query: string; books: string }
   /** What the status region said before the notice replaced it. */
   private statusBeforeNoSuchPassage = ""
   /** Advanced by each edit of the field: a late 404 may have been edited away. */
@@ -672,6 +674,7 @@ export class SearchComponent {
    * The router isn't asked, so the page isn't counted as a visit again.
    */
   private keepQueryInUrl(text: string, books = this.searchedBooks): void {
+    this.urlBeforeNotice = undefined
     this.urlQuery = text
     this.urlBooks = books
     this.writeUrl()
@@ -699,7 +702,7 @@ export class SearchComponent {
     }
     this.location.replaceState(
       "/search",
-      `q=${encodeURIComponent(this.urlQuery)}`,
+      this.urlQuery ? `q=${encodeURIComponent(this.urlQuery)}` : "",
       ...(Object.keys(state).length ? [state] : []),
     )
   }
@@ -741,9 +744,15 @@ export class SearchComponent {
     this.scopeSaid = ""
     if (this.noSuchPassage) this.statusMessage = this.statusBeforeNoSuchPassage
     this.noSuchPassage = false
+    // The earlier list is back, and Back from a result must find it.
+    if (this.urlBeforeNotice) {
+      const { query, books } = this.urlBeforeNotice
+      this.keepQueryInUrl(query, books)
+    }
     // Typing a reference submits nothing: the question would stay under it.
     if (this.psalmChoice && query !== this.searchTerm.trim()) {
       this.dropPsalmChoice()
+      this.keepQueryInUrl("")
     }
     this.unread = []
     this.passageSuggestions = query
@@ -829,6 +838,80 @@ export class SearchComponent {
       }
     }
     return offers
+  }
+
+  /** Whether the chapter opened has the verse named; throws as the API does. */
+  private async passageExists({
+    book,
+    chapter,
+    verseStart,
+  }: PassageTarget): Promise<boolean> {
+    // Not stored under that number (offline, a 404): it may still be printed.
+    let missing = false
+    const probe = await firstValueFrom(
+      this.apiService.getVerse(book.id, chapter, verseStart || 1),
+    ).catch((err) => {
+      if (!verseStart || httpStatus(err) !== 404) throw err
+      missing = true
+      return undefined
+    })
+    // The probe finds a verse by the number it is stored under. Where a
+    // chapter numbers some verses apart (Ester, Ben Sira) that verse prints
+    // another, and the reader opens the printed one: ask the chapter whether
+    // it has it, or "Sir 1,35" would open nothing.
+    if (
+      !missing &&
+      (!verseStart ||
+        probe?.numberLabel === undefined ||
+        printedNumber(probe) === verseStart)
+    ) {
+      return true
+    }
+    // Its own failure: offline or the server's, the verse is not known missing.
+    const { verses = [] } = await firstValueFrom(
+      this.apiService.getChapter(book.id, chapter),
+    )
+    // A number the chapter lacks resolves to itself: it must be a verse's.
+    const key = resolveVerseKey(verses, { number: verseStart ?? 1 })
+    return verses.some(({ number }) => number === key)
+  }
+
+  /** The passages of the typed list after the one `query` opened. */
+  private passagesAfter(query: string): NextPassage[] {
+    const offers = this.suggestPassages(this.passageList || query, [])
+    const opened = offers.findIndex((o) => o.query.trim() === query.trim())
+    if (opened < 0) return []
+    return offers.slice(opened + 1).flatMap(({ query: own, label }) => {
+      const { target } = this.resolvePassage(own)
+      if (!target) return []
+      const { book, chapter } = target
+      return {
+        label: label.replace(/^(Abrir|Escolher o) /, ""),
+        book,
+        chapter,
+        ...(target.verses && { range: { book, verses: target.verses } }),
+        // Which of the two psalms: the search asks.
+        ...(isAmbiguousPsalm(target)
+          ? {
+              commands: ["/search"],
+              extras: { queryParams: { q: own } },
+              otherChapter: psalmOfLiturgicalVerse(
+                chapter,
+                target.verseStart ?? 1,
+              )?.psalm,
+            }
+          : {
+              commands: ["/", book.id, chapter],
+              extras: verseExtras(target),
+              // Offline and not saved: the reader says so itself.
+              exists: () =>
+                this.passageExists(target).catch((err) => {
+                  const status = httpStatus(err)
+                  return status !== 404 && status !== 400
+                }),
+            }),
+      }
+    })
   }
 
   /**
@@ -1281,47 +1364,15 @@ export class SearchComponent {
     }
 
     if (target) {
-      const {
-        book: targetBook,
-        chapter: targetChapter,
-        verseStart: targetVerseStart,
-        verseEnd: targetVerseEnd,
-        verses: targetVerses,
-      } = target
+      const { book: targetBook, chapter: targetChapter } = target
       // A standalone introduction has no chapters: nothing to probe, and its
       // only page is /intro.
       const isIntro = !!targetBook.introSlug
       let noSuchPassage = false
       this.opening = true
       try {
-        if (!isIntro) {
-          const probe = await firstValueFrom(
-            this.apiService.getVerse(
-              targetBook.id,
-              targetChapter,
-              targetVerseStart || 1,
-            ),
-          )
-          // The probe finds a verse by the number it is stored under. Where a
-          // chapter numbers some verses apart (Ester, Ben Sira) that verse
-          // prints another, and the reader opens the printed one: ask the
-          // chapter whether it has it, or "Sir 1,35" would open nothing.
-          if (
-            targetVerseStart &&
-            probe?.numberLabel !== undefined &&
-            printedNumber(probe) !== targetVerseStart
-          ) {
-            const chapter = await firstValueFrom(
-              this.apiService.getChapter(targetBook.id, targetChapter),
-            )
-            if (
-              resolveVerseKey(chapter.verses ?? [], {
-                number: targetVerseStart,
-              }) === undefined
-            ) {
-              throw Object.assign(new Error("No such verse"), { status: 404 })
-            }
-          }
+        if (!isIntro && !(await this.passageExists(target))) {
+          throw Object.assign(new Error("No such verse"), { status: 404 })
         }
         if (isStale()) return
         // Edited meanwhile: not opened over the newer text.
@@ -1336,22 +1387,19 @@ export class SearchComponent {
               targetBook.id,
               isIntro ? BookService.INTRO_URL_SEGMENT : targetChapter,
             ],
-            targetVerseStart !== undefined
-              ? {
-                  queryParams: {
-                    verseStart: targetVerseStart,
-                    ...(targetVerseEnd ? { verseEnd: targetVerseEnd } : {}),
-                    ...(targetVerses ? { verses: targetVerses } : {}),
-                  },
-                }
-              : {},
+            verseExtras(target),
           ))
         if (navigated && !wayBack) {
-          this.toast.showContinuation(
-            target.book,
-            target.chapter,
-            target.verses,
-          )
+          // Reading on gets to the rest of a range, not to the next of a list.
+          const next = this.passagesAfter(query)
+          if (next.length) this.toast.showNext(target, next)
+          else {
+            this.toast.showContinuation(
+              target.book,
+              target.chapter,
+              target.verses,
+            )
+          }
         }
         if (navigated || isStale()) return
       } catch (err) {
@@ -1591,6 +1639,14 @@ export class SearchComponent {
     }
     this.noSuchPassage = true
     this.statusMessage = NO_SUCH_PASSAGE
+    // Reloaded, the page found the search before this one again.
+    if (this.urlQuery === this.fieldText) return
+    const before = this.urlBeforeNotice ?? {
+      query: this.urlQuery,
+      books: this.urlBooks,
+    }
+    this.keepQueryInUrl(this.fieldText, this.books)
+    this.urlBeforeNotice = before
   }
 
   private abandonSearch(): void {
@@ -1790,6 +1846,7 @@ export class SearchComponent {
     this.hasSearched = true
     this.statusMessage = "Qual salmo procura?"
     this.syncNativeChrome()
+    this.keepQueryInUrl(this.passageList || query)
     this.cdr.detectChanges()
 
     const choice = this.psalmChoice
@@ -1985,8 +2042,10 @@ export class SearchComponent {
     if (leftToTheBrowser(event)) return
     event.preventDefault()
     // A psalm chosen for a typed list, or a word search's own result.
-    this.keepWayBack(this.psalmChoice ? this.passageList : "")
-    void this.router.navigate(
+    const list = this.psalmChoice ? this.passageList : ""
+    const wayBack = this.keepWayBack(list)
+    const next = list && !wayBack ? this.passagesAfter(this.fieldText) : []
+    const opening = this.router.navigate(
       ["/", ...this.passagePath(bookId, chapter)],
       verseStart
         ? {
@@ -1998,6 +2057,10 @@ export class SearchComponent {
           }
         : {},
     )
+    if (!next.length) return
+    void opening.then((opened) => {
+      if (opened) this.toast.showNext({ book: { id: bookId }, chapter }, next)
+    })
   }
 }
 
@@ -2015,6 +2078,19 @@ function citedVerses(verses?: VerseReference[]): string | undefined {
 }
 
 type CitedVerses = Pick<PassageTarget, "verseStart" | "verseEnd" | "verses">
+
+/** The verses of a passage, as the reader's address has them. */
+function verseExtras({ verseStart, verseEnd, verses }: CitedVerses) {
+  return verseStart === undefined
+    ? {}
+    : {
+        queryParams: {
+          verseStart,
+          ...(verseEnd ? { verseEnd } : {}),
+          ...(verses ? { verses } : {}),
+        },
+      }
+}
 
 /** Verses the liturgy cites, by the numbers of this edition's `psalm`. */
 function inPsalm(

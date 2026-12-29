@@ -1616,11 +1616,28 @@ describe("MarksService's departure journal", () => {
     expect(journal()).toEqual([])
   })
 
-  it("does not journal an emptied note: that is no draft", async () => {
+  // A reload or a closing tab brought the erased note back.
+  it("finishes on the next page a deletion the page left unconfirmed", async () => {
     const marks = await page()
-    window.dispatchEvent(new Event("pagehide"))
+    await marks.setNote(verse(3), "Apagar", cite(3))
     held = never()
     void marks.setNote(verse(3), "", cite(3))
+    window.dispatchEvent(new Event("pagehide"))
+    expect(journal()).toHaveLength(1)
+
+    held = Promise.resolve()
+    const next = await page()
+    await vi.waitFor(() => expect(journal()).toEqual([]))
+    expect(next.noteOf(verse(3))).toBeUndefined()
+    expect(stored[0].note).toBeUndefined()
+  })
+
+  it("drops a deletion's draft once the deletion is refused", async () => {
+    const marks = await page()
+    await marks.setNote(verse(3), "Fica", cite(3))
+    held = Promise.reject(new Error("no disk"))
+    held.catch(() => {})
+    await expect(marks.setNote(verse(3), "", cite(3))).rejects.toThrow()
     window.dispatchEvent(new Event("pagehide"))
 
     expect(journal()).toEqual([])
@@ -1734,6 +1751,32 @@ describe("MarksService's departure journal", () => {
   })
 
   // The note stored after the typing is the later word.
+  // The list read at the load is older than what another tab has written since.
+  it("does not replay a deletion over a note written while it waited", async () => {
+    const note = (text: string, updated: number): Mark => ({
+      bookId: "mat",
+      chapter: 5,
+      verse: 3,
+      note: { text, cite: cite(3), updated },
+    })
+    stored = [note("Antes", 1)]
+    localStorage.setItem(
+      `${PREFIX}x:mat 5 3`,
+      JSON.stringify(draft(3, { text: "", typed: Date.now() - 1000 })),
+    )
+    let release: () => void = () => {}
+    held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const marks = await page()
+
+    stored = [note("Noutro separador", Date.now())]
+    release()
+    await vi.waitFor(() => expect(journal()).toEqual([]))
+
+    expect(marks.noteOf(verse(3))?.text).toBe("Noutro separador")
+  })
+
   it("does not apply a draft over a note stored since", async () => {
     stored = [
       {

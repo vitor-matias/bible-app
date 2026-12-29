@@ -79,6 +79,7 @@ import { TextAlignService } from "../../services/text-align.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import {
+  pageHeading,
   passageLabel,
   passageShortLabels,
   passageSpokenLabel,
@@ -177,12 +178,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
     const book = this.book()
     if (!book) return ""
     if (this.isPage) return book.name
-    // A standalone introduction is already named after itself.
-    if (book.introSlug) return book.name
-    const chapterNumber = this.chapterNumber()
-    return chapterNumber === 0
-      ? `${book.name} Introdução`
-      : `${book.name} ${chapterNumber}`
+    return pageHeading(book, this.chapterNumber())
   }
   /** Book button label; on the home page it cycles with a prompt. */
   get bookLabel(): string {

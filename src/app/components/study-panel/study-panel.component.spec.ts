@@ -2189,6 +2189,26 @@ describe("StudyPanelComponent", () => {
       expect(text(".verse-caption")).toBe("Versículo 37 · 1 referência")
     })
 
+    // João 3 has no references under its headings, and footnotes that cite
+    // several passages: «0 referências» read as if they cited none.
+    it("sends to the footnotes of a chapter whose headings cite nothing", () => {
+      const chosen = verse(16, [
+        plain("Tanto amou"),
+        footnote("3,16", "Rm 8,32"),
+      ])
+      const chapter = { bookId: "mat", number: 22, verses: [chosen] }
+      setInputs({ book: BOOK, chapter, selection: { verse: chosen } })
+
+      expect(text(".verse-caption")).toBe(
+        "Versículo 16 · sem referências cruzadas",
+      )
+      expect(text(".panel-empty:not(.small)")).toContain("veja «Rodapé»")
+
+      const bare = verse(16, [plain("Tanto amou")])
+      setInputs({ book: BOOK, chapter: { ...chapter, verses: [bare] } })
+      expect(text(".panel-empty:not(.small)")).not.toContain("Rodapé")
+    })
+
     it("puts the verse chosen ahead of the references in the page", () => {
       const chosen = chapterWith().verses?.[1] as Verse
       setInputs({

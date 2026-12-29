@@ -36,7 +36,7 @@ describe("VerseSelectionService", () => {
   const linked = (text: string, query: string) =>
     expect.stringMatching(
       new RegExp(
-        `^${text.replace(/[().]/g, "\\$&")}\nContinue a ler na Bíblia Sagrada: https?://\\S+/sl/23\\?${query}$`,
+        `^${text.replace(/[().[\]]/g, "\\$&")}\nContinue a ler na Bíblia Sagrada: https?://\\S+/sl/23\\?${query}$`,
       ),
     )
   const book = { id: "psa", shortName: "Salmos", abrv: "Sl" } as Book
@@ -322,7 +322,7 @@ describe("VerseSelectionService", () => {
 
     expect(selection.text()).toEqual(
       linked(
-        "v1 v2 v4\n— Salmo 23 (22),1-2.4",
+        "v1 v2 […] v4\n— Salmo 23 (22),1-2.4",
         "verseStart=1&verseEnd=4&verses=1-2.4",
       ),
     )

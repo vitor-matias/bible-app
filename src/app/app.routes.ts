@@ -1,9 +1,11 @@
 import { inject } from "@angular/core"
-import { type Routes } from "@angular/router"
+import { Router, type Routes, type UrlTree } from "@angular/router"
 import { MAIS365_BOOK } from "./bible-canon"
 import { chapterExists } from "./chapter-exists.guard"
 import { BibleReaderComponent } from "./components/bible-reader/bible-reader.component"
+import { indexBookmarkLink, isIndexBookmark } from "./pastoral-index-bookmarks"
 import { NativeChromeService } from "./services/native-chrome.service"
+import { PreferencesService } from "./services/preferences.service"
 import {
   APP_STORE_URL,
   PLAY_STORE_URL,
@@ -20,10 +22,23 @@ const loadIndexPage = () =>
     (m) => m.PastoralIndexComponent,
   )
 
+/** The apps reopened (Android kills them in the background) with the index as the last thing read. */
+const resumeIndex = (): boolean | UrlTree => {
+  if (!inject(NativeChromeService).enabled) return true
+  const last = inject(PreferencesService).getLastBookId()
+  if (!last || !isIndexBookmark(last)) return true
+  return inject(Router).createUrlTree(indexBookmarkLink(last))
+}
+
 export const routes: Routes = [
   // Explicit home route so the prerenderer can render "/" as a real page
   // (the ** fallback below would otherwise be its only match).
-  { path: "", component: BibleReaderComponent, pathMatch: "full" },
+  {
+    path: "",
+    component: BibleReaderComponent,
+    pathMatch: "full",
+    canActivate: [resumeIndex],
+  },
   {
     path: "search",
     loadComponent: () =>

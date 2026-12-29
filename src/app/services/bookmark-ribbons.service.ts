@@ -224,6 +224,8 @@ export class BookmarkRibbonsService {
   ref(bookId: string, chapter: number): string {
     if (isIndexBookmark(bookId)) return indexBookmarkLabel(bookId)
     const book = this.bookService.findBookById(bookId)
+    // An introduction to a group of books: its abbreviation is only its id.
+    if (book?.introSlug) return book.shortName
     // Chapter 0 is the book introduction
     const chapterLabel = chapter === 0 ? "Introdução" : `${chapter}`
     return book

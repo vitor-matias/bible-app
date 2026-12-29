@@ -17,7 +17,7 @@ import {
 } from "@angular/material/bottom-sheet"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
-import { MAX_NOTE } from "../../services/marks.service"
+import { MAX_NOTE, NOTE_FULL } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import { PodcastPlayerService } from "../../services/podcast-player.service"
 import { ToastService } from "../../services/toast.service"
@@ -36,8 +36,11 @@ export interface NoteSheetData {
    * Deletes the note (Apagar nota), given the text as typed for its undo:
    * offered on a note that was there when the sheet opened. On a new one it
    * came up under the first letter typed; emptying the field drops that one.
+   * Given "" as the sheet closes over a note whose text was erased.
    */
-  remove?: (typed: string) => void
+  remove?: (typed: string, failed?: () => void, unless?: number) => void
+  /** When the stored note was last written. */
+  version?: () => number | undefined
   /** Opened over more verses than it is saved with: saved as it closes. */
   unsaved?: boolean
   /** The verse's footnotes, in the same sheet (a tap on either symbol). */
@@ -50,6 +53,9 @@ export interface NoteSheetData {
 
 /** How long typing pauses before the note saves. */
 export const NOTE_SAVE_MS = 600
+
+const DELETED_ELSEWHERE =
+  "Esta nota foi apagada noutro separador. Se escrever aqui, volta a ser guardada."
 
 /**
  * The website's editor for the reader's own note on a verse or range: it
@@ -108,7 +114,7 @@ export const NOTE_SAVE_MS = 600
         [value]="text()"
         (input)="onInput($any($event.target).value)"
       ></textarea>
-      <p class="status" role="status">{{ status() }}</p>
+      <p class="status" role="status">{{ status() }}@if (text().length >= maxNote) { {{ full }}}</p>
       <div class="actions">
         @if (data.remove && data.text.trim()) {
         <button type="button" mat-stroked-button (click)="remove()">
@@ -200,6 +206,7 @@ export class NoteSheetComponent implements OnDestroy {
   readonly data = inject<NoteSheetData>(MAT_BOTTOM_SHEET_DATA)
   private readonly ref = inject(MatBottomSheetRef<NoteSheetComponent>)
   readonly maxNote = MAX_NOTE
+  readonly full = NOTE_FULL
   private readonly toast = inject(ToastService)
   readonly text = signal(this.data.text)
   private readonly saved = inject(NativeChromeService).enabled
@@ -210,6 +217,12 @@ export class NoteSheetComponent implements OnDestroy {
   private timer?: ReturnType<typeof setTimeout>
   private dirty = !!this.data.unsaved
   private removed = false
+  /** Emptied and erased by this sheet, which is still up: not another tab's. */
+  private erasedHere = false
+  /** The stored text a refused erase was for. */
+  private refused?: string
+  /** A retried erase leaves a note this new or newer. */
+  private unless?: number
   private closed = false
   /** A reference in the footnotes was followed: +365 stays paused. */
   private followed = false
@@ -219,10 +232,28 @@ export class NoteSheetComponent implements OnDestroy {
   constructor() {
     // Another tab wrote on this note: the field takes its text, or the next
     // save here would silently replace it. What is being typed here stays.
+    // Deleted there, the text stays too, but not without a word: typing on
+    // would bring the note back.
+    let had = false
     effect(() => {
       const stored = this.data.stored?.()
       untracked(() => {
+        // A refused erase gives way to what another tab has written since.
+        if (this.refused !== undefined && stored !== this.refused) {
+          this.refused = undefined
+          this.unless = undefined
+          if (stored) this.dirty = false
+        }
         if (stored && !this.dirty && !this.saving) this.text.set(stored)
+        // Back again (restored elsewhere): losing it next is not this sheet's.
+        if (stored && !had) this.erasedHere = false
+        const mine = this.removed || this.erasedHere || this.closed
+        if (had && !stored && !mine) {
+          this.status.set(DELETED_ELSEWHERE)
+        } else if (stored && this.status() === DELETED_ELSEWHERE) {
+          this.status.set(this.saved)
+        }
+        had = !!stored
       })
     })
     // Opened over a way back, which stays within reach for the footnotes'
@@ -249,8 +280,22 @@ export class NoteSheetComponent implements OnDestroy {
   onInput(text: string): void {
     this.text.set(text)
     this.dirty = true
+    this.erasedHere = false
+    this.refused = undefined
+    this.unless = undefined
     clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.flush(), NOTE_SAVE_MS)
+    this.timer = setTimeout(() => this.onPause(), NOTE_SAVE_MS)
+  }
+
+  /** An erased note goes only as the sheet closes, with «Desfazer» (flush). */
+  private onPause(): void {
+    if (this.erased) this.status.set("Sem texto, a nota é apagada ao fechar.")
+    else this.flush()
+  }
+
+  /** The field was emptied of a note that is stored. */
+  private get erased(): boolean {
+    return !this.text().trim() && !!this.data.stored?.()
   }
 
   /** The page going away (a closed tab, the app sent away): save now. */
@@ -259,6 +304,22 @@ export class NoteSheetComponent implements OnDestroy {
     clearTimeout(this.timer)
     if (!this.dirty || this.removed) return
     this.dirty = false
+    if (this.erased && this.data.remove) {
+      this.erasedHere = true
+      const target = this.data.stored?.()
+      const version = this.data.version?.()
+      // Refused, it is still to be erased: again as the sheet closes.
+      const failed = () => {
+        if (!this.erasedHere || this.data.stored?.() !== target) return
+        this.erasedHere = false
+        this.dirty = true
+        this.refused = target
+        if (version !== undefined) this.unless ??= version + 1
+      }
+      if (this.unless === undefined) this.data.remove("", failed)
+      else this.data.remove("", failed, this.unless)
+      return
+    }
     this.saving++
     this.data.save(this.text()).then(
       (kept) => {

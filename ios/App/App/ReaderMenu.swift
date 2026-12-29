@@ -140,47 +140,7 @@ enum ReaderMenu {
             action("Aumentar texto", "textformat.size.larger", "font-increase", keepsOpen: true, send: send),
         ])
 
-        // The theme: its three choices, the current one marked.
-        let themes = [("system", "Automático", "circle.lefthalf.filled"),
-                      ("light", "Claro", "sun.max"),
-                      ("dark", "Escuro", "moon")]
-        let theme = row(themes.map { mode, title, symbol in
-            let choice = action(title, symbol, "theme-\(mode)", keepsOpen: true, send: send)
-            choice.state = mode == state.themeMode ? .on : .off
-            return choice
-        })
-
-        var sections = [size, theme]
-        // Pages or scrolling, the current one marked; the web app toggles.
-        if let viewMode = state.viewMode {
-            let modes = [("paged", "Página a página", "book"),
-                         ("scrolling", "Texto contínuo", "arrow.up.and.down.text.horizontal")]
-            sections.append(row(modes.map { mode, title, symbol in
-                let choice = UIAction(title: title, image: UIImage(systemName: symbol)) { _ in
-                    if mode != viewMode { send("view-mode") }
-                }
-                if #available(iOS 16.0, *) {
-                    choice.attributes.insert(.keepsMenuPresented)
-                }
-                choice.state = mode == viewMode ? .on : .off
-                return choice
-            }))
-        }
-        // Justified or ragged-right, the current one marked; the web app toggles.
-        if let raggedText = state.raggedText {
-            let alignments = [(false, "Justificado", "text.justify"),
-                              (true, "À esquerda", "text.alignleft")]
-            sections.append(row(alignments.map { ragged, title, symbol in
-                let choice = UIAction(title: title, image: UIImage(systemName: symbol)) { _ in
-                    if ragged != raggedText { send("text-align") }
-                }
-                if #available(iOS 16.0, *) {
-                    choice.attributes.insert(.keepsMenuPresented)
-                }
-                choice.state = ragged == raggedText ? .on : .off
-                return choice
-            }))
-        }
+        var sections = [size]
         if let readingFont = state.readingFont {
             func preview(_ id: String) -> UIImage? { fontPreviews[id] ?? UIImage(systemName: "textformat") }
             sections.append(choices("reading-font", chosen: readingFont, [
@@ -197,6 +157,47 @@ enum ReaderMenu {
                 ("wide", "Amplo", spacedLines(4)),
                 ("wider", "Muito amplo", spacedLines(3))
             ], send: send))
+        }
+        // Justified or ragged-right, the current one marked; the web app toggles.
+        if let raggedText = state.raggedText {
+            let alignments = [(false, "Justificado", "text.justify"),
+                              (true, "À esquerda", "text.alignleft")]
+            sections.append(row(alignments.map { ragged, title, symbol in
+                let choice = UIAction(title: title, image: UIImage(systemName: symbol)) { _ in
+                    if ragged != raggedText { send("text-align") }
+                }
+                if #available(iOS 16.0, *) {
+                    choice.attributes.insert(.keepsMenuPresented)
+                }
+                choice.state = ragged == raggedText ? .on : .off
+                return choice
+            }))
+        }
+        // The theme: its three choices, the current one marked.
+        let themes = [("system", "Automático", "circle.lefthalf.filled"),
+                      ("light", "Claro", "sun.max"),
+                      ("dark", "Escuro", "moon")]
+        let theme = row(themes.map { mode, title, symbol in
+            let choice = action(title, symbol, "theme-\(mode)", keepsOpen: true, send: send)
+            choice.state = mode == state.themeMode ? .on : .off
+            return choice
+        })
+
+        sections.append(theme)
+        // Pages or scrolling, the current one marked; the web app toggles.
+        if let viewMode = state.viewMode {
+            let modes = [("paged", "Página a página", "book"),
+                         ("scrolling", "Texto contínuo", "arrow.up.and.down.text.horizontal")]
+            sections.append(row(modes.map { mode, title, symbol in
+                let choice = UIAction(title: title, image: UIImage(systemName: symbol)) { _ in
+                    if mode != viewMode { send("view-mode") }
+                }
+                if #available(iOS 16.0, *) {
+                    choice.attributes.insert(.keepsMenuPresented)
+                }
+                choice.state = mode == viewMode ? .on : .off
+                return choice
+            }))
         }
         return UIMenu(title: compact ? "" : "Texto e aparência", children: sections)
     }
