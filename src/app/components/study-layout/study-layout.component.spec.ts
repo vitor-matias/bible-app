@@ -182,6 +182,21 @@ describe("StudyLayoutComponent", () => {
     }
   })
 
+  it("prints the headings' references with the panel folded", async () => {
+    await render({ panel: true })
+    const section = document.createElement("verse-section")
+    section.innerHTML = '<span class="references">Jo 1</span>'
+    fixture.nativeElement.querySelector(".study-pane").append(section)
+    const reference = section.querySelector(".references") as Element
+    expect(reference.checkVisibility()).toBe(true)
+    try {
+      await printMedia(true)
+      expect(reference.checkVisibility()).toBe(true)
+    } finally {
+      await printMedia(false)
+    }
+  })
+
   // The header's chrome row reads the same widths, from the reader's container.
   it("marks the reader's container as study mode's, and gives it back when it goes", async () => {
     await render()

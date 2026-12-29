@@ -861,7 +861,9 @@ export class SearchComponent {
     ).catch((err) => {
       throw missing ?? err
     })
-    return resolveVerseKey(verses, { number: verseStart ?? 1 }) !== undefined
+    // A number the chapter lacks resolves to itself: it must be a verse's.
+    const key = resolveVerseKey(verses, { number: verseStart ?? 1 })
+    return verses.some(({ number }) => number === key)
   }
 
   /** The passages of the typed list after the one `query` opened. */

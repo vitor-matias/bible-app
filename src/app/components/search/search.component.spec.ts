@@ -2217,6 +2217,39 @@ describe("SearchComponent", () => {
     expect(router.navigate).toHaveBeenCalled()
   })
 
+  it("says so for a typed verse the chapter has no number like", async () => {
+    referenceService.extract.mockReturnValue([
+      {
+        match: "Jo 3,999",
+        index: 0,
+        book: "jhn",
+        chapter: 3,
+        verses: [{ type: "single", verse: 999 }],
+      },
+    ])
+    bookService.findBook.mockReturnValue({
+      id: "jhn",
+      abrv: "Jo",
+      shortName: "João",
+      name: "Evangelho segundo João",
+      chapterCount: 21,
+    })
+    apiService.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
+    apiService.getChapter.mockReturnValue(
+      of({
+        bookId: "jhn",
+        number: 3,
+        verses: [{ number: 1, bookId: "jhn", chapterNumber: 3 }],
+      } as unknown as Chapter),
+    )
+
+    vi.spyOn(console, "error").mockReturnValue(undefined)
+    await component.onSearchSubmit("Jo 3,999")
+
+    expect(component.noSuchPassage).toBe(true)
+    expect(router.navigate).not.toHaveBeenCalled()
+  })
+
   // Sir 1 stores 38 verses (the prologue's eight, then the chapter's 1-30 as
   // keys 9-38): the probe finds key 35, which prints 27, though the chapter has
   // no verse 35, and the reader would open nothing.
