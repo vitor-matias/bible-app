@@ -381,6 +381,11 @@ describe("SearchComponent, a book's full name in a reference", () => {
       "Is 12,1; Sl 23 (22) 1 Cor 13,4",
       ["Isaías 12,1", "Salmo 23 (22)", "1 Coríntios 13,4"],
     ],
+    // A full title after a pair and only a space.
+    [
+      "Gn 1; Sl 23 (22) Carta aos Romanos 8",
+      ["Génesis 1", "Salmo 23 (22)", "Romanos 8"],
+    ],
     // A dot after a book's number, and one between two references.
     ["1. Samuel 3", ["1 Samuel 3"]],
     ["1. Sm 3", ["1 Samuel 3"]],

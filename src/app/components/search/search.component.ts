@@ -1072,7 +1072,7 @@ export class SearchComponent {
           .some(
             (r) =>
               (!numbered || r.index === 0) &&
-              this.bookService.findTypedBook(r.book),
+              this.bookService.findTypedBook(r.book, { fullName: true }),
           )
       // With the pair itself: a lone unknown piece before it is only dropped
       // when there is another to read.
