@@ -940,6 +940,29 @@ describe("NotesService", () => {
       expect(closed).not.toHaveBeenCalled()
     })
 
+    it("brings back what was last written on «Apagar nota» after a background erase", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      notes.openAt(verse(3))
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-input", text: "Antes v2" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      existing = { text: "Antes v2", to: 5, cite, updated: 2 }
+      actions.next({ id: "note-input", text: "" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+      document.dispatchEvent(new Event("visibilitychange"))
+      existing = undefined
+      await vi.advanceTimersByTimeAsync(0)
+
+      actions.next({ id: "note-delete" })
+
+      expect(toast.showUndo).toHaveBeenCalledTimes(1)
+      lastCall(toast.showUndo)[2]()
+      expect(lastCall(marks.putNoteBack).slice(0, 2)).toEqual([
+        verse(3),
+        "Antes v2",
+      ])
+    })
+
     it("deletes the note on note-delete, offers to undo it, and drops pending typing", async () => {
       existing = { text: "Antes", to: 5, cite, updated: 1 }
       notes.openAt(verse(3))

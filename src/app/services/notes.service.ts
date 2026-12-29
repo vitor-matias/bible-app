@@ -371,7 +371,10 @@ export class NotesService {
       } else if (action.id === "note-delete") {
         clearTimeout(timer)
         session.unsubscribe()
-        remove?.(typed)
+        // Erased in the background, its «Desfazer» has what was last written:
+        // erased anew only if a note is stored again.
+        if (typed.trim() || !erased) remove?.(typed)
+        else if (!erase()) undo?.()
       }
     })
     this.session = session
