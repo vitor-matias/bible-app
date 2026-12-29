@@ -10,6 +10,7 @@ import { NavigationEnd, Router } from "@angular/router"
 import { Capacitor } from "@capacitor/core"
 import { filter, take } from "rxjs"
 import { SPLASH_CONTENT_MAX_MS, SPLASH_MAX_MS } from "./native-shell.service"
+import { SplashService } from "./splash.service"
 
 /** The opening picture is seen at least this long, then the scene at least this. */
 export const SPLASH_STILL_MS = 750
@@ -35,21 +36,10 @@ export class WebSplashService {
   private readonly document = inject(DOCUMENT)
   private readonly router = inject(Router)
   private readonly platformId = inject(PLATFORM_ID)
-  /** What waits for the splash to go; null while there is none. */
-  private waiting: (() => void)[] | null = null
+  private readonly state = inject(SplashService)
   private leaving = false
   /** Resolves once what is on screen has been seen for long enough. */
   private seen = Promise.resolve()
-
-  get showing(): boolean {
-    return this.waiting !== null
-  }
-
-  /** For what would open over it: run at once when there is no splash. */
-  whenGone(action: () => void): void {
-    if (this.waiting) this.waiting.push(action)
-    else action()
-  }
 
   init(): void {
     if (!isPlatformBrowser(this.platformId)) return
@@ -72,7 +62,7 @@ export class WebSplashService {
     }
     // From here the timers below see to it.
     splash.style.animation = "none"
-    this.waiting = []
+    this.state.shown()
     void this.run(splash)
   }
 
@@ -100,9 +90,7 @@ export class WebSplashService {
     splash.style.opacity = "0"
     await delay(SPLASH_FADE_MS)
     splash.remove()
-    const waiting = this.waiting ?? []
-    this.waiting = null
-    for (const action of waiting) action()
+    this.state.gone()
     void import("../utils/web-splash-scene")
       .then((scenes) => scenes.prepareNextScene(SPLASH_SCENE_KEY))
       .catch(() => {})

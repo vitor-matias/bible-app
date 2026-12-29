@@ -105,6 +105,7 @@ import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
+import { SplashService } from "../../services/splash.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { TextSelectionService } from "../../services/text-selection.service"
@@ -115,7 +116,6 @@ import {
   UNDO_MS,
 } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
-import { WebSplashService } from "../../services/web-splash.service"
 import { pageReloaded } from "../../utils/page-reloaded"
 import {
   introductionTitle,
@@ -307,7 +307,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private toast = inject(ToastService)
   private readonly announcer = inject(LiveAnnouncer)
   private onboarding = inject(OnboardingService)
-  private webSplash = inject(WebSplashService)
+  private splash = inject(SplashService)
   private tourOfferTimer?: ReturnType<typeof setTimeout>
   private bottomSheet = inject(MatBottomSheet)
   private nativeFootnotes = inject(NativeFootnotesService)
@@ -1745,8 +1745,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       return
     }
     // The sheet would open over the splash.
-    if (this.webSplash.showing) {
-      this.webSplash.whenGone(() => this.openLinkedNotes())
+    if (this.splash.showing) {
+      this.splash.whenGone(() => this.openLinkedNotes())
       return
     }
     this.linkedNotes = null
@@ -2202,7 +2202,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const verses = linkedVerses(query.get("verses"), query.get("verseStart"))
     if (!verses) return
     this.saidFor = id
-    this.webSplash.whenGone(() =>
+    this.splash.whenGone(() =>
       this.toast.showContinuation(book, chapter, verses),
     )
   }

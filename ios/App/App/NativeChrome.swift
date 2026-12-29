@@ -375,11 +375,11 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Fades out the splash SceneDelegate shows at launch.
+    /// Fades out the splash SceneDelegate shows at launch; answers when it is gone.
     @objc func hideSplash(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             SplashView.hide()
-            call.resolve()
+            SplashView.whenGone { call.resolve() }
         }
     }
 

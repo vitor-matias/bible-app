@@ -153,12 +153,12 @@ class NativeChromePlugin : Plugin() {
         }
     }
 
-    /** Fades out the splash MainActivity shows at launch. */
+    /** Fades out the splash MainActivity shows at launch; answers when it is gone. */
     @PluginMethod
     fun hideSplash(call: PluginCall) {
         activity.runOnUiThread {
             SplashView.hide(activity)
-            call.resolve()
+            SplashView.whenGone(activity) { call.resolve() }
         }
     }
 

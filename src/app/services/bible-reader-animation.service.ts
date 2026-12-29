@@ -3,7 +3,7 @@ import { Injectable, inject, PLATFORM_ID } from "@angular/core"
 import { MatDialog } from "@angular/material/dialog"
 import { NavigationStart, Router } from "@angular/router"
 import { filter, take } from "rxjs/operators"
-import { WebSplashService } from "./web-splash.service"
+import { SplashService } from "./splash.service"
 
 /** Toggled on the <verse> host; the stroke is styled in verse.component.css. */
 export const HIGHLIGHT_CLASS = "verse-highlight"
@@ -51,7 +51,7 @@ const reducedMotion = (): boolean =>
 export class BibleReaderAnimationService {
   private readonly platformId = inject(PLATFORM_ID)
   private readonly dialog = inject(MatDialog)
-  private readonly webSplash = inject(WebSplashService)
+  private readonly splash = inject(SplashService)
   private readonly router = inject(Router)
 
   /** Cancels each marked verse's pending fade. */
@@ -330,13 +330,13 @@ export class BibleReaderAnimationService {
    * marked until the dialogs close, and for the full time from then.
    */
   private fadeHighlight(element: HTMLElement): void {
-    // Nor under the installed website's splash.
-    if (this.webSplash.showing) {
+    // Nor under the splash.
+    if (this.splash.showing) {
       let dropped = false
       this.highlightFades.set(element, () => {
         dropped = true
       })
-      this.webSplash.whenGone(() => {
+      this.splash.whenGone(() => {
         if (!dropped) this.fadeHighlight(element)
       })
       return

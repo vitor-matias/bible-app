@@ -5,6 +5,7 @@ import { Capacitor, SystemBarsStyle, SystemBarType } from "@capacitor/core"
 import { filter, take } from "rxjs"
 import { NATIVE_CHROME_PLUGIN, SYSTEM_BARS_PLUGIN } from "../tokens"
 import { NativeChromeService } from "./native-chrome.service"
+import { SplashService } from "./splash.service"
 
 /** Longest the splash may stay up if the first navigation never completes. */
 export const SPLASH_MAX_MS = 4000
@@ -29,11 +30,13 @@ export class NativeShellService {
   private readonly shell = inject(NATIVE_CHROME_PLUGIN)
   private readonly systemBars = inject(SYSTEM_BARS_PLUGIN)
   private readonly nativeChrome = inject(NativeChromeService)
+  private readonly splash = inject(SplashService)
   private splashHidden = false
 
   init(): void {
     if (!Capacitor.isNativePlatform()) return
 
+    this.splash.shown()
     this.document.body.classList.add(
       "native-app",
       `platform-${Capacitor.getPlatform()}`,
@@ -69,7 +72,7 @@ export class NativeShellService {
         setTimeout(hide, SPLASH_CONTENT_MAX_MS)
       })
     // Never strand the user behind the splash.
-    setTimeout(() => this.hideSplash(), SPLASH_MAX_MS)
+    setTimeout(() => this.hideSplash(true), SPLASH_MAX_MS)
   }
 
   /**
@@ -137,15 +140,20 @@ export class NativeShellService {
     this.systemBars.setStyle({ bar, style }).catch(() => {})
   }
 
-  private hideSplash(): void {
+  /** The shell answers once the splash is gone, its scene seen. */
+  private hideSplash(last = false): void {
     if (this.splashHidden) return
     // Only a successful hide counts, so the timeout fallback can retry a
     // rejected first attempt instead of leaving the splash up.
     this.shell.hideSplash().then(
       () => {
         this.splashHidden = true
+        this.splash.gone()
       },
-      () => {},
+      () => {
+        // Nothing is left to say it is gone: what waits must not wait forever.
+        if (last) this.splash.gone()
+      },
     )
   }
 }

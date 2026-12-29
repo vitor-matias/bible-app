@@ -5,12 +5,12 @@ import { MatDialog } from "@angular/material/dialog"
 import { MatSnackBar } from "@angular/material/snack-bar"
 import { SwUpdate, type VersionEvent } from "@angular/service-worker"
 import { Subject } from "rxjs"
+import { SplashService } from "./splash.service"
 import {
   UPDATE_PROMPT_DURATION_MS,
   UPDATE_RETRY_MS,
   UpdatePromptService,
 } from "./update-prompt.service"
-import { WebSplashService } from "./web-splash.service"
 
 describe("UpdatePromptService", () => {
   let versionUpdates: Subject<VersionEvent>
@@ -84,7 +84,7 @@ describe("UpdatePromptService", () => {
 
   it("waits for the installed website's splash to go", async () => {
     const showing = vi
-      .spyOn(TestBed.inject(WebSplashService), "showing", "get")
+      .spyOn(TestBed.inject(SplashService), "showing", "get")
       .mockReturnValue(true)
     start()
     versionUpdates.next(ready)

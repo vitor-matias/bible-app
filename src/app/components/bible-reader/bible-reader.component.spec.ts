@@ -58,6 +58,7 @@ import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
+import { SplashService } from "../../services/splash.service"
 import {
   STUDY_CHUNK,
   StudyModeService,
@@ -70,7 +71,6 @@ import {
   ToastService,
 } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
-import { WebSplashService } from "../../services/web-splash.service"
 import { printMedia } from "../../testing/forced-colors"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { BookIntroComponent } from "../book-intro/book-intro.component"
@@ -571,7 +571,7 @@ describe("BibleReaderComponent", () => {
 
       it("opens them only once the splash has gone", () => {
         let gone = () => {}
-        const splash = TestBed.inject(WebSplashService)
+        const splash = TestBed.inject(SplashService)
         const showing = vi.spyOn(splash, "showing", "get").mockReturnValue(true)
         vi.spyOn(splash, "whenGone").mockImplementation((action) => {
           gone = action
@@ -909,12 +909,11 @@ describe("BibleReaderComponent", () => {
           .spyOn(TestBed.inject(ToastService), "showContinuation")
           .mockReturnValue(undefined)
         let gone = () => {}
-        vi.spyOn(
-          TestBed.inject(WebSplashService),
-          "whenGone",
-        ).mockImplementation((action) => {
-          gone = action
-        })
+        vi.spyOn(TestBed.inject(SplashService), "whenGone").mockImplementation(
+          (action) => {
+            gone = action
+          },
+        )
         navigationInFlight.set({ id: 1, extras: {} } as Navigation)
         queryTo([
           ["verseStart", "1"],

@@ -27,7 +27,7 @@ import { CHAPTER_STEP, ToastService, UNDO_MS } from "./toast.service"
 @Component({ template: "" })
 class PassagePage {}
 
-import { WebSplashService } from "./web-splash.service"
+import { SplashService } from "./splash.service"
 
 describe("ToastService", () => {
   let snackBar: SpyObj<MatSnackBar>
@@ -94,7 +94,7 @@ describe("ToastService", () => {
 
   it("holds a message until the installed website's splash has gone", () => {
     const toast = create(false)
-    const splash = TestBed.inject(WebSplashService)
+    const splash = TestBed.inject(SplashService)
     let gone = () => {}
     vi.spyOn(splash, "whenGone").mockImplementation((action) => {
       gone = action

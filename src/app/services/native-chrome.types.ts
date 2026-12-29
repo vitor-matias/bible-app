@@ -473,7 +473,7 @@ export interface NativeChromePlugin {
   setState(state: NativeChromeState): Promise<ChromeInsets>
   /**
    * Fades out the splash, which the shell shows by itself at launch, once its
-   * scene has been seen for 2.5 seconds.
+   * scene has been seen for 2.5 seconds. Resolves when it is gone.
    */
   hideSplash(): Promise<void>
   /**

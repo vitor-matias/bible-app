@@ -23,7 +23,7 @@ import {
   OnboardingService,
 } from "./onboarding.service"
 import { PreferencesService } from "./preferences.service"
-import { WebSplashService } from "./web-splash.service"
+import { SplashService } from "./splash.service"
 
 describe("OnboardingService", () => {
   let service: OnboardingService
@@ -85,7 +85,7 @@ describe("OnboardingService", () => {
     it("waits for the installed website's splash to go", async () => {
       vi.useFakeTimers()
       let gone = () => {}
-      vi.spyOn(TestBed.inject(WebSplashService), "whenGone").mockImplementation(
+      vi.spyOn(TestBed.inject(SplashService), "whenGone").mockImplementation(
         (action) => {
           gone = action
         },

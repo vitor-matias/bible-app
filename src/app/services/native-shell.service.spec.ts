@@ -12,6 +12,7 @@ import {
   SPLASH_CONTENT_MAX_MS,
   SPLASH_MAX_MS,
 } from "./native-shell.service"
+import { SplashService } from "./splash.service"
 
 describe("NativeShellService", () => {
   // Before the beforeEach below, which stubs requestAnimationFrame: installing
@@ -179,6 +180,41 @@ describe("NativeShellService", () => {
     await vi.advanceTimersByTimeAsync(SPLASH_MAX_MS)
 
     expect(splash.hideSplash).toHaveBeenCalledTimes(2)
+  })
+
+  // A linked note's sheet opened over the scene, and a linked verse's mark
+  // faded behind it.
+  it("holds what waits for the splash until the shell says it is gone", async () => {
+    let gone = () => {}
+    splash.hideSplash.mockReturnValue(
+      new Promise<void>((resolve) => {
+        gone = resolve
+      }),
+    )
+    init("ios")
+    const state = TestBed.inject(SplashService)
+    const after = vi.fn()
+    state.whenGone(after)
+    events.next(new NavigationEnd(1, "/", "/"))
+    await vi.advanceTimersByTimeAsync(SPLASH_CONTENT_MAX_MS)
+    expect(splash.hideSplash).toHaveBeenCalled()
+    expect([state.showing, after.mock.calls.length]).toEqual([true, 0])
+
+    gone()
+    await vi.advanceTimersByTimeAsync(0)
+    expect([state.showing, after.mock.calls.length]).toEqual([false, 1])
+    await vi.advanceTimersByTimeAsync(SPLASH_MAX_MS)
+  })
+
+  it("lets go of what waits if the shell never hides the splash", async () => {
+    splash.hideSplash.mockRejectedValue(new Error("unavailable"))
+    init("android")
+    const state = TestBed.inject(SplashService)
+    events.next(new NavigationEnd(1, "/", "/"))
+    await vi.advanceTimersByTimeAsync(SPLASH_MAX_MS - 1)
+    expect(state.showing).toBe(true)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(state.showing).toBe(false)
   })
 
   it("does nothing on the web", async () => {

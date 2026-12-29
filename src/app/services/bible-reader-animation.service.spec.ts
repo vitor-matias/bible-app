@@ -9,7 +9,7 @@ import {
   HIGHLIGHT_DURATION_MS,
   LAYOUT_SETTLE_MS,
 } from "./bible-reader-animation.service"
-import { WebSplashService } from "./web-splash.service"
+import { SplashService } from "./splash.service"
 
 @Component({ template: "" })
 class BlankDialogComponent {}
@@ -220,7 +220,7 @@ describe("BibleReaderAnimationService", () => {
   describe("scrollToVerseElement", () => {
     // A shared link's mark would fade before the installed website showed it.
     it("keeps a verse marked while the splash is up", async () => {
-      const splash = TestBed.inject(WebSplashService)
+      const splash = TestBed.inject(SplashService)
       let gone = () => {}
       const showing = vi.spyOn(splash, "showing", "get").mockReturnValue(true)
       vi.spyOn(splash, "whenGone").mockImplementation((action) => {

@@ -6,6 +6,7 @@ import { Subject } from "rxjs"
 import { commands } from "vitest/browser"
 import still from "../../../native-splash/still.json"
 import { SPLASH_CONTENT_MAX_MS, SPLASH_MAX_MS } from "./native-shell.service"
+import { SplashService } from "./splash.service"
 import {
   SPLASH_FADE_MS,
   SPLASH_SCENE_KEY,
@@ -89,9 +90,8 @@ describe("WebSplashService", () => {
 
   function start() {
     mount()
-    const service = TestBed.inject(WebSplashService)
-    service.init()
-    return service
+    TestBed.inject(WebSplashService).init()
+    return TestBed.inject(SplashService)
   }
 
   it("is taken out of a browser tab at once", () => {
@@ -147,6 +147,22 @@ describe("WebSplashService", () => {
 
     await wait(500 + SPLASH_FADE_MS)
     expect(up()).toBe(false)
+  })
+
+  it("keeps a scene for the next launch once it has gone", async () => {
+    vi.mocked(window.fetch).mockImplementation(async (url) =>
+      String(url).endsWith("seasons.json")
+        ? Response.json([])
+        : new Response(scene),
+    )
+    start()
+    await ready()
+    expect(window.fetch).not.toHaveBeenCalled()
+    await wait(SPLASH_STILL_MS + SPLASH_FADE_MS)
+
+    await vi.waitFor(() =>
+      expect(localStorage.getItem(SPLASH_SCENE_KEY)).toBe(scene),
+    )
   })
 
   it("leaves with the page when the remembered scene is broken", async () => {
