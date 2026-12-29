@@ -161,20 +161,19 @@ describe("BookIntroComponent", () => {
     }
   })
 
-  it("keeps the main title inside a narrow phone at the largest text", async () => {
-    fixture.nativeElement.style.fontSize = "80px"
-    setIntroduction([{ type: "introTitle", level: 1, text: "EVANGELHO" }])
-    const title = fixture.nativeElement.querySelector("h2.intro-title-1")
-    try {
-      await page.viewport(320, 640)
-      expect(Number.parseFloat(getComputedStyle(title).fontSize)).toBeCloseTo(
-        36.8,
-        0,
-      )
-    } finally {
-      await page.viewport(800, 600)
-    }
-  })
+  it.each([280, 450])(
+    "keeps the title's word whole in a %ipx column at the largest text",
+    (width) => {
+      fixture.nativeElement.style.cssText = `display: block; width: ${width}px; font-size: 80px`
+      setIntroduction([{ type: "introTitle", level: 1, text: "EVANGELHO" }])
+      const title = fixture.nativeElement.querySelector("h2.intro-title-1")
+      const range = document.createRange()
+      range.selectNodeContents(title)
+
+      expect(range.getClientRects()).toHaveLength(1)
+      expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth)
+    },
+  )
 
   it("should render the top-level intro title as h2, leaving h1 to the page", () => {
     setIntroduction([

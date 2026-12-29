@@ -242,7 +242,9 @@ export class BibleReferenceService {
    */
   /**
    * What a leaflet writes and the parser does not: "vv. 16-18", a dot after a
-   * book's abbreviation ("Lc. 2"), and verses joined by "e" ("3,16 e 18").
+   * book's abbreviation ("Lc. 2"), verses or psalms joined by "e" ("3,16 e
+   * 18", "Sl 8 e 19"), and a chapter's end spaced from its verse ("52, 13 –
+   * 53, 12").
    */
   tidyTyped(typed: string): string {
     let tidy = typed
@@ -250,11 +252,34 @@ export class BibleReferenceService {
       .replace(/(\p{L}+)\.(?=\s*\d)/gu, (dotted, name: string) =>
         this.bookService.findTypedBook(name) ? `${name} ` : dotted,
       )
+      // More verses of the chapter: "13-16 e vv. 43-48", "3,16; vv. 18".
+      .replace(
+        /([,:]\s*\d[\da-f.\-–]*)(?:\s*;\s*|\s+e\s+)vv?\.\s*(?=\d)/giu,
+        "$1.",
+      )
+      .replace(
+        /(\p{L}\.?\s*)(\d{1,3})\s*,\s*(\d{1,3}[a-f]{0,4})(\s*[-\u2010-\u2015\u2212]\s*)(\d{1,3})\s*,\s*(\d{1,3}[a-f]{0,4})(?![\da-z]|\s*\.?\s*[ªº]|\s*(?!e(?!\p{L}))\p{L})/giu,
+        (whole, book, chapter, verse, dash, end, last) => {
+          // "3-10, 12" is a list of verses, which ascends; a second chapter
+          // comes after the first, and leaflets space the dash before it.
+          const chapters =
+            Number(end) > Number(chapter) &&
+            (/^\s.*\s$/u.test(dash) ||
+              Number.parseInt(end, 10) < Number.parseInt(verse, 10) ||
+              Number.parseInt(last, 10) <= Number(end))
+          return chapters ? `${book}${chapter},${verse}-${end},${last}` : whole
+        },
+      )
     // Only after a chapter's verse, and not before a book or another chapter.
     const joined =
       /([,:]\s*\d[\da-f.\-–]*)\s+e\s+(?=\d{1,3}[a-f]{0,4}(?![\d,:a-z]|\s*\p{L}|\.\s*\p{L}))/iu
     while (joined.test(tidy)) tidy = tidy.replace(joined, "$1.")
-    return tidy
+    // A book's chapters: "Sl 8 e 19".
+    return tidy.replace(
+      /(\p{L}+)(\.?\s*\d{1,3})\s+e\s+(?=\d{1,3}(?![\da-z]|\s*\p{L}))/giu,
+      (whole, name: string, number: string) =>
+        this.bookService.findTypedBook(name) ? `${name}${number}; ` : whole,
+    )
   }
 
   asTyped(input: string, unread?: string[]): string {

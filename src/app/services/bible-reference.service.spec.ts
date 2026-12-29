@@ -68,6 +68,25 @@ describe("BibleReferenceService", () => {
     service = TestBed.inject(BibleReferenceService)
   })
 
+  it.each([
+    ["Is 52, 13 – 53, 12", "Is 52,13-53,12"],
+    ["Is 52,13 – 53, 12", "Is 52,13-53,12"],
+    ["2 Cor 5, 20 – 6, 2", "2 Cor 5,20-6,2"],
+    ["Gn 1, 1 – 2, 2", "Gn 1,1-2,2"],
+    ["Mt 4, 25-5, 12", "Mt 4,25-5,12"],
+    ["1 Jo 3, 18 – 4, 6", "1 Jo 3,18-4,6"],
+    ["Jo 13, 1 – 17, 26", "Jo 13,1-17,26"],
+    // Lists of verses stay as they are.
+    ["Mt 5,3-10, 12", "Mt 5,3-10, 12"],
+    ["Mt 5, 3-10, 12", "Mt 5, 3-10, 12"],
+    ["Mt 5, 13-16 e vv. 43-48", "Mt 5, 13-16.43-48"],
+    ["Mt 5,13-16; vv. 43-48", "Mt 5,13-16.43-48"],
+    ["Mt 5,13-16 e v. 48", "Mt 5,13-16.48"],
+    ["Jb 8 e 19", "Jb 8; 19"],
+  ])("tidies «%s» as typed", (typed, tidied) => {
+    expect(service.tidyTyped(typed)).toBe(tidied)
+  })
+
   describe("whole-chapter ranges", () => {
     const RUNS = { chapterRuns: true }
 
