@@ -1,6 +1,7 @@
 import { Injectable, inject } from "@angular/core"
 import { OnboardingService } from "./onboarding.service"
 import { PreferencesService } from "./preferences.service"
+import { WebSplashService } from "./web-splash.service"
 
 /** How long a chapter has been open, with the reader not yet at the picker, before the hint. */
 export const PICKER_HINT_DELAY_MS = 4000
@@ -14,6 +15,7 @@ export const PICKER_HINT_DELAY_MS = 4000
 export class PassagePickerHintService {
   private readonly preferences = inject(PreferencesService)
   private readonly onboarding = inject(OnboardingService)
+  private readonly webSplash = inject(WebSplashService)
 
   /** Kept here too: a write that storage refuses still ends the hint for this session. */
   private usedThisSession = false
@@ -34,7 +36,9 @@ export class PassagePickerHintService {
       return "done"
     }
     // The first visit's offer of the tour goes first, then this hint.
-    return this.onboarding.isOpen || this.onboarding.firstVisitOfferOwed
+    return this.webSplash.showing ||
+      this.onboarding.isOpen ||
+      this.onboarding.firstVisitOfferOwed
       ? "wait"
       : "play"
   }

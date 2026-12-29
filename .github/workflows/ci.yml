@@ -18,6 +18,8 @@ jobs:
       - run: npm ci
       - name: Run Biome Lint
         run: npx biome ci src vitest-base.config.mts
+      - name: Splash scenes match their drawings
+        run: npm run splash -- --check && node scripts/check-web-splash.mjs
 
   test:
     runs-on: ubuntu-latest

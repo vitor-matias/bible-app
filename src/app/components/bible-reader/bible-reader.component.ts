@@ -115,6 +115,7 @@ import {
   UNDO_MS,
 } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+import { WebSplashService } from "../../services/web-splash.service"
 import { pageReloaded } from "../../utils/page-reloaded"
 import {
   introductionTitle,
@@ -306,6 +307,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private toast = inject(ToastService)
   private readonly announcer = inject(LiveAnnouncer)
   private onboarding = inject(OnboardingService)
+  private webSplash = inject(WebSplashService)
   private tourOfferTimer?: ReturnType<typeof setTimeout>
   private bottomSheet = inject(MatBottomSheet)
   private nativeFootnotes = inject(NativeFootnotesService)
@@ -1742,6 +1744,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     ) {
       return
     }
+    // The sheet would open over the splash.
+    if (this.webSplash.showing) {
+      this.webSplash.whenGone(() => this.openLinkedNotes())
+      return
+    }
     this.linkedNotes = null
     const url = new URL(this.location.path(), "http://x")
     url.searchParams.delete("notes")
@@ -2195,7 +2202,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     const verses = linkedVerses(query.get("verses"), query.get("verseStart"))
     if (!verses) return
     this.saidFor = id
-    this.toast.showContinuation(book, chapter, verses)
+    this.webSplash.whenGone(() =>
+      this.toast.showContinuation(book, chapter, verses),
+    )
   }
 
   /** The app's first address is a link, unless it is being loaded again. */

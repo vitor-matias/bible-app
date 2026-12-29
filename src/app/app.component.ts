@@ -28,6 +28,7 @@ import { TextAlignService } from "./services/text-align.service"
 import { ThemeService } from "./services/theme.service"
 import { OPENED_LINK, ToastService } from "./services/toast.service"
 import { UpdatePromptService } from "./services/update-prompt.service"
+import { WebSplashService } from "./services/web-splash.service"
 import { APP_PLUGIN, PAGE_HOSTNAME } from "./tokens"
 import { dropStrayDoubleTaps } from "./utils/double-tap"
 import { isStandaloneApp } from "./utils/platform"
@@ -57,6 +58,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private toast = inject(ToastService)
   private appPromo = inject(AppPromoService)
   private updatePrompt = inject(UpdatePromptService)
+  private webSplash = inject(WebSplashService)
 
   private readonly listenerHandles: PluginListenerHandle[] = []
   /** Until when a back on the first screen leaves the app. */
@@ -97,6 +99,8 @@ export class AppComponent implements OnInit, OnDestroy {
     this.setupNativeListeners()
     if (!Capacitor.isNativePlatform()) this.backButton.closeOnBrowserBack()
     this.nativeShell.init()
+    // Before what opens by itself asks whether the splash is up.
+    this.webSplash.init()
     this.notesSync.init()
     this.onboardingService.showOnFirstLaunch()
     this.appPromo.scheduleOnce()

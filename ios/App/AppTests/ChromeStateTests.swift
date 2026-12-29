@@ -1980,3 +1980,56 @@ final class NoteSheetWayBackTests: XCTestCase {
         chrome.dismiss(animated: false)
     }
 }
+
+/// The splash scenes the app bundles, as scripts/build-splash-scenes.mjs writes them.
+final class SplashSceneTests: XCTestCase {
+    func testReadsEveryScene() {
+        XCTAssertFalse(SplashScene.files.isEmpty)
+        for file in SplashScene.files {
+            XCTAssertNotNil(SplashScene.load(file), file.lastPathComponent)
+        }
+    }
+
+    func testKnowsTheSeasons() {
+        XCTAssertEqual(SplashScene.inSeason(on: "2026-12-25"), ["natal"])
+        XCTAssertEqual(SplashScene.inSeason(on: "2027-01-25"), ["paulo"])
+        XCTAssertEqual(SplashScene.inSeason(on: "2027-03-26"), ["getsemani", "calvario"]) // Good Friday
+        XCTAssertEqual(SplashScene.inSeason(on: "2027-03-28"), ["pascoa", "emaus", "margem"]) // Easter
+        XCTAssertEqual(SplashScene.inSeason(on: "2027-08-01"), [])
+    }
+
+    func testOnlyTheFirstStartIsPlain() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: #function))
+        defaults.removePersistentDomain(forName: #function)
+        XCTAssertTrue(SplashScene.isFirstStart(defaults))
+        XCTAssertFalse(SplashScene.isFirstStart(defaults))
+        XCTAssertNotNil(SplashScene.still())
+    }
+
+    func testTheDrawingFillsEveryScreen() {
+        XCTAssertEqual(SplashView.scale(for: CGSize(width: 420, height: 912)), 420 / 180)
+        for (width, height) in [(956.0, 440.0), (1200, 500), (440, 956), (1024, 1366), (320, 1366)] {
+            let scale = SplashView.scale(for: CGSize(width: width, height: height))
+            XCTAssertGreaterThanOrEqual(660 * scale, width - 0.01)
+            XCTAssertGreaterThanOrEqual(450 * scale, height - 0.01)
+        }
+    }
+
+    func testWhatWouldCoverTheSplashWaitsForIt() {
+        let window = UIWindow()
+        SplashView.show(in: window)
+        let opened = expectation(description: "opened")
+        SplashView.whenGone {
+            XCTAssertTrue(window.subviews.isEmpty)
+            opened.fulfill()
+        }
+        XCTAssertFalse(window.subviews.isEmpty)
+        SplashView.hide()
+        wait(for: [opened], timeout: 6)
+    }
+
+    func testReadsAPath() {
+        let path = SplashScene.path("M-10 0.5L20 0.5C20 5 10 5.5 -10 8Z")
+        XCTAssertEqual(path.boundingBoxOfPath, CGRect(x: -10, y: 0.5, width: 30, height: 7.5))
+    }
+}

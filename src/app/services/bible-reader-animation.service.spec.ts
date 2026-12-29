@@ -9,6 +9,7 @@ import {
   HIGHLIGHT_DURATION_MS,
   LAYOUT_SETTLE_MS,
 } from "./bible-reader-animation.service"
+import { WebSplashService } from "./web-splash.service"
 
 @Component({ template: "" })
 class BlankDialogComponent {}
@@ -217,6 +218,30 @@ describe("BibleReaderAnimationService", () => {
   })
 
   describe("scrollToVerseElement", () => {
+    // A shared link's mark would fade before the installed website showed it.
+    it("keeps a verse marked while the splash is up", async () => {
+      const splash = TestBed.inject(WebSplashService)
+      let gone = () => {}
+      const showing = vi.spyOn(splash, "showing", "get").mockReturnValue(true)
+      vi.spyOn(splash, "whenGone").mockImplementation((action) => {
+        gone = action
+      })
+      const bookBlock = document.createElement("div")
+      const verse = document.createElement("div")
+      verse.id = "1"
+      bookBlock.appendChild(verse)
+      vi.spyOn(verse, "scrollIntoView").mockReturnValue(undefined)
+
+      service.scrollToVerseElement(bookBlock, undefined, 1, 1, true, false)
+      await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS * 2)
+      expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(true)
+
+      showing.mockReturnValue(false)
+      gone()
+      await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS)
+      expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(false)
+    })
+
     it("should find verse elements and scroll to them", async () => {
       const bookBlock = document.createElement("div")
       const verse1 = document.createElement("div")

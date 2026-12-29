@@ -10,6 +10,7 @@ import {
   UPDATE_RETRY_MS,
   UpdatePromptService,
 } from "./update-prompt.service"
+import { WebSplashService } from "./web-splash.service"
 
 describe("UpdatePromptService", () => {
   let versionUpdates: Subject<VersionEvent>
@@ -79,6 +80,20 @@ describe("UpdatePromptService", () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(swUpdate.activateUpdate).toHaveBeenCalled()
     expect(doc.location.reload).toHaveBeenCalled()
+  })
+
+  it("waits for the installed website's splash to go", async () => {
+    const showing = vi
+      .spyOn(TestBed.inject(WebSplashService), "showing", "get")
+      .mockReturnValue(true)
+    start()
+    versionUpdates.next(ready)
+    await vi.advanceTimersByTimeAsync(UPDATE_RETRY_MS)
+    expect(snackBar.open).not.toHaveBeenCalled()
+
+    showing.mockReturnValue(false)
+    await vi.advanceTimersByTimeAsync(UPDATE_RETRY_MS)
+    expect(snackBar.open).toHaveBeenCalledOnce()
   })
 
   it("waits for the dialog, sheet and message on screen to go", async () => {

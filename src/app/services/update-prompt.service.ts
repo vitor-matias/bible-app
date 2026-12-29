@@ -4,6 +4,7 @@ import { MatDialog } from "@angular/material/dialog"
 import { MatSnackBar } from "@angular/material/snack-bar"
 import { SwUpdate } from "@angular/service-worker"
 import { filter, switchMap, take, timer } from "rxjs"
+import { WebSplashService } from "./web-splash.service"
 
 /** How often a ready update looks again for a moment free of overlays. */
 export const UPDATE_RETRY_MS = 5_000
@@ -24,6 +25,7 @@ export class UpdatePromptService {
   private readonly dialog = inject(MatDialog)
   private readonly bottomSheet = inject(MatBottomSheet)
   private readonly document = inject(DOCUMENT)
+  private readonly webSplash = inject(WebSplashService)
 
   init(): void {
     if (!this.swUpdate.isEnabled) return
@@ -40,6 +42,7 @@ export class UpdatePromptService {
 
   private isFree(): boolean {
     return (
+      !this.webSplash.showing &&
       this.dialog.openDialogs.length === 0 &&
       // shortcut: Material has no public "is one open" (as in AppPromoService).
       !this.bottomSheet._openedBottomSheetRef &&

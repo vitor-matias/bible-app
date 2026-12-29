@@ -21,6 +21,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "**/*.json",
+                "input": "native-splash",
+                "output": "native-splash"
               }
             ],
             "styles": [

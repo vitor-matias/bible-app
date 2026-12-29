@@ -70,6 +70,7 @@ import {
   ToastService,
 } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+import { WebSplashService } from "../../services/web-splash.service"
 import { printMedia } from "../../testing/forced-colors"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { BookIntroComponent } from "../book-intro/book-intro.component"
@@ -568,6 +569,22 @@ describe("BibleReaderComponent", () => {
       const openPending = () =>
         (component as unknown as { openLinkedNotes(): void }).openLinkedNotes()
 
+      it("opens them only once the splash has gone", () => {
+        let gone = () => {}
+        const splash = TestBed.inject(WebSplashService)
+        const showing = vi.spyOn(splash, "showing", "get").mockReturnValue(true)
+        vi.spyOn(splash, "whenGone").mockImplementation((action) => {
+          gone = action
+        })
+        const { sheet } = follow("2")
+        openPending()
+        expect(sheet).not.toHaveBeenCalled()
+
+        showing.mockReturnValue(false)
+        gone()
+        expect(sheet).toHaveBeenCalledTimes(1)
+      })
+
       it("opens that verse's notes", () => {
         const { sheet } = follow("2")
 
@@ -885,6 +902,29 @@ describe("BibleReaderComponent", () => {
         offline.next(false)
 
         expect(retry).toHaveBeenCalledTimes(1)
+      })
+
+      it("says where a link goes on only once the splash has gone", () => {
+        const show = vi
+          .spyOn(TestBed.inject(ToastService), "showContinuation")
+          .mockReturnValue(undefined)
+        let gone = () => {}
+        vi.spyOn(
+          TestBed.inject(WebSplashService),
+          "whenGone",
+        ).mockImplementation((action) => {
+          gone = action
+        })
+        navigationInFlight.set({ id: 1, extras: {} } as Navigation)
+        queryTo([
+          ["verseStart", "1"],
+          ["verses", "1-4,6"],
+        ])
+        expect(show).not.toHaveBeenCalled()
+
+        gone()
+        expect(show).toHaveBeenCalledTimes(1)
+        navigationInFlight.set(null)
       })
 
       // The query can come again in one navigation, as the reader reads it.

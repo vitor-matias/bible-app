@@ -81,7 +81,8 @@ Engineering notes for working on the app, by topic:
 | `npm run biome` | Lint + format with autofix (`--write --unsafe`) over `src` |
 | `npm run cap:sync` | Sync web build into native projects |
 | `npm run cap:ios` / `cap:android` | Copy the web build into the native project |
-| `npm run cap:icons` | Regenerate native icons and splash from `assets/` |
+| `npm run cap:icons` | Regenerate native icons from `assets/`; discard the `splash` images it also writes |
+| `npm run splash` | Rebuild the splash scenes the apps play from `assets/splash/` |
 
 ## Prerendering (static SSG)
 

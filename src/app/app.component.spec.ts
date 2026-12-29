@@ -21,6 +21,7 @@ import { OnboardingService } from "./services/onboarding.service"
 import { PreferencesService } from "./services/preferences.service"
 import { ToastService } from "./services/toast.service"
 import { UpdatePromptService } from "./services/update-prompt.service"
+import { WebSplashService } from "./services/web-splash.service"
 import { createSpyObj, type SpyObj } from "./testing/spy-obj"
 import { APP_PLUGIN, PAGE_HOSTNAME } from "./tokens"
 
@@ -99,6 +100,19 @@ describe("AppComponent", () => {
     TestBed.createComponent(AppComponent).detectChanges()
 
     expect(notesSyncSpy.init).toHaveBeenCalledOnce()
+  })
+
+  // Nothing else takes the installed website's splash down, and the welcome
+  // only waits for one that is already up.
+  it("starts the splash before the welcome", () => {
+    mockAppPlugin.addListener.mockResolvedValue({ remove: () => {} })
+    const splash = vi.spyOn(TestBed.inject(WebSplashService), "init")
+    TestBed.createComponent(AppComponent).detectChanges()
+
+    expect(splash).toHaveBeenCalledOnce()
+    expect(splash.mock.invocationCallOrder[0]).toBeLessThan(
+      onboardingSpy.showOnFirstLaunch.mock.invocationCallOrder[0],
+    )
   })
 
   // Nothing else asks for these two: ThemeService applies the saved theme, and

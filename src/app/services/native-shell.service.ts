@@ -1,28 +1,32 @@
 import { DOCUMENT } from "@angular/common"
-import { Injectable, inject } from "@angular/core"
+import { ApplicationRef, Injectable, inject } from "@angular/core"
 import { NavigationEnd, Router } from "@angular/router"
 import { Capacitor, SystemBarsStyle, SystemBarType } from "@capacitor/core"
 import { filter, take } from "rxjs"
-import { SPLASH_SCREEN_PLUGIN, SYSTEM_BARS_PLUGIN } from "../tokens"
+import { NATIVE_CHROME_PLUGIN, SYSTEM_BARS_PLUGIN } from "../tokens"
 import { NativeChromeService } from "./native-chrome.service"
 
 /** Longest the splash may stay up if the first navigation never completes. */
 export const SPLASH_MAX_MS = 4000
 
+/** Longest it then waits for the page's text, on a slow or absent network. */
+export const SPLASH_CONTENT_MAX_MS = 1500
+
 /**
  * Native-shell setup that has no web equivalent: platform classes for
  * platform-specific styling, system bar icon styles, and hiding the splash
- * screen once the first page has rendered (capacitor.config.ts sets
- * `launchAutoHide: false`). Keep native-only behaviour here so the rest of the
- * app stays platform-agnostic.
+ * screen (SplashView.swift, SplashView.kt) once the first page has its text.
+ * Keep native-only behaviour here so the rest of the app stays
+ * platform-agnostic.
  */
 @Injectable({
   providedIn: "root",
 })
 export class NativeShellService {
+  private readonly appRef = inject(ApplicationRef)
   private readonly document = inject(DOCUMENT)
   private readonly router = inject(Router)
-  private readonly splashScreen = inject(SPLASH_SCREEN_PLUGIN)
+  private readonly shell = inject(NATIVE_CHROME_PLUGIN)
   private readonly systemBars = inject(SYSTEM_BARS_PLUGIN)
   private readonly nativeChrome = inject(NativeChromeService)
   private splashHidden = false
@@ -54,7 +58,15 @@ export class NativeShellService {
       )
       .subscribe(() => {
         // Wait a frame so the page has painted before the splash fades out.
-        requestAnimationFrame(() => this.hideSplash())
+        const hide = () => requestAnimationFrame(() => this.hideSplash())
+        // Navigation ends on an empty page; the app is stable once the
+        // chapter's request and drawing are done. The bars' room pushes the
+        // text down, so they come first too.
+        Promise.all([
+          this.appRef.whenStable(),
+          this.nativeChrome.barsPlaced,
+        ]).then(hide)
+        setTimeout(hide, SPLASH_CONTENT_MAX_MS)
       })
     // Never strand the user behind the splash.
     setTimeout(() => this.hideSplash(), SPLASH_MAX_MS)
@@ -129,7 +141,7 @@ export class NativeShellService {
     if (this.splashHidden) return
     // Only a successful hide counts, so the timeout fallback can retry a
     // rejected first attempt instead of leaving the splash up.
-    this.splashScreen.hide().then(
+    this.shell.hideSplash().then(
       () => {
         this.splashHidden = true
       },

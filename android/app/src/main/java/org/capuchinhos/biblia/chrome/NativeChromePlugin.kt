@@ -19,6 +19,7 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
+import org.capuchinhos.biblia.SplashView
 
 /**
  * The Android app draws its bars and sheets natively, in Material 3; the iOS
@@ -152,6 +153,15 @@ class NativeChromePlugin : Plugin() {
         }
     }
 
+    /** Fades out the splash MainActivity shows at launch. */
+    @PluginMethod
+    fun hideSplash(call: PluginCall) {
+        activity.runOnUiThread {
+            SplashView.hide(activity)
+            call.resolve()
+        }
+    }
+
     /** Takes the snackbar down, if one is showing. */
     @PluginMethod
     fun hideToast(call: PluginCall) {
@@ -205,7 +215,9 @@ class NativeChromePlugin : Plugin() {
             if (steps.isEmpty()) {
                 call.resolve(presented(false))
             } else {
-                chrome.present(sheet) { shown -> if (!shown) call.resolve(presented(false)) }
+                SplashView.whenGone(activity) {
+                    chrome.present(sheet) { shown -> if (!shown) call.resolve(presented(false)) }
+                }
             }
         }
     }

@@ -43,6 +43,9 @@ function pruneEmptyDirs(dir) {
 
 pruneEmptyDirs(webDir)
 
+// The apps bundle these for their own splash already.
+rmSync(join(webDir, "native-splash"), { recursive: true, force: true })
+
 // The root index.html may be the prerendered home page; ship the CSR shell.
 const csrIndex = join(webDir, "index.csr.html")
 if (existsSync(csrIndex)) {

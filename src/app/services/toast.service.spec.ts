@@ -27,6 +27,8 @@ import { CHAPTER_STEP, ToastService, UNDO_MS } from "./toast.service"
 @Component({ template: "" })
 class PassagePage {}
 
+import { WebSplashService } from "./web-splash.service"
+
 describe("ToastService", () => {
   let snackBar: SpyObj<MatSnackBar>
   let snackRef: SpyObj<MatSnackBarRef<TwoActionSnackComponent>>
@@ -89,6 +91,23 @@ describe("ToastService", () => {
     })
     return TestBed.inject(ToastService)
   }
+
+  it("holds a message until the installed website's splash has gone", () => {
+    const toast = create(false)
+    const splash = TestBed.inject(WebSplashService)
+    let gone = () => {}
+    vi.spyOn(splash, "whenGone").mockImplementation((action) => {
+      gone = action
+    })
+    vi.spyOn(splash, "showing", "get").mockReturnValue(true)
+    toast.show("Copiado")
+    expect(snackBar.open).not.toHaveBeenCalled()
+    // For what waits for a free screen.
+    expect(toast.showing).toBe(true)
+
+    gone()
+    expect(snackBar.open).toHaveBeenCalledOnce()
+  })
 
   it("opens a snackbar on the web, with Fechar for 3 s by default", () => {
     create(false).show("Copiado")
