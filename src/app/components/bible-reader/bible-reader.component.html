@@ -18,8 +18,8 @@
     }
   </header>
   <!-- The header is not printed: the page still names its chapter. -->
-  @if (book && !indexPage) {
-  <p class="print-title">{{ book.name }}{{ isIntroChapter ? "" : " " + chapterNumber }}</p>
+  @if (book && !indexPage && book.id !== "about") {
+  <p class="print-title">{{ printTitle }}</p>
   }
   @if (studyModeActive) {
   <!-- Study mode: the drawer becomes a rail and the edition's apparatus a column

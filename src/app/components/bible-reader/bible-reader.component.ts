@@ -116,7 +116,11 @@ import {
 } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { pageReloaded } from "../../utils/page-reloaded"
-import { introductionTitle, passageLabel } from "../../utils/passage-label"
+import {
+  introductionTitle,
+  pageHeading,
+  passageLabel,
+} from "../../utils/passage-label"
 import { isStandaloneApp } from "../../utils/platform"
 import { scrollsTheText } from "../../utils/scroll-key"
 import {
@@ -592,6 +596,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     return (
       !!this.book?.introduction?.length || !!BookService.introSlugFor(this.book)
     )
+  }
+
+  get printTitle(): string {
+    return pageHeading(this.book, this.chapterNumber)
   }
 
   get isIntroChapter(): boolean {
