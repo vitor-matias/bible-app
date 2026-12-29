@@ -30,7 +30,7 @@ export function shownLocation(): Pick<
       : []
   if (!verses.length || verses.some(onScreen))
     return { href, pathname, search, hash }
-  for (const name of ["verseStart", "verseEnd", "highlight"])
+  for (const name of ["verseStart", "verseEnd", "highlight", "verses"])
     params.delete(name)
   // Not params.size: undefined before iOS 17, and the app runs from 15 (review).
   const query = params.toString()

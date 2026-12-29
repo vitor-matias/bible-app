@@ -128,7 +128,7 @@ export class Mais365Component implements OnInit, OnDestroy {
   private readonly dialog = inject(MatDialog)
   protected readonly reminder = inject(Mais365ReminderService)
   /** A milestone's dialog is open: not opened twice. */
-  private celebrating = false
+  private celebrating?: { key: string; close: () => void }
   /**
    * A day a shared link asked for (/mais365?dia=120): its card, once loaded.
    * Again on a link opened with the page already showing (the apps keep it).
@@ -185,8 +185,10 @@ export class Mais365Component implements OnInit, OnDestroy {
     // A streak's milestone just reached: celebrated once, here.
     effect(() => {
       const due = this.plan.milestone() ?? this.plan.finished()
+      const open = this.celebrating
+      // Closed in another tab: not left to be answered twice.
+      if (open && this.plan.isCelebrated(open.key)) open.close()
       if (!due || this.celebrating) return
-      this.celebrating = true
       // Drawn now: drawn after «Partilhar» it could outlast the tap the
       // browser's share sheet needs.
       // One button, three shapes: the sheet picks by the app (owner).
@@ -194,31 +196,31 @@ export class Mais365Component implements OnInit, OnDestroy {
       untracked(() => {
         const next =
           "section" in due ? this.nextSection(due.section) : undefined
-        this.dialog
-          .open<StreakMilestoneComponent, Milestone, "share" | "next">(
-            StreakMilestoneComponent,
-            {
-              data: next ? { ...due, next: next.day } : due,
-              ariaModal: true,
-              width: "90%",
-              maxWidth: "360px",
-              // The reminder's pane: between the bars on a phone on its
-              // side, a lighter surface at night (styles.css).
-              panelClass: "mais365-reminder-dialog",
-            },
-          )
-          .afterClosed()
-          .subscribe((answer) => {
-            this.celebrating = false
-            this.plan.celebrate(due.key)
-            if (answer === "next" && next) {
-              this.select(next)
-              this.showAsked(next)
-            }
-            if (answer !== "share") return
-            if ("days" in due) void this.shareStreak(due.days, image)
-            else void this.shareSection(due.section, image)
-          })
+        const sheet = this.dialog.open<
+          StreakMilestoneComponent,
+          Milestone,
+          "share" | "next"
+        >(StreakMilestoneComponent, {
+          data: next ? { ...due, next: next.day } : due,
+          ariaModal: true,
+          width: "90%",
+          maxWidth: "360px",
+          // The reminder's pane: between the bars on a phone on its
+          // side, a lighter surface at night (styles.css).
+          panelClass: "mais365-reminder-dialog",
+        })
+        this.celebrating = { key: due.key, close: () => sheet.close() }
+        sheet.afterClosed().subscribe((answer) => {
+          this.celebrating = undefined
+          this.plan.celebrate(due.key)
+          if (answer === "next" && next) {
+            this.select(next)
+            this.showAsked(next)
+          }
+          if (answer !== "share") return
+          if ("days" in due) void this.shareStreak(due.days, image)
+          else void this.shareSection(due.section, image)
+        })
       })
     })
     this.router.events

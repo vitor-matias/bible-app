@@ -1447,6 +1447,7 @@ final class ChromeStateTests: XCTestCase {
         chrome.apply(reader)
         XCTAssertTrue(chrome.toolbar.isHidden)
         XCTAssertEqual(chrome.reportedInsets, insets)
+        XCTAssertEqual(chrome.settledInsets, insets, "setState resolves with these")
 
         chrome.playerClosing = false
         chrome.apply(reader)

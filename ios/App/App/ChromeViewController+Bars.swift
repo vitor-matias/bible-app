@@ -300,6 +300,9 @@ extension ChromeViewController {
         return 0
     }
 
+    /// What the page is told: the closing player's room is kept until its sheet has gone.
+    var settledInsets: ChromeInsets { playerClosing ? reportedInsets : insets }
+
     func reportInsets() {
         // The text reflows once the closing player's sheet has gone, not under it.
         guard !playerClosing else { return }

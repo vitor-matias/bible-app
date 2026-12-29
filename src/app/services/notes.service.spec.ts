@@ -721,6 +721,23 @@ describe("NotesService", () => {
       expect(release.mock.calls[0]).toEqual([false])
     })
 
+    // +365 stayed paused if the sheet's close did not release it.
+    it("lets +365 go on once the sheet with footnotes is closed", async () => {
+      nativeFootnotes.forNoteSheet.mockReturnValue({
+        block: {},
+        follow: vi.fn(),
+      })
+      existing = { text: "Antes", cite, updated: 1 }
+      notes.openAt({
+        ...verse(3),
+        text: [{ type: "footnote", reference: "a", text: "Ver Jo 3,16" }],
+      } as Verse)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(release).not.toHaveBeenCalled()
+      actions.next({ id: "note-closed", text: "Antes" })
+      expect(release).toHaveBeenCalled()
+    })
+
     it("says which symbol's part comes first, and nothing for the footnote marker", async () => {
       nativeFootnotes.forNoteSheet.mockReturnValue({
         block: { notes: [] },

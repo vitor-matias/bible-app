@@ -573,6 +573,8 @@ final class AudioSlot {
     /// paused with its title and cover, and loads again when the network is back (playing on if it was
     /// playing) or by ▶ (playtest: the session and the headset keys were gone, ▶ started another).
     private func hold() {
+        // One failure reported twice: the second read wantsPlay already false, and nothing resumed.
+        guard !held else { return }
         let at = position
         closeStretch()
         resumeOnReturn = wantsPlay
@@ -950,6 +952,8 @@ final class AudioSlot {
             }
             return
         }
+        // Failed while it waited out a gap, it has left the queue: made anew, its failure holds (review).
+        if advance, let standby, standby.status == .failed || !player.items().contains(standby) { dropStandby() }
         let holds = standbyHolds(index)
         let isReady = holds && standbyReady
         // At a stream's own end the queue hasn't moved yet: currentItem is still the old one (review).

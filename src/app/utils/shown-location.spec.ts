@@ -34,6 +34,13 @@ describe("shownLocation", () => {
     },
   )
 
+  // Review: a typed list's passages sent the friend on to a toast about them.
+  it("drops the listed passages with it", () => {
+    history.replaceState(history.state, "", "?verseStart=3&verses=3-9,6&x=1")
+    verse.style.cssText = "position:fixed;top:-500px;left:10px"
+    expect(shownLocation().search).toBe("?x=1")
+  })
+
   // Review: before iOS 17 the query has no size, and the rest of it was lost.
   it("keeps the other parameters where the query has no size", () => {
     vi.spyOn(URLSearchParams.prototype, "size", "get").mockReturnValue(

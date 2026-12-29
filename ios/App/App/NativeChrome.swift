@@ -480,7 +480,7 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             chrome.apply(state)
-            call.resolve(chrome.insets.dictionary)
+            call.resolve(chrome.settledInsets.dictionary)
         }
     }
 

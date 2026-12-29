@@ -693,8 +693,14 @@ export class Mais365Service {
       : null
   })
 
+  isCelebrated(key: string): boolean {
+    return this.celebrated().includes(key)
+  }
+
   /** A milestone seen: not shown again. */
   celebrate(key: string): void {
+    // Seen in another tab already: tracked there.
+    if (this.isCelebrated(key)) return
     const [start, what] = key.split(":")
     void (start === "section"
       ? this.analytics.track("plan_section_done", { section: what })
@@ -1108,6 +1114,9 @@ export class Mais365Service {
       }
       if (key === null || key === PROGRESS_KEY) {
         this.progress.set(this.storedProgress())
+      }
+      if (key === null || key === CELEBRATED_KEY) {
+        this.celebrated.set(this.storedCelebrated())
       }
     }
     window.addEventListener("storage", onStorage)

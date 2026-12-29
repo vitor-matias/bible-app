@@ -72,6 +72,7 @@ describe("Mais365Component", () => {
     milestone: signal<{ days: number; key: string } | null>(null),
     finished: signal<{ section: string; key: string } | null>(null),
     celebrate: vi.fn(),
+    isCelebrated: vi.fn((_key: string) => false),
     today: signal(intro),
     active: signal<PlanDay | null>(null),
     stage: signal<number | "reflection" | null>(null),
@@ -481,6 +482,17 @@ describe("Mais365Component", () => {
       inDialog("Continuar")?.click()
       await vi.waitFor(() => expect(dialog()).toBeNull())
       expect(plan.celebrate).toHaveBeenCalledWith("2026-11-20:7")
+    })
+
+    it("closes once another tab has celebrated it", async () => {
+      plan.milestone.set({ days: 7, key: "2026-11-20:7" })
+      TestBed.tick()
+      await fixture.whenStable()
+      expect(dialog()).not.toBeNull()
+      plan.isCelebrated.mockReturnValue(true)
+      plan.milestone.set(null)
+      TestBed.tick()
+      await vi.waitFor(() => expect(dialog()).toBeNull())
     })
 
     it("shares the days in a row from it", async () => {

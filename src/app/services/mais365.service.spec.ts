@@ -2275,6 +2275,23 @@ describe("Mais365Service", () => {
       expect(plan.finished()?.section).toBe(section.name)
     })
 
+    // Review: two tabs each celebrated and tracked the same week.
+    it("takes a milestone seen in another tab, not tracked again", async () => {
+      localStorage.setItem("mais365DoneOn", JSON.stringify(dated(7)))
+      const plan = await create()
+      const key = plan.milestone()?.key ?? ""
+      localStorage.setItem("mais365Celebrated", JSON.stringify([key]))
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "mais365Celebrated" }),
+      )
+      expect(plan.milestone()).toBeNull()
+      plan.celebrate(key)
+      expect(track).not.toHaveBeenCalledWith(
+        "plan_streak_milestone",
+        expect.anything(),
+      )
+    })
+
     it("calls a milestone once, then not again for the same run", async () => {
       localStorage.setItem("mais365DoneOn", JSON.stringify(dated(7)))
       const plan = await create()
