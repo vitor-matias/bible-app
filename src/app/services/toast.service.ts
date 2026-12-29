@@ -418,19 +418,14 @@ export class ToastService {
   }
 
   /** Calls `end` once the reader leaves the chapter. */
-  private leaving(
-    book: Pick<Book, "id">,
-    chapter: number,
-    otherChapter = chapter,
-  ) {
+  private leaving(book: Pick<Book, "id">, chapter: number) {
     return (end: () => void) =>
       this.router.events
         .pipe(
           filter(
             (event) =>
               event instanceof NavigationEnd &&
-              !this.isPassage(event.urlAfterRedirects, book, chapter) &&
-              !this.isPassage(event.urlAfterRedirects, book, otherChapter),
+              !this.isPassage(event.urlAfterRedirects, book, chapter),
           ),
           take(1),
         )
@@ -442,11 +437,7 @@ export class ToastService {
    * and after it the one after, until the reader leaves the chapter.
    */
   showNext(
-    {
-      book,
-      chapter,
-      otherChapter,
-    }: Pick<NextPassage, "book" | "chapter" | "otherChapter">,
+    { book, chapter }: Pick<NextPassage, "book" | "chapter">,
     [next, ...rest]: NextPassage[],
   ): void {
     if (!next) return
@@ -456,13 +447,14 @@ export class ToastService {
       onAction: async () => {
         this.endStanding()
         if ((await next.exists?.()) === false) {
-          this.showNext({ book, chapter, otherChapter }, rest)
+          this.showNext({ book, chapter }, rest)
           this.show(`«${next.label}» não existe.`)
           return
         }
         const opened = await this.router.navigate(next.commands, next.extras)
         if (!opened) return
-        if (rest.length) this.showNext(next, rest)
+        if (next.otherChapter) this.showNextOnceRead(next, rest)
+        else if (rest.length) this.showNext(next, rest)
         // Last of the list: nothing else would say where its range goes on.
         else if (next.range) {
           const { book, verses } = next.range
@@ -470,11 +462,25 @@ export class ToastService {
         }
       },
     }
-    this.put(
-      `A seguir: ${next.label}`,
-      options,
-      this.leaving(book, chapter, otherChapter),
-    )
+    this.put(`A seguir: ${next.label}`, options, this.leaving(book, chapter))
+  }
+
+  /** The search asks which psalm: the list goes on once one of them opens. */
+  private showNextOnceRead(
+    { book, chapter, otherChapter }: NextPassage,
+    rest: NextPassage[],
+  ): void {
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        take(1),
+      )
+      .subscribe(({ urlAfterRedirects }) => {
+        const read = [chapter, otherChapter ?? chapter].find((number) =>
+          this.isPassage(urlAfterRedirects, book, number),
+        )
+        if (read) this.showNext({ book, chapter: read }, rest)
+      })
   }
 
   /** What «Continua em» says and opens; undefined for a range that ends here. */

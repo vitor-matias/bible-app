@@ -176,7 +176,7 @@ export class NotesService {
     // opened with: its saves since, and what was typed and not yet saved.
     // Always there: a note typed in this very sheet can be deleted too (the
     // sheet shows the button once it holds text). Nothing to undo, nothing to do.
-    const remove = (typed: string) => {
+    const remove = (typed: string, failed?: () => void) => {
       const stored = this.marks.noteOf(from)
       const last = typed.trim() ? typed : (stored?.text ?? text)
       if (!last) return
@@ -190,6 +190,7 @@ export class NotesService {
         stored?.cite ?? cite,
         stored ? stored.to : to,
         stored ? stored.title : title,
+        failed,
       )
     }
     if (this.nativeChrome.enabled) {
@@ -198,9 +199,9 @@ export class NotesService {
         text,
         save,
         // An erased text is the note deleted, with its Desfazer.
-        () => {
+        (failed) => {
           if (!this.marks.noteOf(from)) return false
-          remove("")
+          remove("", failed)
           return true
         },
         // The apps' sheet cannot be told of a note made while it is open
@@ -269,6 +270,7 @@ export class NotesService {
     cite: Citation,
     to?: number,
     title?: string,
+    failed?: () => void,
   ) {
     this.marks.setNote(from, "", cite, to).then(
       () =>
@@ -277,7 +279,10 @@ export class NotesService {
           "Nota apagada. Toque para desfazer.",
           () => void this.marks.putNoteBack(from, text, cite, to, title),
         ),
-      () => this.toast.show("Não foi possível apagar a nota"),
+      () => {
+        failed?.()
+        this.toast.show("Não foi possível apagar a nota")
+      },
     )
   }
 
@@ -289,7 +294,7 @@ export class NotesService {
     cite: Citation,
     text: string,
     save: (text: string) => Promise<boolean>,
-    erase: () => boolean,
+    erase: (failed?: () => void) => boolean,
     remove?: (typed: string) => void,
     widened = false,
     footnotes?: { block: NoteFootnotes; follow: (index: number) => void },
@@ -362,7 +367,11 @@ export class NotesService {
       if (this.document.visibilityState !== "hidden") return
       if (!presented || typed === saved) return
       // Emptied of a stored note: erased now, or closing the app kept it.
-      if (!typed.trim() && saved !== "" && erase()) {
+      // Refused, it is still to be erased: here again, or as the sheet closes.
+      const retry = () => {
+        saved = undefined
+      }
+      if (!typed.trim() && saved !== "" && erase(retry)) {
         clearTimeout(timer)
         saved = ""
       } else pause()

@@ -1058,6 +1058,21 @@ describe("NotesService", () => {
       )
     })
 
+    it("tries again to erase a note whose erasing was refused", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      marks.setNote.mockRejectedValueOnce(new Error("quota"))
+      notes.edit(verse(3), vi.fn())
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-input", text: "" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+
+      document.dispatchEvent(new Event("visibilitychange"))
+      await vi.advanceTimersByTimeAsync(0)
+      document.dispatchEvent(new Event("visibilitychange"))
+
+      expect(marks.setNote).toHaveBeenCalledTimes(2)
+    })
+
     it("saves what is typed at once as the app goes to the background", async () => {
       await open()
       actions.next({ id: "note-input", text: "Agora" })

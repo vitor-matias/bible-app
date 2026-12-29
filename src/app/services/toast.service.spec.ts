@@ -331,28 +331,31 @@ describe("ToastService", () => {
   })
 
   // «Sl 22» is asked about: the liturgy's 22 is 23 here.
-  it("keeps a typed list's next passage in either of a psalm's numbers", async () => {
+  it("goes on with a typed list once either of a psalm's numbers is read", async () => {
     const service = create(false)
     const router = TestBed.inject(Router)
-    Object.assign(snackRef, { onAction: () => new Subject<void>() })
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
     snackBar.open.mockReturnValue(snackRef as never)
-    snackRef.dismiss.mockClear()
-    await router.navigateByUrl("/search")
-    service.showNext({ book: { id: "isa" }, chapter: 8, otherChapter: 9 }, [
-      {
-        label: "Isaías 10",
-        book: { id: "isa" },
-        chapter: 10,
-        commands: ["/", "is", 10],
-        extras: {},
-      },
+    await router.navigateByUrl("/jo/3")
+    const passage = (chapter: number) => ({
+      label: `Isaías ${chapter}`,
+      book: { id: "isa" as const },
+      chapter,
+      commands: ["/", "is", chapter],
+      extras: {},
+    })
+    service.showNext({ book: { id: "jhn" }, chapter: 3 }, [
+      { ...passage(8), otherChapter: 9, commands: ["/search"] },
+      passage(10),
     ])
 
-    await router.navigateByUrl("/is/9")
-    expect(snackRef.dismiss).not.toHaveBeenCalled()
+    action.next()
+    await vi.waitFor(() => expect(router.url).toBe("/search"))
+    expect(snackBar.open).toHaveBeenCalledTimes(1)
 
-    await router.navigateByUrl("/genesis/1")
-    expect(snackRef.dismiss).toHaveBeenCalledTimes(1)
+    await router.navigateByUrl("/is/9")
+    expect(snackBar.open.mock.lastCall?.[0]).toBe("A seguir: Isaías 10")
   })
 
   // Read on a cold start, the chapter arrives after «Abrir».
