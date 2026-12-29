@@ -404,11 +404,11 @@ export class SearchComponent {
   /** Read as cameBack is: by ngOnInit the navigation may be over. */
   private reopened =
     inject(Router).currentNavigation()?.extras?.info === REOPEN_SEARCH
-  /** The psalm «A seguir» came to ask about: no new search, the list stays. */
-  private nextOfList =
-    inject(Router).currentNavigation()?.extras?.info === NEXT_OF_LIST
-      ? inject(ActivatedRoute).snapshot.queryParamMap.get("q")?.trim()
-      : undefined
+  /**
+   * The psalm «A seguir» came to ask about: no new search, the list stays. Back
+   * to the question has no navigation info, so its history entry names the list.
+   */
+  private nextOfList = this.listQuestion()
   /** The book part of the page search was opened from: "gn" of /gn/3. */
   private cameFrom = this.originBook()
   /** Past the address the page opened with: a `q` from now on is another. */
@@ -613,10 +613,12 @@ export class SearchComponent {
     // still there to open a result from, and come Back to.
     const cleared = !this.fieldText && this.inputRevision > 0
     if (cleared && this.memory.last) this.memory.last.cleared = true
-    // Another search since, or the field emptied: the list is let go.
+    // Another search since, or the field emptied: the list is let go. Not by a
+    // page left untouched.
     if (
       cleared ||
-      (this.passageList !== this.memory.list &&
+      (this.fieldText &&
+        this.passageList !== this.memory.list &&
         this.fieldText !== this.nextOfList)
     ) {
       this.memory.list = ""
@@ -717,12 +719,26 @@ export class SearchComponent {
     const state = {
       ...(this.urlBooks && { books: this.urlBooks }),
       ...(this.cameFrom && { from: this.cameFrom }),
+      ...(this.urlQuery === this.nextOfList &&
+        this.memory.list && { list: this.memory.list }),
     }
     this.location.replaceState(
       "/search",
       this.urlQuery ? `q=${encodeURIComponent(this.urlQuery)}` : "",
       ...(Object.keys(state).length ? [state] : []),
     )
+  }
+
+  private listQuestion(): string | undefined {
+    const router = inject(Router)
+    const location = inject(Location)
+    const route = inject(ActivatedRoute)
+    const memory = inject(SearchMemoryService)
+    const entry = location.getState() as { list?: string } | null
+    return router.currentNavigation()?.extras?.info === NEXT_OF_LIST ||
+      (entry?.list && entry.list === memory.list)
+      ? route.snapshot.queryParamMap.get("q")?.trim()
+      : undefined
   }
 
   /** The sheet gone, writes the address held. */

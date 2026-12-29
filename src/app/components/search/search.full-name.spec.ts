@@ -562,12 +562,42 @@ describe("SearchComponent, a book's full name in a reference", () => {
     Object.assign(TestBed.inject(Router), {
       currentNavigation: () => ({ extras: { info: NEXT_OF_LIST } }),
     })
+    const written = vi.spyOn(TestBed.inject(Location), "replaceState")
     const asked = TestBed.createComponent(SearchComponent).componentInstance
 
     await asked.onSearchSubmit("Sl 94")
     asked.ngOnDestroy()
 
     expect(memory.list).toBe("Jo 3,16; Sl 94; Lc 1")
+    // The entry Back returns to names the list, as it carries no info.
+    expect(written.mock.calls.at(-1)?.[2]).toEqual({ list: memory.list })
+  })
+
+  it("keeps the list on Back to the psalm question", async () => {
+    const memory = TestBed.inject(SearchMemoryService)
+    memory.list = "Jo 3,16; Sl 94; Lc 1"
+    Object.assign(TestBed.inject(ActivatedRoute), {
+      snapshot: { queryParamMap: convertToParamMap({ q: "Sl 94" }) },
+    })
+    vi.spyOn(TestBed.inject(Location), "getState").mockReturnValue({
+      list: memory.list,
+    })
+    const asked = TestBed.createComponent(SearchComponent).componentInstance
+
+    await asked.onSearchSubmit("Sl 94")
+    asked.ngOnDestroy()
+
+    expect(memory.list).toBe("Jo 3,16; Sl 94; Lc 1")
+  })
+
+  // The search button of another page, and away again without a word.
+  it("keeps the list when a blank page is left untouched", () => {
+    const memory = TestBed.inject(SearchMemoryService)
+    memory.list = "Jo 3,16; Lc 1"
+
+    component.ngOnDestroy()
+
+    expect(memory.list).toBe("Jo 3,16; Lc 1")
   })
 
   it("keeps a pair after a piece it cannot read", () => {
