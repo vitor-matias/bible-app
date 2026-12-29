@@ -352,7 +352,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
    */
   protected menuListening(): boolean | null {
     if (this.indexPage || !this.chapter) return null
-    const open = this.listening() || this.pagedPlayerOpen()
+    // Listening carries over to a chapter with no audio, where no player shows.
+    const here =
+      this.listening() && (this.chapterAudio() !== false || this.heldByPlan())
+    const open = here || this.pagedPlayerOpen()
     return this.chapterAudio() || open ? open : null
   }
 

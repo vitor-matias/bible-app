@@ -37,10 +37,12 @@ import {
 } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
 import { isPanelEntry } from "../../services/depth-location-strategy"
+import { Mais365Service } from "../../services/mais365.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { SearchFilter } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
+import { PodcastPlayerService } from "../../services/podcast-player.service"
 import {
   REOPEN_SEARCH,
   RETURN_TO_SEARCH,
@@ -71,6 +73,7 @@ import {
   resolveVerseKey,
   verseRefValue,
 } from "../../utils/verse-ref"
+import { keepsChapterAudio } from "../auto-scroll-controls/auto-scroll-controls.component"
 import { NowPlayingComponent } from "../now-playing/now-playing.component"
 import { SearchBarComponent } from "../search-bar/search-bar.component"
 import {
@@ -366,6 +369,8 @@ export class SearchComponent {
   > | null = null
 
   private readonly nativeChrome = inject(NativeChromeService)
+  private readonly player = inject(PodcastPlayerService)
+  private readonly plan = inject(Mais365Service)
   private readonly network = inject(NetworkService)
   private readonly offlineSearch = inject(OfflineSearchService)
   private readonly memory = inject(SearchMemoryService)
@@ -586,6 +591,11 @@ export class SearchComponent {
     // A search still under way answers a page that is gone: it must not put
     // its query in the URL of the page that replaced it (keepQueryInUrl).
     this.searchGeneration++
+    // A chapter's audio played on here: on a page with no control for it, paused (as leaving the reader).
+    const going = this.router.currentNavigation()?.finalUrl?.toString()
+    if (going && !this.plan.active() && !keepsChapterAudio(going)) {
+      this.player.pause()
+    }
     if (this.native) this.nativeChrome.hide()
     this.queryParamSubscription?.unsubscribe()
     if (this.observer) {

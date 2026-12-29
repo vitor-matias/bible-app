@@ -5611,6 +5611,17 @@ describe("SearchComponent", () => {
     })
   })
 
+  // Review: from search on to the index, chapter audio played on with nothing to pause it.
+  it.each([
+    ["/indice/fe", 1],
+    ["/gen/2", 0],
+  ])("leaving for %s pauses the chapter's audio %i times", (url, times) => {
+    const pause = vi.spyOn(TestBed.inject(PodcastPlayerService), "pause")
+    Object.assign(router, { currentNavigation: () => ({ finalUrl: url }) })
+    component.ngOnDestroy()
+    expect(pause).toHaveBeenCalledTimes(times)
+  })
+
   it("should disconnect the observer on destroy", () => {
     const observer = createSpyObj<IntersectionObserver>(
       "IntersectionObserver",

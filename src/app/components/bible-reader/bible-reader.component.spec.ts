@@ -4288,6 +4288,8 @@ describe("BibleReaderComponent", () => {
       expect(
         fixture.nativeElement.querySelector("app-auto-scroll-controls"),
       ).toBeNull()
+      // Review: no player to close there, so no 🎧 saying «Fechar o leitor».
+      expect(reader.menuListening()).toBeNull()
       reader.chapterAudio.set(true)
       // Owner: open, the 🎧 closes it, and a sleep timer with it (nothing
       // plays any more, so it must not carry into the next episode).
