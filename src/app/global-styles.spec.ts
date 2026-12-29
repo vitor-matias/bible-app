@@ -87,6 +87,7 @@ describe("global styles", () => {
           <div class="study-aside">.</div>
           <footer class="study-footer">©</footer>
         </div>
+        <aside class="intro-sidebar" style="background:#241e19">.</aside>
       </div>`
     document.body.append(reader)
     try {
@@ -104,6 +105,10 @@ describe("global styles", () => {
       }
       expect(seen("p")).toBe(true)
       expect(seen("footer")).toBe(true)
+      const sidebar = reader.querySelector(".intro-sidebar") as Element
+      expect(getComputedStyle(sidebar).backgroundColor).toBe(
+        "rgb(255, 255, 255)",
+      )
       expect(document.documentElement.scrollHeight).toBeGreaterThan(2000)
       inLook({ dark: true, native: false }, () => {
         expect(cssColor("var(--text-color)")).toBe("rgb(0, 0, 0)")

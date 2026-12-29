@@ -4195,6 +4195,27 @@ describe("BibleReaderComponent", () => {
       expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(12)
     })
 
+    it("keeps an introduction's paragraph while the page has yet to reach it", async () => {
+      bookServiceSpy.findBook.mockReturnValue({
+        ...mockBooks[0],
+        introduction: Array.from({ length: 40 }, () => ({
+          type: "introParagraph",
+          text: "palavra",
+        })),
+      } as unknown as Book)
+      bookServiceSpy.parseChapterUrlSegment.mockReturnValue(0)
+      preferencesServiceSpy.getLastChapterNumber.mockReturnValue(0)
+      preferencesServiceSpy.getLastVerse.mockReturnValue(12)
+      // The real one's wait has not ended.
+      animationServiceSpy.scrollToVerseElement.mockImplementation(() => {})
+      await open(RESUME_READING, undefined, undefined, [BookIntroComponent])
+      preferencesServiceSpy.setLastVerse.mockClear()
+
+      window.dispatchEvent(new Event("pagehide"))
+
+      expect(preferencesServiceSpy.setLastVerse).not.toHaveBeenCalled()
+    })
+
     it("opens at the verse's page in page view", async () => {
       preferencesServiceSpy.getViewMode.mockReturnValue("paged")
       const toPage = vi.spyOn(

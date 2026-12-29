@@ -1839,7 +1839,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.studyReading = `${verse}`
       return
     }
-    if (this.chapter?.verses?.some(({ number }) => number === verse)) {
+    // An introduction has no verses: its blocks are numbered instead.
+    if (
+      this.chapter?.verses?.some(({ number }) => number === verse) ||
+      (this.isIntroChapter && verse <= (this.book.introduction?.length ?? 0))
+    ) {
       this.resuming = verse
     }
     this.holdArrows(USER_SCROLL_WINDOW_MS)

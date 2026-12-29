@@ -1037,6 +1037,27 @@ describe("NotesService", () => {
     })
 
     // Typed, then Home within the pause: the timer never ran.
+    it("erases an emptied note as the app goes to the background", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      notes.edit(verse(3), vi.fn())
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-input", text: "" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+
+      document.dispatchEvent(new Event("visibilitychange"))
+      existing = undefined
+      document.dispatchEvent(new Event("visibilitychange"))
+      actions.next({ id: "note-closed", text: "" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+
+      expect(marks.setNote).toHaveBeenCalledExactlyOnceWith(
+        verse(3),
+        "",
+        cite,
+        5,
+      )
+    })
+
     it("saves what is typed at once as the app goes to the background", async () => {
       await open()
       actions.next({ id: "note-input", text: "Agora" })

@@ -94,7 +94,7 @@ describe("HeaderComponent", () => {
     themeServiceSpy = createSpyObj<ThemeService>(
       "ThemeService",
       ["toggleTheme", "setTheme"],
-      { currentMode: "system" },
+      { currentMode: "system", themeMode$: of("system") },
     )
     bookmarkServiceSpy = createSpyObj<BookmarkService>(
       "BookmarkService",
@@ -2150,7 +2150,7 @@ describe("HeaderComponent with the iOS native bars", () => {
     theme = createSpyObj<ThemeService>(
       "ThemeService",
       ["toggleTheme", "setTheme"],
-      { currentMode: "system" },
+      { currentMode: "system", themeMode$: of("system") },
     )
     const bookmarks = createSpyObj<BookmarkService>(
       "BookmarkService",

@@ -3127,6 +3127,28 @@ describe("SearchComponent", () => {
       expect(location.replaceState).toHaveBeenLastCalledWith("/search", "")
     })
 
+    it("gives a listed passage the means to check its verse", async () => {
+      const list = "Jo 3; Jo 4,99"
+      extracts({
+        [list]: [
+          reference("Jo", 3, 1),
+          { ...reference("Jo", 4, 99), index: 6 },
+        ],
+        "Jo 4,99": [reference("Jo", 4, 99)],
+      })
+      bookService.findBook.mockReturnValue(john)
+      apiService.getVerse.mockReturnValue(of({} as Verse))
+      const next = vi
+        .spyOn(TestBed.inject(ToastService), "showNext")
+        .mockReturnValue(undefined)
+      component.onTyping(list)
+      await component.onSearchSubmit(list)
+
+      apiService.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
+
+      expect(await next.mock.calls[0][1][0].exists?.()).toBe(false)
+    })
+
     it("carries both of a listed psalm's numbers to the next of a list", async () => {
       const list = "Jo 3; Sl 22"
       extracts({

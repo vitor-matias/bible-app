@@ -64,6 +64,13 @@ export interface NextPassage {
   chapter: number
   /** A psalm the search asks about: the number the liturgy's answer opens. */
   otherChapter?: number
+  /** False where the chapter lacks the verse named. */
+  exists?: () => Promise<boolean>
+  /** A range that ends in a later chapter: what «Continua em» needs. */
+  range?: {
+    book: Pick<Book, "id" | "shortName" | "chapterCount">
+    verses: string
+  }
   commands: (string | number)[]
   extras: NavigationExtras
 }
@@ -448,8 +455,19 @@ export class ToastService {
       duration: UNDO_MS,
       onAction: async () => {
         this.endStanding()
+        if ((await next.exists?.()) === false) {
+          this.showNext({ book, chapter, otherChapter }, rest)
+          this.show(`«${next.label}» não existe.`)
+          return
+        }
         const opened = await this.router.navigate(next.commands, next.extras)
-        if (opened) this.showNext(next, rest)
+        if (!opened) return
+        if (rest.length) this.showNext(next, rest)
+        // Last of the list: nothing else would say where its range goes on.
+        else if (next.range) {
+          const { book, verses } = next.range
+          this.showContinuation(book, next.chapter, verses)
+        }
       },
     }
     this.put(

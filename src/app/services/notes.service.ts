@@ -360,7 +360,12 @@ export class NotesService {
     // and the sheet never says it closed.
     const flush = () => {
       if (this.document.visibilityState !== "hidden") return
-      if (presented && typed !== saved) pause()
+      if (!presented || typed === saved) return
+      // Emptied of a stored note: erased now, or closing the app kept it.
+      if (!typed.trim() && saved !== "" && erase()) {
+        clearTimeout(timer)
+        saved = ""
+      } else pause()
     }
     this.document.addEventListener("visibilitychange", flush)
     session.add(() =>

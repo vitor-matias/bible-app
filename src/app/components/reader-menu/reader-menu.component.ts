@@ -152,10 +152,15 @@ export class ReaderMenuComponent implements OnDestroy {
     this.appPromo.trackStoreOpen(store, "menu")
   }
 
+  /** A signal: another tab's choice has to redraw the menu. */
+  private readonly theme = toSignal(this.themeService.themeMode$, {
+    requireSync: true,
+  })
+
   /** The choices of the sheet, in one line: theme, view, size. */
   get textThemeSummary(): string {
     const parts = [
-      THEME_LABELS[this.themeService.currentMode],
+      THEME_LABELS[this.theme()],
       this.viewChoice() && VIEW_LABELS[this.viewMode() ?? "scrolling"],
       !this.viewChoice() && this.alignmentChoice() && this.alignLabel,
       this.textSize() && `${this.textSize()?.percent}%`,

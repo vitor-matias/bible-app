@@ -829,6 +829,32 @@ export class SearchComponent {
     return offers
   }
 
+  /** Whether the chapter opened has the verse named; throws as the API does. */
+  private async passageExists({
+    book,
+    chapter,
+    verseStart,
+  }: PassageTarget): Promise<boolean> {
+    const probe = await firstValueFrom(
+      this.apiService.getVerse(book.id, chapter, verseStart || 1),
+    )
+    // The probe finds a verse by the number it is stored under. Where a
+    // chapter numbers some verses apart (Ester, Ben Sira) that verse prints
+    // another, and the reader opens the printed one: ask the chapter whether
+    // it has it, or "Sir 1,35" would open nothing.
+    if (
+      !verseStart ||
+      probe?.numberLabel === undefined ||
+      printedNumber(probe) === verseStart
+    ) {
+      return true
+    }
+    const { verses = [] } = await firstValueFrom(
+      this.apiService.getChapter(book.id, chapter),
+    )
+    return resolveVerseKey(verses, { number: verseStart }) !== undefined
+  }
+
   /** The passages of the typed list after the one `query` opened. */
   private passagesAfter(query: string): NextPassage[] {
     const offers = this.suggestPassages(this.passageList || query, [])
@@ -842,6 +868,7 @@ export class SearchComponent {
         label: label.replace(/^(Abrir|Escolher o) /, ""),
         book,
         chapter,
+        ...(target.verses && { range: { book, verses: target.verses } }),
         // Which of the two psalms: the search asks.
         ...(isAmbiguousPsalm(target)
           ? {
@@ -855,6 +882,12 @@ export class SearchComponent {
           : {
               commands: ["/", book.id, chapter],
               extras: verseExtras(target),
+              // Offline and not saved: the reader says so itself.
+              exists: () =>
+                this.passageExists(target).catch((err) => {
+                  const status = httpStatus(err)
+                  return status !== 404 && status !== 400
+                }),
             }),
       }
     })
@@ -1310,45 +1343,15 @@ export class SearchComponent {
     }
 
     if (target) {
-      const {
-        book: targetBook,
-        chapter: targetChapter,
-        verseStart: targetVerseStart,
-      } = target
+      const { book: targetBook, chapter: targetChapter } = target
       // A standalone introduction has no chapters: nothing to probe, and its
       // only page is /intro.
       const isIntro = !!targetBook.introSlug
       let noSuchPassage = false
       this.opening = true
       try {
-        if (!isIntro) {
-          const probe = await firstValueFrom(
-            this.apiService.getVerse(
-              targetBook.id,
-              targetChapter,
-              targetVerseStart || 1,
-            ),
-          )
-          // The probe finds a verse by the number it is stored under. Where a
-          // chapter numbers some verses apart (Ester, Ben Sira) that verse
-          // prints another, and the reader opens the printed one: ask the
-          // chapter whether it has it, or "Sir 1,35" would open nothing.
-          if (
-            targetVerseStart &&
-            probe?.numberLabel !== undefined &&
-            printedNumber(probe) !== targetVerseStart
-          ) {
-            const chapter = await firstValueFrom(
-              this.apiService.getChapter(targetBook.id, targetChapter),
-            )
-            if (
-              resolveVerseKey(chapter.verses ?? [], {
-                number: targetVerseStart,
-              }) === undefined
-            ) {
-              throw Object.assign(new Error("No such verse"), { status: 404 })
-            }
-          }
+        if (!isIntro && !(await this.passageExists(target))) {
+          throw Object.assign(new Error("No such verse"), { status: 404 })
         }
         if (isStale()) return
         // Edited meanwhile: not opened over the newer text.

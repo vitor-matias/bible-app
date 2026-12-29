@@ -269,6 +269,67 @@ describe("ToastService", () => {
     expect(snackBar.open).toHaveBeenCalledTimes(2)
   })
 
+  it("passes over a listed verse the chapter lacks, saying so", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/is/8")
+    const passage = (chapter: number) => ({
+      label: `Isaías ${chapter}`,
+      book: { id: "isa" as const },
+      chapter,
+      commands: ["/", "is", chapter],
+      extras: {},
+    })
+
+    service.showNext(passage(8), [
+      { ...passage(9), exists: async () => false },
+      passage(10),
+    ])
+    action.next()
+
+    await vi.waitFor(() =>
+      expect(snackBar.open.mock.calls.map(([said]) => said)).toEqual([
+        "A seguir: Isaías 9",
+        "A seguir: Isaías 10",
+        "«Isaías 9» não existe.",
+      ]),
+    )
+    expect(router.url).toBe("/is/8")
+  })
+
+  it("says where the last listed passage's range goes on", async () => {
+    const service = create(false)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    vi.spyOn(
+      TestBed.inject(OfflineDataService),
+      "getCachedChapterAsync",
+    ).mockResolvedValue(undefined)
+
+    service.showNext({ book: { id: "isa" }, chapter: 1 }, [
+      {
+        label: "Isaías 8,23-9,6",
+        book: { id: "isa" },
+        chapter: 8,
+        commands: ["/", "is", 8],
+        extras: {},
+        range: {
+          book: { id: "isa", shortName: "Isaías", chapterCount: 66 },
+          verses: "23-9,6",
+        },
+      },
+    ])
+    action.next()
+
+    await vi.waitFor(() =>
+      expect(snackBar.open.mock.lastCall?.[0]).toBe("Continua em Isaías 9,1-6"),
+    )
+  })
+
   // «Sl 22» is asked about: the liturgy's 22 is 23 here.
   it("keeps a typed list's next passage in either of a psalm's numbers", async () => {
     const service = create(false)
