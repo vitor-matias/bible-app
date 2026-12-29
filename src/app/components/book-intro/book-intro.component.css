@@ -33,7 +33,7 @@
 
 .intro-title-1 {
   /* Capitals: at large text on a narrow phone a word outgrew the line. */
-  font-size: min(1.4em, max(1em, 11vw / var(--text-zoom, 1)));
+  font-size: min(1.4em, max(1em, 11vw / var(--text-zoom, 1)), 11.5vw);
   margin: 1.2rem 0 0.6rem;
   text-transform: uppercase;
 }

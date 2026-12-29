@@ -362,8 +362,8 @@ h6 {
   }
 
   .paged-view {
-    column-count: 2;
-    column-width: auto;
+    /* Two, while each holds some 20 letters: large text gets one. */
+    columns: 10em 2;
     column-fill: auto;
     column-gap: 0;
     padding: 0;
@@ -394,8 +394,8 @@ h6 {
   }
 
   .paged-view {
-    column-count: 2;
-    column-width: auto;
+    /* Two, while each holds some 20 letters: large text gets one. */
+    columns: 10em 2;
     column-fill: auto;
     column-gap: 0;
     padding: 0;

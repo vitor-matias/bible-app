@@ -161,6 +161,21 @@ describe("BookIntroComponent", () => {
     }
   })
 
+  it("keeps the main title inside a narrow phone at the largest text", async () => {
+    fixture.nativeElement.style.fontSize = "80px"
+    setIntroduction([{ type: "introTitle", level: 1, text: "EVANGELHO" }])
+    const title = fixture.nativeElement.querySelector("h2.intro-title-1")
+    try {
+      await page.viewport(320, 640)
+      expect(Number.parseFloat(getComputedStyle(title).fontSize)).toBeCloseTo(
+        36.8,
+        0,
+      )
+    } finally {
+      await page.viewport(800, 600)
+    }
+  })
+
   it("should render the top-level intro title as h2, leaving h1 to the page", () => {
     setIntroduction([
       { type: "introTitle", level: 1, text: "EVANGELHO SEGUNDO SÃO JOÃO" },

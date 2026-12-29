@@ -397,6 +397,10 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Refrão: Sl 33 (32), 12", ["Salmo 33 (32),12"]],
     ["(Sl 33 (32), 12)", ["Salmo 33 (32),12"]],
     ["1. Sl 33 (32), 12", ["Salmo 33 (32),12"]],
+    ["Sl 24 (25), 4bc-5ab.8-9.10 e 14", ["Salmo 25 (24),4-5.8-9.10.14"]],
+    // A verse part's letters before a dot are no book's abbreviation.
+    ["Sl 24 (25), 5ab.8-9", ["Salmo 25 (24),5.8-9"]],
+    ["Sl 24 (25), 5ef.8", ["Salmo 25 (24),5.8"]],
     // A dot after a book's number, and one between two references.
     ["1. Samuel 3", ["1 Samuel 3"]],
     ["1. Sm 3", ["1 Samuel 3"]],
