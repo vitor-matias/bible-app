@@ -2136,7 +2136,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         start.left < view.right
       )
     }
-    const verses = Array.from(block.querySelectorAll<HTMLElement>("verse"))
+    // An introduction's paragraphs stand in for verses.
+    const verses = Array.from(
+      block.querySelectorAll<HTMLElement>("verse, .intro-block[id]"),
+    )
     const wanted = preferred === null ? [] : [preferred, this.linkedVerse]
     return (
       wanted

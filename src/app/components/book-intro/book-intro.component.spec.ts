@@ -233,4 +233,22 @@ describe("BookIntroComponent", () => {
     expect(nested.textContent).toContain("PAULO, POR ELE PRÓPRIO")
     expect(nested.textContent).toContain("Sou Israelita.")
   })
+
+  // What the reader finds its place by. A sidebar's text would take a number twice.
+  it("numbers its blocks, but not a sidebar's", () => {
+    setIntroduction([
+      { type: "introParagraph", text: "Um." },
+      {
+        type: "introSidebar",
+        content: [{ type: "introParagraph", text: "Ao lado." }],
+      },
+      { type: "introParagraph", text: "Dois." },
+    ])
+
+    const blocks: HTMLElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll("[id]"),
+    )
+    expect(blocks.map(({ id }) => id)).toEqual(["1", "2", "3"])
+    expect(blocks[2].textContent).toContain("Dois.")
+  })
 })

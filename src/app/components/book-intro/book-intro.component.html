@@ -1,5 +1,7 @@
 <div class="intro-container">
   @for (item of displayElements; track $index) {
+  <!-- Numbered as verses are, for the reader to come back to the place. -->
+  <div class="intro-block" [attr.id]="nested() ? null : $index + 1">
     @if (item.kind === 'runIn') {
       <!-- Run-in section: bold header inline with paragraph body -->
       <p class="intro-paragraph">
@@ -62,10 +64,11 @@
         }
         @case ('introSidebar') {
           <aside class="intro-sidebar">
-            <book-intro [introduction]="item.element.content"></book-intro>
+            <book-intro [introduction]="item.element.content" [nested]="true"></book-intro>
           </aside>
         }
       }
     }
+  </div>
   }
 </div>

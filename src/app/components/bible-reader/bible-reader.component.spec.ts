@@ -72,6 +72,7 @@ import {
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { printMedia } from "../../testing/forced-colors"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
+import { BookIntroComponent } from "../book-intro/book-intro.component"
 import {
   BibleReaderComponent,
   PLACE_REST_MS,
@@ -4091,6 +4092,7 @@ describe("BibleReaderComponent", () => {
       info?: unknown,
       before?: () => Promise<void>,
       trigger?: Navigation["trigger"],
+      imports: unknown[] = [],
     ): Promise<void> {
       TestBed.resetTestingModule()
       await setUpTestBed({
@@ -4099,6 +4101,7 @@ describe("BibleReaderComponent", () => {
           PagedNavigationDirective,
           StubVerse,
           StubLayout,
+          ...imports,
         ],
       })
       TestBed.overrideProvider(STUDY_CHUNK, {
@@ -4156,6 +4159,40 @@ describe("BibleReaderComponent", () => {
         false,
       )
       expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(20)
+    })
+
+    // Its text has no verses: force-quit, it opened at its top again.
+    it("notes the paragraph being read of an introduction, and opens there", async () => {
+      const paragraph = (id: number) =>
+        host.querySelector(`.intro-block[id="${id}"]`) as HTMLElement
+      const introduction = Array.from({ length: 40 }, (_, i) => ({
+        type: "introParagraph",
+        text: `${i + 1} ${"palavra ".repeat(60)}`,
+      }))
+      bookServiceSpy.findBook.mockReturnValue({
+        ...mockBooks[0],
+        introduction,
+      } as unknown as Book)
+      bookServiceSpy.parseChapterUrlSegment.mockReturnValue(0)
+      preferencesServiceSpy.getLastChapterNumber.mockReturnValue(0)
+      preferencesServiceSpy.getLastVerse.mockReturnValue(null)
+      await open(RESUME_READING, undefined, undefined, [BookIntroComponent])
+      drawer().scrollTop +=
+        paragraph(12).getBoundingClientRect().top -
+        drawer().getBoundingClientRect().top
+      window.dispatchEvent(new Event("pagehide"))
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(12)
+
+      preferencesServiceSpy.getLastVerse.mockReturnValue(12)
+      await open(RESUME_READING, undefined, undefined, [BookIntroComponent])
+
+      expect(
+        Math.abs(
+          paragraph(12).getBoundingClientRect().top -
+            drawer().getBoundingClientRect().top,
+        ),
+      ).toBeLessThan(2)
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(12)
     })
 
     it("opens at the verse's page in page view", async () => {
