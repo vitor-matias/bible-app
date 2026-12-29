@@ -349,6 +349,30 @@ describe("BibleReaderComponent", () => {
     expect(title()).toBe("Sobre")
   })
 
+  it("keeps the printed title of the chapter on screen while the next loads", async () => {
+    const title = () =>
+      fixture.nativeElement.querySelector(".print-title")?.textContent
+    const redraw = () => {
+      fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck()
+      fixture.detectChanges()
+    }
+    fixture.detectChanges()
+    await vi.waitFor(() => expect(component.chapter).toBeDefined())
+    const next = new Subject<Chapter>()
+    apiServiceSpy.getChapter.mockReturnValue(next)
+
+    component.chapterNumber = 2
+    component["getChapter"](2)
+    redraw()
+    expect(title()).toBe("Genesis 1")
+
+    next.next({ ...mockChapter, number: 2 } as unknown as Chapter)
+    await vi.waitFor(() => {
+      redraw()
+      expect(title()).toBe("Genesis 2")
+    })
+  })
+
   it("names the book drawer's dismiss button", () => {
     fixture.detectChanges()
 

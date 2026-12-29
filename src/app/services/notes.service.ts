@@ -244,8 +244,10 @@ export class NotesService {
         title: cite.label,
         text,
         stored: () => this.marks.noteOf(from)?.text,
+        version: () => this.marks.noteOf(from)?.updated,
         save,
-        remove,
+        remove: (typed: string, failed?: () => void, unless?: number) =>
+          remove(typed, failed, undefined, unless),
         unsaved: widened,
         footnotes: footnotes.length ? { footnotes, verse: from } : undefined,
         noteFirst,

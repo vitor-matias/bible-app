@@ -392,6 +392,23 @@ describe("NoteSheetComponent", () => {
     expect(remove).toHaveBeenCalledTimes(2)
   })
 
+  // A title or range changed elsewhere leaves the text, and only the time, to tell.
+  it("retries a refused erase only on the note it was for", async () => {
+    remove.mockImplementationOnce((_: string, failed: () => void) => failed())
+    let version = 4
+    create({
+      text: "Antes",
+      stored: signal<string | undefined>("Antes"),
+      version: () => version,
+    })
+    await settle()
+    type("")
+    window.dispatchEvent(new Event("pagehide"))
+    version = 9
+    dismissed.next()
+    expect(remove).toHaveBeenLastCalledWith("", expect.any(Function), 5)
+  })
+
   it("keeps what another tab wrote since the erase was refused", async () => {
     const stored = signal<string | undefined>("Antes")
     remove.mockImplementationOnce((_: string, failed: () => void) => failed())

@@ -2254,18 +2254,21 @@ describe("SearchComponent", () => {
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
-  it("does not call a verse missing when its chapter could not be asked", async () => {
-    apiService.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
-    apiService.getChapter.mockReturnValue(throwError(() => ({ status: 503 })))
+  it.each([0, 503])(
+    "does not call a verse missing when its chapter failed with %s",
+    async (status) => {
+      apiService.getVerse.mockReturnValue(throwError(() => ({ status: 404 })))
+      apiService.getChapter.mockReturnValue(throwError(() => ({ status })))
 
-    await expect(
-      component["passageExists"]({
-        book: { id: "jhn" } as Book,
-        chapter: 3,
-        verseStart: 16,
-      } as never),
-    ).rejects.toEqual({ status: 503 })
-  })
+      await expect(
+        component["passageExists"]({
+          book: { id: "jhn" } as Book,
+          chapter: 3,
+          verseStart: 16,
+        } as never),
+      ).rejects.toEqual({ status })
+    },
+  )
 
   // Sir 1 stores 38 verses (the prologue's eight, then the chapter's 1-30 as
   // keys 9-38): the probe finds key 35, which prints 27, though the chapter has
