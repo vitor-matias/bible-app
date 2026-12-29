@@ -1065,6 +1065,19 @@ describe("NotesService", () => {
       )
     })
 
+    it("erases a new note emptied while its first save is pending", async () => {
+      marks.setNote.mockReturnValue(new Promise<boolean>(() => {}))
+      await open()
+      actions.next({ id: "note-input", text: "A" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      actions.next({ id: "note-input", text: "" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+
+      document.dispatchEvent(new Event("visibilitychange"))
+
+      expect(marks.setNote.mock.calls.map((call) => call[1])).toEqual(["A", ""])
+    })
+
     it("tries again to erase a note whose erasing was refused", async () => {
       existing = { text: "Antes", to: 5, cite, updated: 1 }
       marks.setNote.mockRejectedValueOnce(new Error("quota"))

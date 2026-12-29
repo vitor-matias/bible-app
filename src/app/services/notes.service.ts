@@ -396,7 +396,9 @@ export class NotesService {
         clearTimeout(timer)
         saved = ""
         erased = true
-      } else pause()
+        // Blank with a first save still on its way: no note to erase yet, so
+        // the blank write queues behind it.
+      } else if (typed.trim() || saved !== "") write(typed)
     }
     this.document.addEventListener("visibilitychange", flush)
     session.add(() =>

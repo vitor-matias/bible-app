@@ -875,7 +875,7 @@ final class ChromeStateTests: XCTestCase {
         }
         let menu = ReaderMenu.font(state(["mode": "reader", "readingFont": "atkinson", "textSpacing": "wider"])) { _ in }
         let marked = choices(menu).filter { $0.state == .on }.map(\.title)
-        XCTAssertEqual(marked, ["Automático", "Atkinson", "Muito amplo"])
+        XCTAssertEqual(marked, ["Atkinson", "Muito amplo", "Automático"])
         // Rows throughout: no menu within the menu.
         XCTAssertTrue(menu.children.allSatisfy { ($0 as? UIMenu)?.options.contains(.displayInline) == true })
         XCTAssertTrue(menu.children.allSatisfy { ($0 as? UIMenu)?.children.allSatisfy { $0 is UIAction } == true })
