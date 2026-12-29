@@ -46,10 +46,12 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -64,9 +66,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.capuchinhos.biblia.R
 
+/**
+ * Nothing in [content] outlives the process. The page says what to show, and
+ * starts anew after Android kills the app: a search opened then found the text
+ * typed before the kill in its field, and the book list its old filter.
+ */
+@Composable
+internal fun WithoutSavedState(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalSaveableStateRegistry provides null, content = content)
+
 /** The bars, the snackbar and the open sheet, over the web view. */
 @Composable
-fun ChromeOverlay(chrome: ChromeController) {
+fun ChromeOverlay(chrome: ChromeController) = WithoutSavedState {
     val state = chrome.state
     BibleTheme(chrome.themeMode) {
         val page = chrome.pageColor?.let(::Color) ?: pageBackground(isDarkTheme(chrome.themeMode))

@@ -34,7 +34,10 @@ import { BehaviorSubject, of, Subject, throwError } from "rxjs"
 import type { Mock } from "vitest"
 import { page } from "vitest/browser"
 import { CHOOSE_CHAPTER, RESUME_READING } from "../../bible-canon"
-import { KeepPlaceDirective } from "../../directives/keep-place/keep-place.directive"
+import {
+  KeepPlaceDirective,
+  NOTE_MS,
+} from "../../directives/keep-place/keep-place.directive"
 import { PagedNavigationDirective } from "../../directives/paged-navigation/paged-navigation.directive"
 import { indexBookmarkLabel } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
@@ -59,6 +62,7 @@ import {
   STUDY_CHUNK,
   StudyModeService,
 } from "../../services/study-mode.service"
+import { TextAlignService } from "../../services/text-align.service"
 import { TextSelectionService } from "../../services/text-selection.service"
 import {
   CHAPTER_STEP,
@@ -66,7 +70,9 @@ import {
   ToastService,
 } from "../../services/toast.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+import { printMedia } from "../../testing/forced-colors"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
+import { BookIntroComponent } from "../book-intro/book-intro.component"
 import {
   BibleReaderComponent,
   PLACE_REST_MS,
@@ -158,6 +164,7 @@ describe("BibleReaderComponent", () => {
       "setLastVerse",
       // TextAlignService reads it, for the notes' alignment (NativeFootnotesService).
       "getRaggedText",
+      "setRaggedText",
       // ReadingStyleService: the typeface and spacing.
       "getReadingFont",
       "setReadingFont",
@@ -313,6 +320,57 @@ describe("BibleReaderComponent", () => {
 
   it("should create", () => {
     expect(component).toBeTruthy()
+  })
+
+  // The header is not printed: this is all that says which chapter it is.
+  it("titles a printed chapter, and the home page without a number", async () => {
+    const title = () =>
+      fixture.nativeElement.querySelector(".print-title")?.textContent
+    fixture.detectChanges()
+    // Or the first load would put its own book over the one set here.
+    await vi.waitFor(() => expect(component.chapter).toBeDefined())
+    const redraw = () => {
+      fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck()
+      fixture.detectChanges()
+    }
+    redraw()
+    expect(title()).toBe("Genesis 1")
+
+    // The next book is asked for; the text on screen is still Genesis.
+    component.book = { id: "exo", name: "Êxodo", chapterCount: 40 } as Book
+    redraw()
+    expect(title()).toBe("Genesis 1")
+
+    component["shown"] = {
+      book: { id: "about", name: "Sobre", chapterCount: 1 } as Book,
+      chapter: 1,
+    }
+    redraw()
+    expect(title()).toBe("Sobre")
+  })
+
+  it("keeps the printed title of the chapter on screen while the next loads", async () => {
+    const title = () =>
+      fixture.nativeElement.querySelector(".print-title")?.textContent
+    const redraw = () => {
+      fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck()
+      fixture.detectChanges()
+    }
+    fixture.detectChanges()
+    await vi.waitFor(() => expect(component.chapter).toBeDefined())
+    const next = new Subject<Chapter>()
+    apiServiceSpy.getChapter.mockReturnValue(next)
+
+    component.chapterNumber = 2
+    component["getChapter"](2)
+    redraw()
+    expect(title()).toBe("Genesis 1")
+
+    next.next({ ...mockChapter, number: 2 } as unknown as Chapter)
+    await vi.waitFor(() => {
+      redraw()
+      expect(title()).toBe("Genesis 2")
+    })
   })
 
   it("names the book drawer's dismiss button", () => {
@@ -2233,6 +2291,24 @@ describe("BibleReaderComponent", () => {
       expect(component.keepPlace?.restore).toHaveBeenCalledTimes(1)
     })
 
+    // Unhyphenated text wraps elsewhere: a heading held to its page's top
+    // (PagedNavigationDirective) was left in the middle of one.
+    it("lays the pages out anew when the alignment changes", async () => {
+      const align = TestBed.inject(TextAlignService)
+      await fixture.whenStable()
+      const relayout = vi.fn()
+      component.pagedNav = { relayout } as unknown as PagedNavigationDirective
+      try {
+        align.toggle()
+        await vi.waitFor(() => expect(relayout).toHaveBeenCalled())
+      } finally {
+        document.documentElement.classList.remove(
+          "ragged-text",
+          "justified-text",
+        )
+      }
+    })
+
     // The typeface comes after the choice, and wraps the text once more.
     it("keeps the reader's place when the typeface or the spacing changes", async () => {
       const style = TestBed.inject(ReadingStyleService)
@@ -2435,6 +2511,33 @@ describe("BibleReaderComponent", () => {
       expect(host.scrollTop).toBe(175)
       press("Home")
       header.remove()
+      // A click on the study panel's tab leaves it focused: the text still
+      // scrolls, and the tab keeps the keys it takes itself.
+      const panel = document.body.appendChild(document.createElement("div"))
+      panel.className = "study-panel"
+      panel.innerHTML = '<button role="tab">Notas</button>'
+      const tab = panel.firstElementChild as HTMLElement
+      for (const key of [" ", "PageDown", "ArrowDown"]) {
+        tab.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+      }
+      expect(host.scrollTop).toBe(390)
+      tab.addEventListener("keydown", (event) => event.preventDefault())
+      tab.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Home",
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+      expect(host.scrollTop).toBe(390)
+      press("Home")
+      panel.remove()
       // The apps' bars lie over the text.
       host.style.scrollPadding = "40px 0 40px"
       press("PageDown")
@@ -2852,6 +2955,114 @@ describe("BibleReaderComponent", () => {
           await page.viewport(800, 600)
         }
       })
+
+      /** The reader at a size, in the real drawer, with arrows and `tall` px of text. */
+      async function readerAt(
+        [w, h]: [number, number],
+        viewMode: "scrolling" | "paged",
+        tall = 2000,
+      ): Promise<HTMLElement> {
+        document.body.classList.remove("native-chrome")
+        document.documentElement.style.scrollbarWidth = "none"
+        await page.viewport(w, h)
+        await vi.waitFor(() =>
+          expect([innerWidth, innerHeight]).toEqual([w, h]),
+        )
+        TestBed.resetTestingModule()
+        await setUpTestBed({ imports: [MatSidenavModule] })
+        fixture = TestBed.createComponent(BibleReaderComponent, {
+          inferTagName: true,
+        })
+        component = fixture.componentInstance
+        const host = fixture.nativeElement as HTMLElement
+        host.style.cssText =
+          "display:block;padding-top:var(--app-header-height)"
+        render(viewMode)
+        vi.spyOn(component, "canGoPrevious", "get").mockReturnValue(true)
+        vi.spyOn(component, "canGoNext", "get").mockReturnValue(true)
+        ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+        fixture.detectChanges()
+        const text = document.createElement("div")
+        text.className = "tall"
+        text.style.height = `${tall}px`
+        host.querySelector(".chapterBlock")?.append(text)
+        await document.fonts.ready
+        return host
+      }
+
+      async function leaveReader(): Promise<void> {
+        document.documentElement.style.scrollbarWidth = ""
+        await page.viewport(800, 600)
+      }
+
+      // At 400% zoom the notice and the arrows covered the text.
+      it.each([
+        [320, 256],
+        [320, 200],
+        [568, 320],
+      ] as [number, number][])(
+        "clear the notice and the arrows in a short window, %ix%i",
+        async (w, h) => {
+          try {
+            const host = await readerAt([w, h], "paged")
+            const box = (selector: string) =>
+              (
+                host.querySelector(selector) as HTMLElement
+              ).getBoundingClientRect()
+            const text = box(".paged-view")
+            const notice = box(".fixed-footer")
+
+            // A line of text at least (1.6 of 105% of 120% of 16px).
+            expect(text.height).toBeGreaterThan(33)
+            expect(text.bottom).toBeLessThanOrEqual(notice.top)
+            expect(notice.bottom).toBeLessThanOrEqual(h)
+            for (const side of ["prev", "next"]) {
+              const arrow = box(`button.${side}-chapter`)
+              expect(arrow.top).toBeGreaterThanOrEqual(text.bottom)
+              expect(arrow.bottom).toBeLessThanOrEqual(h)
+              expect(
+                arrow.right <= notice.left || arrow.left >= notice.right,
+              ).toBe(true)
+            }
+          } finally {
+            await leaveReader()
+          }
+        },
+      )
+
+      // One page came out, cut mid-chapter, with the arrows on it.
+      it.each(["paged", "scrolling"] as const)(
+        "print the whole chapter and the notice from the %s view",
+        async (viewMode) => {
+          try {
+            const host = await readerAt([800, 600], viewMode)
+            await printMedia(true)
+            const at = (selector: string) =>
+              host.querySelector(selector) as HTMLElement
+            const text = at(".tall").getBoundingClientRect()
+
+            // In one column, with nothing around it to cut it.
+            expect(text.height).toBe(2000)
+            expect(document.documentElement.scrollHeight).toBeGreaterThan(2000)
+            expect(document.documentElement.scrollWidth).toBe(800)
+            const notice = at(".copyright-footer")
+            expect(notice.checkVisibility()).toBe(true)
+            expect(notice.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+              text.bottom,
+            )
+            for (const chrome of [
+              ".reader-header",
+              ".prev-chapter",
+              ".next-chapter",
+            ]) {
+              expect(at(chrome).checkVisibility(), chrome).toBe(false)
+            }
+          } finally {
+            await printMedia(false)
+            await leaveReader()
+          }
+        },
+      )
 
       it("keep only the footer's room in the apps, which draw no arrows", () => {
         document.body.classList.add("native-chrome")
@@ -3786,6 +3997,40 @@ describe("BibleReaderComponent", () => {
       expect(atTop(25, pane())).toBe(true)
     })
 
+    // The old columns are squeezed by the time the switch is heard of.
+    it("keeps the verse read before the window narrowed, not after", async () => {
+      await turnStudyMode(true)
+      layoutReady()
+      verse(25).scrollIntoView({ block: "start" })
+      await new Promise((resolve) => setTimeout(resolve, NOTE_MS + 100))
+      vi.spyOn(window, "innerWidth", "get").mockReturnValue(390)
+      pane().style.width = "120px"
+      expect(atTop(25, pane())).toBe(false)
+
+      await turnStudyMode(false)
+
+      expect(atTop(25, drawer())).toBe(true)
+    })
+
+    it("forgets that verse once study mode is off and the text scrolls", async () => {
+      const rest = () =>
+        new Promise((resolve) => setTimeout(resolve, NOTE_MS + 100))
+      await turnStudyMode(true)
+      layoutReady()
+      verse(25).scrollIntoView({ block: "start" })
+      await rest()
+      await turnStudyMode(false)
+      await rest()
+      verse(10).scrollIntoView({ block: "start" })
+      await rest()
+      vi.spyOn(window, "innerWidth", "get").mockReturnValue(1100)
+
+      await turnStudyMode(true)
+      layoutReady()
+
+      expect(atTop(10, pane())).toBe(true)
+    })
+
     it("takes a small scroll back as where the reader is", async () => {
       await turnStudyMode(true)
       layoutReady()
@@ -3898,6 +4143,7 @@ describe("BibleReaderComponent", () => {
       info?: unknown,
       before?: () => Promise<void>,
       trigger?: Navigation["trigger"],
+      imports: unknown[] = [],
     ): Promise<void> {
       TestBed.resetTestingModule()
       await setUpTestBed({
@@ -3906,6 +4152,7 @@ describe("BibleReaderComponent", () => {
           PagedNavigationDirective,
           StubVerse,
           StubLayout,
+          ...imports,
         ],
       })
       TestBed.overrideProvider(STUDY_CHUNK, {
@@ -3963,6 +4210,61 @@ describe("BibleReaderComponent", () => {
         false,
       )
       expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(20)
+    })
+
+    // Its text has no verses: force-quit, it opened at its top again.
+    it("notes the paragraph being read of an introduction, and opens there", async () => {
+      const paragraph = (id: number) =>
+        host.querySelector(`.intro-block[id="${id}"]`) as HTMLElement
+      const introduction = Array.from({ length: 40 }, (_, i) => ({
+        type: "introParagraph",
+        text: `${i + 1} ${"palavra ".repeat(60)}`,
+      }))
+      bookServiceSpy.findBook.mockReturnValue({
+        ...mockBooks[0],
+        introduction,
+      } as unknown as Book)
+      bookServiceSpy.parseChapterUrlSegment.mockReturnValue(0)
+      preferencesServiceSpy.getLastChapterNumber.mockReturnValue(0)
+      preferencesServiceSpy.getLastVerse.mockReturnValue(null)
+      await open(RESUME_READING, undefined, undefined, [BookIntroComponent])
+      drawer().scrollTop +=
+        paragraph(12).getBoundingClientRect().top -
+        drawer().getBoundingClientRect().top
+      window.dispatchEvent(new Event("pagehide"))
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(12)
+
+      preferencesServiceSpy.getLastVerse.mockReturnValue(12)
+      await open(RESUME_READING, undefined, undefined, [BookIntroComponent])
+
+      expect(
+        Math.abs(
+          paragraph(12).getBoundingClientRect().top -
+            drawer().getBoundingClientRect().top,
+        ),
+      ).toBeLessThan(2)
+      expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(12)
+    })
+
+    it("keeps an introduction's paragraph while the page has yet to reach it", async () => {
+      bookServiceSpy.findBook.mockReturnValue({
+        ...mockBooks[0],
+        introduction: Array.from({ length: 40 }, () => ({
+          type: "introParagraph",
+          text: "palavra",
+        })),
+      } as unknown as Book)
+      bookServiceSpy.parseChapterUrlSegment.mockReturnValue(0)
+      preferencesServiceSpy.getLastChapterNumber.mockReturnValue(0)
+      preferencesServiceSpy.getLastVerse.mockReturnValue(12)
+      // The real one's wait has not ended.
+      animationServiceSpy.scrollToVerseElement.mockImplementation(() => {})
+      await open(RESUME_READING, undefined, undefined, [BookIntroComponent])
+      preferencesServiceSpy.setLastVerse.mockClear()
+
+      window.dispatchEvent(new Event("pagehide"))
+
+      expect(preferencesServiceSpy.setLastVerse).not.toHaveBeenCalled()
     })
 
     it("opens at the verse's page in page view", async () => {

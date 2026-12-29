@@ -67,7 +67,7 @@
   </nav>
   </div>
   <!-- Hosted, the reader's text container already sizes the text: not twice. -->
-  <mat-accordion displayMode="flat" [multi]="wide()" [unifiedGestures]="!hosted" fontSizeContext="reader" (textSizeChange)="textSizeState.set($event)">
+  <mat-accordion displayMode="flat" [appKeepPlace]="native" [pageScrolls]="true" (moves)="onPlaceKept()" [multi]="wide()" [unifiedGestures]="!hosted" fontSizeContext="reader" (textSizeChange)="textSizeState.set($event)">
     @for (group of groups(); track group.letter) {
     <section class="letter" [id]="'letra-' + group.letter">
     <!-- Focusable, for the letter shortcuts to leave the keyboard here. -->

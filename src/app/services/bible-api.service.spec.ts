@@ -667,14 +667,57 @@ describe("BibleApiService", () => {
 
     it("asks the network for an uncached verse while offline", async () => {
       offlineDataServiceSpy.getCachedVerseAsync.mockResolvedValue(undefined)
+      offlineDataServiceSpy.getCachedChapterAsync.mockResolvedValue(undefined)
       networkServiceStub.isOffline = true
 
       const verse = firstValueFrom(service.getVerse("gen", 1, 1))
+      verse.catch(() => {})
       await Promise.resolve()
       await Promise.resolve()
       httpMock.expectOne("v1/gen/1/1").error(new ProgressEvent("error"))
+      await vi.waitFor(() =>
+        httpMock.expectOne("v1/gen/1").error(new ProgressEvent("error")),
+      )
 
       await expect(verse).rejects.toThrow()
+    })
+
+    // «Jo 3,16» was refused offline for a chapter just read: the service
+    // worker had the chapter, and only the verse was asked for.
+    it("takes a verse out of reach from its chapter, which may be kept", async () => {
+      offlineDataServiceSpy.getCachedVerseAsync.mockResolvedValue(undefined)
+      offlineDataServiceSpy.getCachedChapterAsync.mockResolvedValue(undefined)
+      const ask = async (number: number) => {
+        const verse = firstValueFrom(service.getVerse("jhn", 3, number))
+        verse.catch(() => {})
+        const gone = { status: 504, statusText: "Gateway Timeout" }
+        await vi.waitFor(() =>
+          httpMock.expectOne(`v1/jhn/3/${number}`).flush("", gone),
+        )
+        await vi.waitFor(() =>
+          httpMock
+            .expectOne("v1/jhn/3")
+            .flush({ bookId: "jhn", number: 3, verses: [{ number: 16 }] }),
+        )
+        return verse
+      }
+
+      expect((await ask(16)).number).toBe(16)
+      await expect(ask(99)).rejects.toMatchObject({ status: 404 })
+    })
+
+    it("asks for no chapter when the server says there is no such verse", async () => {
+      offlineDataServiceSpy.getCachedVerseAsync.mockResolvedValue(undefined)
+      const verse = firstValueFrom(service.getVerse("jhn", 3, 99))
+      verse.catch(() => {})
+      await vi.waitFor(() =>
+        httpMock
+          .expectOne("v1/jhn/3/99")
+          .flush("", { status: 404, statusText: "Not Found" }),
+      )
+
+      await expect(verse).rejects.toMatchObject({ status: 404 })
+      httpMock.expectNone("v1/jhn/3")
     })
   })
 

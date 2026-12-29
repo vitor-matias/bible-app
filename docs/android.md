@@ -109,6 +109,12 @@ ANDROID_HOME=<sdk> ./gradlew installDebug
   `width/height: auto` where an icon must survive large text.
 - **Rotation.** `SystemBars` re-applies the web's style on a configuration change, so the
   controller re-asserts the bars' appearance with a posted `applySystemBars`.
+  On the WebView-before-140 path `SystemBars` also replaces the decor's background, which
+  zeroes its padding until the next insets: `applySystemBars` then finds no bars to
+  colour, so a layout listener puts the strips back once the padding returns.
+- **No saved state in the overlay.** `WithoutSavedState` gives Compose no saveable registry:
+  the page restarts after Android kills the app, and a restored field or filter would be
+  the last run's. Test it with HOME, then `am kill`.
 - **Colour.** `bibleColorScheme(dark, sdkInt, dynamic)` in `Theme.kt` uses the wallpaper's
   dynamic colour on Android 12+ and the site's brown (`BrownLight`/`BrownDark`) below.
   The web's chapter cards take the scheme's `surfaceContainerHigh` through a retained

@@ -15,6 +15,7 @@ import { forceColors, systemColor } from "../../testing/forced-colors"
 import { expectSelected, inLook } from "../../testing/selected-state"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { STORE_APPS } from "../../tokens"
+import { dropStrayDoubleTaps } from "../../utils/double-tap"
 import { OnboardingComponent } from "./onboarding.component"
 import {
   getInstallGuide,
@@ -147,6 +148,22 @@ describe("OnboardingComponent", () => {
       expect(body.clientHeight).toBeGreaterThanOrEqual(body.scrollHeight)
       expect(getComputedStyle(element).overflowY).toBe("auto")
       expect(element.scrollHeight).toBeGreaterThan(element.clientHeight)
+    } finally {
+      await page.viewport(800, 600)
+    }
+  })
+
+  // Its title took the focus, and the browser scrolled it to the middle: the
+  // picture was cut off the top, and so the start of the next steps.
+  it("opens each step at its top on a short screen", async () => {
+    await page.viewport(320, 256)
+    try {
+      create()
+      for (let step = 1; step < component.steps.length; step++) {
+        element.scrollTop = element.scrollHeight
+        component.next()
+        expect(element.scrollTop, `step ${step + 1}`).toBe(0)
+      }
     } finally {
       await page.viewport(800, 600)
     }
@@ -413,6 +430,23 @@ describe("OnboardingComponent", () => {
     expect(button("Saltar")).toBeDefined()
     expect(button("Seguinte")).toBeDefined()
     expect(button("Anterior")).toBeUndefined()
+  })
+
+  // A double tap on «Seguinte», the same button at every step, skipped one.
+  it("moves a single step by a double tap", () => {
+    create()
+    const stop = dropStrayDoubleTaps(document)
+    document.body.append(element)
+    const tap = () =>
+      button("Seguinte")?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, detail: 1 }),
+      )
+    tap()
+    fixture.detectChanges()
+    tap()
+    fixture.detectChanges()
+    stop()
+    expect(title()).toBe("Escolher um livro")
   })
 
   it("moves forwards and backwards through the steps", () => {

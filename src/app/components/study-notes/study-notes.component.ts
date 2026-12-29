@@ -20,6 +20,7 @@ import {
   MAX_TITLE,
   type Mark,
   MarksService,
+  NOTE_FULL,
 } from "../../services/marks.service"
 import { NotesService } from "../../services/notes.service"
 import { ToastService } from "../../services/toast.service"
@@ -78,6 +79,7 @@ export class StudyNotesComponent implements OnDestroy {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef)
 
   protected readonly maxNote = MAX_NOTE
+  protected readonly full = NOTE_FULL
   protected readonly maxTitle = MAX_TITLE
   protected readonly chooseHint = clickIfMouse(
     "Toque num versículo para escrever a sua nota.",

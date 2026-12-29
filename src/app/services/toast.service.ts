@@ -57,6 +57,24 @@ export const UNDO_MS = 10_000
  */
 const NATIVE_TOAST_MS = 5_000
 
+/** A passage of a typed list, and where it opens (ToastService.showNext). */
+export interface NextPassage {
+  label: string
+  book: Pick<Book, "id">
+  chapter: number
+  /** A psalm the search asks about: the number the liturgy's answer opens. */
+  otherChapter?: number
+  /** False where the chapter lacks the verse named. */
+  exists?: () => Promise<boolean>
+  /** A range that ends in a later chapter: what «Continua em» needs. */
+  range?: {
+    book: Pick<Book, "id" | "shortName" | "chapterCount">
+    verses: string
+  }
+  commands: (string | number)[]
+  extras: NavigationExtras
+}
+
 /** A toast that short ones only cover (ToastService.stand). */
 interface Standing {
   present: (gone: () => void) => () => void
@@ -395,7 +413,13 @@ export class ToastService {
     if (!said) return
     // It is about this chapter's text: gone with it, or «Abrir» led from
     // another book to this one's next chapter.
-    this.put(said.message, said.options, (end) =>
+    this.put(said.message, said.options, this.leaving(book, chapter))
+    this.cutToLastVerse(book, chapter, said.endChapter, said.endVerse)
+  }
+
+  /** Calls `end` once the reader leaves the chapter. */
+  private leaving(book: Pick<Book, "id">, chapter: number) {
+    return (end: () => void) =>
       this.router.events
         .pipe(
           filter(
@@ -405,9 +429,69 @@ export class ToastService {
           ),
           take(1),
         )
-        .subscribe(end),
-    )
-    this.cutToLastVerse(book, chapter, said.endChapter, said.endVerse)
+        .subscribe(end)
+  }
+
+  /**
+   * One of a typed list («Jo 3,16; 1 Jo 2,3») was opened: offers the next,
+   * and after it the one after, until the reader leaves the chapter.
+   */
+  showNext(
+    { book, chapter }: Pick<NextPassage, "book" | "chapter">,
+    [next, ...rest]: NextPassage[],
+  ): void {
+    if (!next) return
+    const options: ToastOptions = {
+      action: "Abrir",
+      duration: UNDO_MS,
+      onAction: async () => {
+        this.endStanding()
+        // The check can take seconds: not to pull back a reader who moved on.
+        let left = false
+        // Any navigation: another verse of this chapter counts too.
+        const watch = this.router.events
+          .pipe(filter((event) => event instanceof NavigationStart))
+          .subscribe(() => {
+            left = true
+          })
+        const exists = await next.exists?.()
+        watch.unsubscribe()
+        if (left || this.router.currentNavigation()) return
+        if (exists === false) {
+          this.showNext({ book, chapter }, rest)
+          this.show(`«${next.label}» não existe.`)
+          return
+        }
+        const opened = await this.router.navigate(next.commands, next.extras)
+        if (!opened) return
+        if (next.otherChapter) this.showNextOnceRead(next, rest)
+        else if (rest.length) this.showNext(next, rest)
+        // Last of the list: nothing else would say where its range goes on.
+        else if (next.range) {
+          const { book, verses } = next.range
+          this.showContinuation(book, next.chapter, verses)
+        }
+      },
+    }
+    this.put(`A seguir: ${next.label}`, options, this.leaving(book, chapter))
+  }
+
+  /** The search asks which psalm: the list goes on once one of them opens. */
+  private showNextOnceRead(
+    { book, chapter, otherChapter }: NextPassage,
+    rest: NextPassage[],
+  ): void {
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        take(1),
+      )
+      .subscribe(({ urlAfterRedirects }) => {
+        const read = [chapter, otherChapter ?? chapter].find((number) =>
+          this.isPassage(urlAfterRedirects, book, number),
+        )
+        if (read) this.showNext({ book, chapter: read }, rest)
+      })
   }
 
   /** What «Continua em» says and opens; undefined for a range that ends here. */

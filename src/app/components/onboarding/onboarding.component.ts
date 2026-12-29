@@ -154,9 +154,12 @@ export class OnboardingComponent {
     this.cdr.detectChanges()
     // Move focus so screen readers hear the new step. The @if re-creates the
     // heading each time, so query it rather than cache a ViewChild.
-    this.elementRef.nativeElement
+    const host = this.elementRef.nativeElement
+    host
       .querySelector<HTMLElement>("#onboarding-title")
-      ?.focus()
+      ?.focus({ preventScroll: true })
+    // On a short screen the whole dialog scrolls: each step from its top.
+    host.scrollTop = 0
     this.placeRing()
   }
 

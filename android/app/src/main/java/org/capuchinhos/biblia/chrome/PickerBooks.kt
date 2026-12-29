@@ -97,6 +97,7 @@ internal fun BookList(
     gridState: LazyGridState,
     placed: Boolean,
     onPlaced: () -> Unit,
+    placeBeforeFilter: PlaceBeforeFilter,
     onClose: () -> Unit,
     /** The book highlighted: the one being read, or beside, the one shown. */
     selectedId: String? = data.currentBookId,
@@ -146,8 +147,19 @@ internal fun BookList(
             }
         }
     }
+    val changeFilter = { text: String ->
+        val place = if (view == BookView.List) {
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        } else {
+            gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+        }
+        placeBeforeFilter.change(filter, text, place)?.let { (row, offset) ->
+            if (view == BookView.List) listState.requestScrollToItem(row, offset) else gridState.requestScrollToItem(row, offset)
+        }
+        onFilter(text)
+    }
     // Back clears a filter before it closes the picker.
-    BackHandler(enabled = filter.isNotEmpty()) { onFilter("") }
+    BackHandler(enabled = filter.isNotEmpty()) { changeFilter("") }
     val switchView = { new: BookView ->
         // The same books in view: list and grid have the same rows.
         if (view == BookView.List && new != BookView.List) {
@@ -173,7 +185,7 @@ internal fun BookList(
                     scrollBehavior = scrollBehavior,
                 )
                 // In view, not behind an icon: 73 books are a long way to scroll.
-                FilterField(filter, rows.count { it is PickerRow.Book }, onFilter)
+                FilterField(filter, rows.count { it is PickerRow.Book }, changeFilter)
             }
         },
     ) { padding ->

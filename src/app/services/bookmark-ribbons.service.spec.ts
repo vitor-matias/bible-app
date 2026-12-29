@@ -163,6 +163,20 @@ describe("BookmarkRibbonsService", () => {
     expect(green.currentRef).toBe("Mt 28")
   })
 
+  // An introduction's abbreviation is its id: «cartaspaulo Introdução».
+  it("names a ribbon on a shared introduction by the group's name", () => {
+    books.findBookById.mockReturnValue({
+      id: "cartaspaulo",
+      shortName: "Cartas de Paulo",
+      abrv: "cartaspaulo",
+      introSlug: "cartaspaulo",
+      chapterCount: 0,
+    } as Book)
+    const [red] = service.ribbons([mark("red", "cartaspaulo", 0)])
+
+    expect(red.currentRef).toBe("Cartas de Paulo")
+  })
+
   // A free colour is one a mark may take, which deletes its old record: an
   // introduction whose list failed to load this visit was lost that way.
   it("keeps taken a ribbon on a book it doesn't know", () => {

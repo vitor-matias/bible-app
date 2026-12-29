@@ -416,6 +416,27 @@ describe("ReaderMenuComponent", () => {
       expect(document.querySelector(".menu-controls")).toBeNull()
     })
 
+    it("says a theme chosen in another tab", async () => {
+      openMenu()
+      const before = localStorage.getItem("theme")
+      try {
+        for (const [mode, label] of [
+          ["light", "Claro"],
+          ["dark", "Escuro"],
+        ]) {
+          localStorage.setItem("theme", mode)
+          window.dispatchEvent(new StorageEvent("storage", { key: "theme" }))
+          // Nothing but the event: no click, no detectChanges.
+          await vi.waitFor(() => expect(items()[0]).toContain(label))
+        }
+      } finally {
+        if (before === null) localStorage.removeItem("theme")
+        else localStorage.setItem("theme", before)
+        window.dispatchEvent(new StorageEvent("storage", { key: "theme" }))
+        document.documentElement.classList.remove("dark-theme")
+      }
+    })
+
     it("opens a sheet of labelled single-choice groups, as the page offers them", () => {
       openMenu((host) => {
         host.viewMode.set("paged")
@@ -434,7 +455,7 @@ describe("ReaderMenuComponent", () => {
         "radiogroup",
       ])
       expect(sheet()?.textContent).toMatch(
-        /A−.*120%.*A\+.*Automático.*Claro.*Escuro.*Página a página.*Texto contínuo.*Justificado.*À esquerda.*Literata.*Atkinson.*OpenDyslexic.*Normal.*Amplo.*Muito amplo/s,
+        /A−.*120%.*A\+.*Literata.*Atkinson.*OpenDyslexic.*Normal.*Amplo.*Muito amplo.*Justificado.*À esquerda.*Automático.*Claro.*Escuro.*Página a página.*Texto contínuo/s,
       )
       expect(sheet()?.querySelector('[role="radio"]')).not.toBeNull()
       expect(sheet()?.querySelector("h2")?.textContent).toBe(

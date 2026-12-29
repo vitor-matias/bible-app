@@ -465,6 +465,45 @@ describe("PastoralIndexComponent", () => {
     expect(seo.updateForPastoralIndex).toHaveBeenCalled()
   })
 
+  // Android had killed the app: it reopened at the last chapter instead.
+  it("is what the apps reopen at, with the theme open", async () => {
+    const save = vi.spyOn(PreferencesService.prototype, "setLastBookId")
+    const fixture = await open(undefined, true)
+    expect(save).toHaveBeenLastCalledWith("indice")
+
+    await tap(fixture, "amor")
+    expect(save).toHaveBeenLastCalledWith("indice/amor")
+
+    save.mockClear()
+    TestBed.resetTestingModule()
+    await open("amor")
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  // Each turn of an iPhone and back left the list a screen further on.
+  it("keeps its place in the apps when the phone is turned", async () => {
+    document.documentElement.style.overflowAnchor = "none"
+    const fixture = await open(undefined, true)
+    const el: HTMLElement = fixture.nativeElement
+    const theme = el.querySelectorAll("mat-expansion-panel")[60]
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 700))
+    el.style.display = "block"
+    el.style.width = "390px"
+    await wait()
+    theme.scrollIntoView({ behavior: "instant" })
+    await wait()
+    const before = theme.getBoundingClientRect().top
+
+    el.style.width = "200px"
+    await wait()
+    const turned = theme.getBoundingClientRect().top
+    window.scrollTo({ top: 0, behavior: "instant" })
+    document.documentElement.style.overflowAnchor = ""
+
+    expect(Math.abs(turned - before)).toBeLessThan(10)
+    expect(chrome.holdBars).toHaveBeenCalledWith(600)
+  })
+
   it("filters the themes, whatever the accents", async () => {
     const fixture = await open()
     const el: HTMLElement = fixture.nativeElement
@@ -1995,7 +2034,10 @@ describe("PastoralIndexComponent", () => {
       fixture.componentInstance.scrubTo("S")
       await wait(60)
       el.querySelector(".letter-bar")?.dispatchEvent(
-        new Event("touchstart", { bubbles: true }),
+        // As a real one: with a finger in it.
+        Object.assign(new Event("touchstart", { bubbles: true }), {
+          touches: [{}],
+        }),
       )
       await wait(20)
       const count = glide.mock.calls.length
