@@ -13,6 +13,10 @@ npm run e2e                                                    # Playwright, e2e
 The iOS tests run with `xcodebuild test`, as the *iOS* job in
 `.github/workflows/ios.yml` does.
 
+In an iOS test take the bars from `chromeWithoutWebApp()`: a bare `ChromeViewController`
+boots the web app too, which holds up the main thread and, as its page starts loading,
+drops the plugin's listeners (Capacitor resets its bridge).
+
 Web specs run in Vitest browser mode on Playwright's Chromium, so a fresh machine
 needs `npx playwright install chromium` once. CLAUDE.md has the Vitest conventions.
 
