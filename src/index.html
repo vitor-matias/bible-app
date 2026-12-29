@@ -76,8 +76,19 @@
     @media (display-mode: standalone) {
       /* The animation: gone by itself if the app never starts. */
       #web-splash { display: block; animation: web-splash-stranded 0s 10s forwards; }
+      /* The strip behind the clock on iOS, until iOS reads it from the splash. As brief as the splash. */
+      body:has(> #web-splash:not(.leaving)) { animation: web-splash-sky 10s; }
     }
+    @keyframes web-splash-sky { from, to { background-color: var(--web-splash-sky, #aec9d8); } }
+    .dark-theme { --web-splash-sky: #1c2b36; }
     @keyframes web-splash-stranded { to { opacity: 0; visibility: hidden; } }
+    /* iOS colours the strip behind the clock from this, as the scene's sky changes: it reads an element's
+       colour again only if it has the full width, over 10px and not the full height (WebKit's
+       fixedContainerEdges). The colour is all it is for, so none is painted: the content box is empty. */
+    #web-splash i {
+      position: fixed; inset: 0 0 auto; z-index: 1; padding-top: 12px;
+      background: inherit; background-clip: content-box;
+    }
     #web-splash svg {
       /* SplashView's splashScale: 660 by 450 units around the screen's middle. */
       --u: max(min(100vw / 180, 100vh / 300), 100vw / 660, 100vh / 450);
@@ -96,6 +107,7 @@
     .dark-theme #web-splash .d { fill: #c4703a; }
   </style>
   <div id="web-splash" aria-hidden="true">
+    <i></i>
     <svg viewBox="-240 -30 660 450">
       <path class="a" d="M-240 -30L420 -30L420 420L-240 420Z"/>
       <path class="b" d="M96 159C96 129.18 120.18 105 150 105C179.82 105 204 129.18 204 159C204 188.82 179.82 213 150 213C120.18 213 96 188.82 96 159Z"/>

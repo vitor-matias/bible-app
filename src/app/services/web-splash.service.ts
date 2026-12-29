@@ -46,9 +46,8 @@ export class WebSplashService {
     const splash = this.document.getElementById("web-splash")
     if (!splash) return
     // iOS says it here too, should the media query in index.html not match.
-    if ((navigator as { standalone?: boolean }).standalone) {
-      splash.style.display = "block"
-    }
+    const { standalone } = navigator as { standalone?: boolean }
+    if (standalone) splash.style.display = "block"
     const style = getComputedStyle(splash)
     // A tab, an app, one the CSS has given up on, or a reload.
     if (
@@ -57,13 +56,34 @@ export class WebSplashService {
       style.visibility === "hidden" ||
       this.played()
     ) {
-      splash.remove()
+      // A tab on an iPhone or iPad, from where it can be installed.
+      if (
+        standalone === false &&
+        navigator.maxTouchPoints > 1 &&
+        !Capacitor.isNativePlatform()
+      ) {
+        void this.addStartupImage(splash)
+      } else {
+        splash.remove()
+      }
       return
     }
     // From here the timers below see to it.
     splash.style.animation = "none"
     this.state.shown()
     void this.run(splash)
+  }
+
+  /** Once the page is ready: it is only for a later launch. */
+  private async addStartupImage(splash: HTMLElement): Promise<void> {
+    await this.appRef.whenStable()
+    try {
+      const image = await import("../utils/web-startup-image")
+      image.addStartupImage(splash)
+    } catch (error) {
+      console.warn("Startup image not drawn", error)
+    }
+    splash.remove()
   }
 
   private played(): boolean {
@@ -86,6 +106,14 @@ export class WebSplashService {
     await Promise.race([scene, this.seen])
     await this.seen
     this.leaving = true
+    // iOS's strip behind the clock turns to the header's colour with the page:
+    // under a dialog that opens now, iOS would not read the header.
+    const strip = splash.querySelector("i")
+    const header = this.document.querySelector<HTMLMetaElement>(
+      "meta[name=theme-color]",
+    )
+    if (strip && header) strip.style.backgroundColor = header.content
+    splash.classList.add("leaving")
     splash.style.transition = `opacity ${SPLASH_FADE_MS}ms`
     splash.style.opacity = "0"
     await delay(SPLASH_FADE_MS)

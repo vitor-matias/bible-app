@@ -37,6 +37,12 @@ replaces the "Sunrise" splash approved earlier the same day.
    fetches the scene for the next one and keeps it on the device, so a launch never waits for the
    network, and a season starts or ends one launch late. A reload shows the opening picture for a moment
    and no scene: CSS can't know it is a reload, and the page's inline script is pinned by the CSP.
+   On an iPhone or iPad, iOS shows black and then, in light mode, white until the page paints. A tab
+   there draws the opening picture for iOS to show instead of the white (`web-startup-image.ts`). iOS
+   keeps the one it finds when the site is added to the home screen: in that day's theme, and only for
+   icons added since. The black before it is iOS's own.
+   The strip behind the clock follows the scene's sky, then the header: iOS reads its colour from an
+   unpainted `<i>` at the top of the splash (`index.html` says what iOS asks of it).
 
 ## How it is built
 

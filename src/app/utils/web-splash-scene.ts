@@ -180,6 +180,36 @@ export function playScene(
 
   for (const node of scene.k) draw(node, svg)
   splash.appendChild(svg)
+
+  // iOS paints the strip behind the clock in the splash's background colour
+  // (index.html), so it follows the sky: the scene's first gradient, at the top.
+  const sky = scene.k.find((node) => node.k?.[0].f?.g?.length === 4)
+  const fill = sky?.k?.[0].f
+  if (sky && fill?.g) {
+    const [x1, y1, x2, y2] = fill.g
+    const box = svg.getBoundingClientRect()
+    const { top } = splash.getBoundingClientRect()
+    const [x, y] = [90, ((top - box.top) * 450) / box.height - 30]
+    const along =
+      ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) /
+      ((x2 - x1) ** 2 + (y2 - y1) ** 2)
+    const part = Math.min(1, Math.max(0, along))
+    const mixed = [16, 8, 0].map((shift) => {
+      const [from, to] = [0, 2].map(
+        (stop) => (fill.c[stop + (dark ? 1 : 0)] >> shift) & 255,
+      )
+      return Math.round(from + (to - from) * part)
+    })
+    splash.animate(
+      { backgroundColor: `rgb(${mixed})` },
+      {
+        delay,
+        duration: moves ? (sky.t?.[1] ?? 0) * 1000 : 0,
+        easing: "ease-out",
+        fill: "forwards",
+      },
+    )
+  }
   // Still, the finished scene takes the opening picture's place at once.
   if (!moves) svg.animate([{ opacity: 0 }, { opacity: 0 }], { duration: delay })
   return svg

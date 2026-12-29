@@ -82,6 +82,47 @@ describe("web splash scene", () => {
     expect(getComputedStyle(svg).opacity).toBe("1")
   })
 
+  // iOS colours the strip behind the clock from it.
+  it("takes the background to the sky's colour at the screen's top", () => {
+    splash.style.cssText = "position: fixed; inset: 0"
+    const svg = splash.querySelector("svg") as SVGSVGElement
+    // Its top is 45 units of 450 above the screen's.
+    svg.style.cssText =
+      "position: absolute; left: 0; top: -60px; width: 880px; height: 600px"
+    const sky = {
+      k: [
+        {
+          e: { o: 0 },
+          t: [0, 0.352] as [number, number],
+          k: [
+            {
+              d: "M-240 -30L420 -30L420 420L-240 420Z",
+              // The screen's top, y = 15, is a quarter of the way down.
+              f: { g: [0, 0, 0, 60], c: [-16777216, -1, -1, -16777216] },
+            },
+          ],
+        },
+      ],
+    }
+    const seen = () => getComputedStyle(splash).backgroundColor
+
+    playScene(splash, sky, { delay: 750, moves: true, dark: false })
+    const [change] = splash.getAnimations()
+    expect(change.effect?.getTiming()).toMatchObject({
+      delay: 750,
+      duration: 352,
+    })
+    change.finish()
+    expect(seen()).toBe("rgb(64, 64, 64)")
+    change.cancel()
+
+    playScene(splash, sky, { delay: 750, moves: false, dark: true })
+    const [still] = splash.getAnimations()
+    expect(still.effect?.getTiming()).toMatchObject({ delay: 750, duration: 0 })
+    still.finish()
+    expect(seen()).toBe("rgb(191, 191, 191)")
+  })
+
   const server = (season: string[]) =>
     vi
       .spyOn(window, "fetch")

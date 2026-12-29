@@ -100,6 +100,69 @@ describe("WebSplashService", () => {
     expect(up()).toBe(false)
   })
 
+  it("has what iOS reads the clock's strip from on top, in the sky's colour", async () => {
+    localStorage.setItem(SPLASH_SCENE_KEY, scene)
+    start()
+    const splash = document.getElementById("web-splash") as HTMLElement
+    vi.useRealTimers()
+    await vi.waitFor(() =>
+      expect(splash.querySelectorAll("svg").length).toBe(2),
+    )
+    const strip = document.elementFromPoint(innerWidth / 2, 5) as Element
+    expect(strip.parentElement).toBe(splash)
+    expect(getComputedStyle(strip).position).toBe("fixed")
+    const { width, height } = strip.getBoundingClientRect()
+    expect(width).toBe(document.documentElement.clientWidth)
+    expect(height).toBeGreaterThan(10)
+    // And it paints nothing over the scene: all of it is padding.
+    const { backgroundClip, paddingTop } = getComputedStyle(strip)
+    expect([backgroundClip, paddingTop]).toEqual(["content-box", `${height}px`])
+    splash.style.backgroundColor = "rgb(1, 2, 3)"
+    expect(getComputedStyle(strip).backgroundColor).toBe("rgb(1, 2, 3)")
+  })
+
+  it("draws iOS's startup image in a tab on an iPhone, once it is ready", async () => {
+    installed(false)
+    vi.spyOn(navigator, "maxTouchPoints", "get").mockReturnValue(5)
+    const links = () =>
+      document.querySelectorAll<HTMLLinkElement>(
+        "link[rel=apple-touch-startup-image]",
+      )
+    expect(start().showing).toBe(false)
+    await wait(50)
+    expect(links().length).toBe(0)
+
+    vi.useRealTimers()
+    stable()
+    await vi.waitFor(() => expect(up()).toBe(false))
+    expect(links().length).toBe(1)
+    const capable = document.querySelector(
+      "meta[name=apple-mobile-web-app-capable]",
+    )
+    expect(capable?.getAttribute("content")).toBe("yes")
+
+    const image = new Image()
+    image.src = links()[0].href
+    await image.decode()
+    const ratio = devicePixelRatio
+    const [short, long] = [screen.width, screen.height].sort((a, b) => a - b)
+    expect([image.width, image.height]).toEqual([short * ratio, long * ratio])
+    const canvas = document.createElement("canvas")
+    canvas.width = image.width
+    canvas.height = image.height
+    const context = canvas.getContext("2d") as CanvasRenderingContext2D
+    context.drawImage(image, 0, 0)
+    const at = (x: number, y: number) =>
+      [...context.getImageData(x, y, 1, 1).data].slice(0, 3)
+    // The sky, the field, and the book's cross in the middle.
+    expect(at(0, 0)).toEqual([0xae, 0xc9, 0xd8])
+    expect(at(1, image.height - 1)).toEqual([0xfb, 0xc0, 0x2a])
+    expect(at(image.width / 2, image.height / 2)).toEqual([0xf4, 0xa2, 0x53])
+
+    links()[0].remove()
+    capable?.remove()
+  })
+
   it("covers the window where only navigator.standalone says installed", () => {
     start()
     const style = getComputedStyle(
@@ -140,6 +203,25 @@ describe("WebSplashService", () => {
     expect(up()).toBe(false)
     expect(after).toHaveBeenCalledOnce()
     expect(service.showing).toBe(false)
+  })
+
+  it("gives iOS's strip the header's colour as it leaves", async () => {
+    const theme = document.createElement("meta")
+    theme.name = "theme-color"
+    theme.content = "#543D27"
+    theme.className = "splash-spec"
+    document.head.append(theme)
+    start()
+    const splash = document.getElementById("web-splash") as HTMLElement
+    const strip = splash.querySelector("i") as HTMLElement
+    await ready()
+    await wait(SPLASH_STILL_MS - 100)
+    expect(getComputedStyle(strip).backgroundColor).toBe("rgb(174, 201, 216)")
+
+    await wait(100)
+    expect(up()).toBe(true)
+    expect(getComputedStyle(strip).backgroundColor).toBe("rgb(84, 61, 39)")
+    expect(splash.matches(".leaving")).toBe(true)
   })
 
   it("is seen for the scene's time when there is one", async () => {
