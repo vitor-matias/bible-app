@@ -292,6 +292,7 @@ const DRAFT_PREFIX = "offline-bible-note-draft:"
  * needs the page alive for a turn of the event loop, which a reload or a
  * closing tab does not give: this is written synchronously instead, and
  * applied on the next load (MarksService.applyDrafts). A journal, not a store.
+ * An empty text is a deletion still to be done.
  */
 interface Draft {
   bookId: string
@@ -314,7 +315,6 @@ function parseDraft(raw: string | null): Draft | null {
       Number.isInteger(d.chapter) &&
       Number.isInteger(d.verse) &&
       typeof d.text === "string" &&
-      d.text.trim() &&
       d.text.length <= MAX_NOTE &&
       typeof d.typed === "number" &&
       typeof d.cite?.label === "string" &&
@@ -508,6 +508,8 @@ export class MarksService {
         done()
         continue
       }
+      // Unread marks would take the deletion for «nothing there»: next time.
+      if (!text.trim() && !this.isLoaded()) continue
       const from = { bookId, chapterNumber: chapter, number: verse } as Verse
       this.setNote(from, text, cite, to, title).then(done, () => {})
     }
@@ -725,40 +727,47 @@ export class MarksService {
     else if (!this.isLoaded() && !this.typed.has(k)) {
       return Promise.resolve(true)
     }
-    const draft: Draft | undefined =
-      body.trim() && !this.app
-        ? {
-            bookId: from.bookId,
-            chapter: from.chapterNumber,
-            verse: from.number,
-            ...(to !== undefined && to !== from.number ? { to } : {}),
-            cite,
-            // "" too: a title removed must stay removed.
-            ...(title === undefined
-              ? {}
-              : { title: title.trim().slice(0, MAX_TITLE) }),
-            text: body,
-            typed: Date.now(),
-          }
-        : undefined
+    const before = this.unconfirmed.get(k)
+    const draft: Draft | undefined = !this.app
+      ? {
+          bookId: from.bookId,
+          chapter: from.chapterNumber,
+          verse: from.number,
+          ...(to !== undefined && to !== from.number ? { to } : {}),
+          cite,
+          // "" too: a title removed must stay removed.
+          ...(title === undefined
+            ? {}
+            : { title: title.trim().slice(0, MAX_TITLE) }),
+          text: body,
+          // After the note it replaces or takes away, as the write itself will be.
+          typed: later(noteTime(this.byVerse().get(k))),
+        }
+      : undefined
     if (draft) {
       // Until the write is confirmed, a draft stands in for it if the page goes.
       this.unconfirmed.set(k, draft)
       if (this.leaving) this.journal(k, draft)
     }
-    // This text's own, or the one of the note being taken away.
     const waiting = this.unconfirmed.get(k)
     const written = this.write(from, body, cite, to, title, k)
     void written.then(
       (kept) => {
         // Stored, or taken away: its draft must not bring it back. One typed
         // since stays, and a refused write rejects and leaves the draft too.
-        if ((kept || !draft) && this.unconfirmed.get(k) === waiting) {
+        if ((kept || !body.trim()) && this.unconfirmed.get(k) === waiting) {
           this.unconfirmed.delete(k)
           this.unjournal(k)
         }
       },
-      () => {},
+      () => {
+        // A refused deletion is off: what stood before it stands again.
+        if (body.trim() || this.unconfirmed.get(k) !== waiting) return
+        if (before) this.unconfirmed.set(k, before)
+        else this.unconfirmed.delete(k)
+        this.unjournal(k)
+        if (before && this.leaving) this.journal(k, before)
+      },
     )
     return written
   }
