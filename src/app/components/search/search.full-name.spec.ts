@@ -490,6 +490,21 @@ describe("SearchComponent, a book's full name in a reference", () => {
     },
   )
 
+  it.each([
+    ["Jo 3,16 e 18 e 20", "Jo 3,16.18.20"],
+    ["Sl 8 e 19 e 20", "Sl 8; 19; 20"],
+    ["1 Cor 12 e 13", "1 Cor 12; 13"],
+    ["2 Sm 3 e 4", "2 Sm 3; 4"],
+    // A list of verses, however its dashes are spaced.
+    ["Jo 1, 1 - 5, 9 - 14", "Jo 1, 1 - 5, 9 - 14"],
+    ["Jo 3,16 - 18, 20", "Jo 3,16 - 18, 20"],
+    ["Mt 5,1-12, 6, 1-6", "Mt 5,1-12, 6, 1-6"],
+    ["Gn 1,1-5, 3, 1", "Gn 1,1-5, 3, 1"],
+    ["Is 52, 13 – 53, 12, 1 Cor 13,4", "Is 52,13-53,12, 1 Cor 13,4"],
+  ])("tidies «%s»", (typed, tidied) => {
+    expect(TestBed.inject(BibleReferenceService).tidyTyped(typed)).toBe(tidied)
+  })
+
   // The header's button, on the list a passage was opened from.
   it("reopens the list, under its own filter, opening nothing", async () => {
     const memory = TestBed.inject(SearchMemoryService)

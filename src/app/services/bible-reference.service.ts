@@ -264,27 +264,39 @@ export class BibleReferenceService {
         "$1.",
       )
       .replace(
-        /(\p{L}\.?\s*)(\d{1,3})\s*,\s*(\d{1,3}[a-f]{0,4})(\s*[-\u2010-\u2015\u2212]\s*)(\d{1,3})\s*,\s*(?![1-3]\s*\.\s*\p{L})(\d{1,3}[a-f]{0,4})(?![\da-z]|\s*[,:]\d|\s*\.?\s*[ªº]|\s*(?!e(?!\p{L}))\p{L})/giu,
-        (whole, book, chapter, verse, dash, end, last) => {
+        /(\p{L}\.?\s*)(\d{1,3})(\s*,\s*)(\d{1,3}[a-f]{0,4})(\s*[-\u2010-\u2015\u2212]\s*)(\d{1,3})\s*,\s*(?![1-3]\s*\.\s*\p{L})(\d{1,3}[a-f]{0,4})(?![\da-z]|\s*[,:]\d|\s*[-\u2010-\u2015\u2212]\s*(?![1-3]\s*\p{L}{2})\d|\s*\.?\s*[ªº]|\s*(?!e(?!\p{L}))\p{L})/giu,
+        (whole, book, chapter, comma, verse, dash, end, last, at, all) => {
+          // More numbers after it, not a numbered book's: "5,1-12, 6, 1-6".
+          const goesOn =
+            /^\s*[,:]\s*(?![1-3](?:\s*\.)?(?:\s*[ªº])?\s*\p{L})\d/u.test(
+              all.slice(at + whole.length),
+            )
           // "3-10, 12" is a list of verses, which ascends; a second chapter
-          // comes after the first, and leaflets space the dash before it.
+          // comes after the first. A leaflet that spaces the first comma
+          // spaces the dash before it: "Jo 13, 1 – 17, 26".
           const chapters =
             Number(end) > Number(chapter) &&
-            (/^\s.*\s$/u.test(dash) ||
-              Number.parseInt(end, 10) < Number.parseInt(verse, 10) ||
-              Number.parseInt(last, 10) <= Number(end))
+            (Number.parseInt(end, 10) < Number.parseInt(verse, 10) ||
+              (!goesOn &&
+                ((/\s/u.test(comma) && /^\s.*\s$/u.test(dash)) ||
+                  Number.parseInt(last, 10) <= Number(end))))
           return chapters ? `${book}${chapter},${verse}-${end},${last}` : whole
         },
       )
-    // Only after a chapter's verse, and not before a book or another chapter.
+    // Only after a chapter's verse, and not before a book or another chapter;
+    // an "e" before one more verse is neither.
     const joined =
-      /([,:]\s*\d[\da-f.\-–]*)\s+e\s+(?=\d{1,3}[a-f]{0,4}(?![\d,:a-z]|\s*\p{L}|\.\s*\p{L}))/iu
+      /([,:]\s*\d[\da-f.\-–]*)\s+e\s+(?=\d{1,3}[a-f]{0,4}(?![\d,:a-z]|\s*(?!e\s+\d)\p{L}|\.\s*\p{L}))/iu
     while (joined.test(tidy)) tidy = tidy.replace(joined, "$1.")
-    // A book's chapters: "Sl 8 e 19".
+    // A book's chapters: "Sl 8 e 19", "1 Cor 12 e 13".
     return tidy.replace(
-      /(\p{L}+)(\.?\s*\d{1,3})\s+e\s+(?=\d{1,3}(?![\da-z]|\s*\p{L}))/giu,
-      (whole, name: string, number: string) =>
-        this.bookService.findTypedBook(name) ? `${name}${number}; ` : whole,
+      /((?:[1-3](?:\s*\.)?(?:\s*[ªº])?\s*)?)(\p{L}+)(\.?\s*\d{1,3})((?:\s+e\s+\d{1,3})+)(?![\da-z]|\s*[ªº]|\s*\.\s*[ªº\p{L}]|\s*(?!e\s+\d)\p{L})/giu,
+      (whole, ordinal: string, name: string, first: string, more: string) =>
+        (ordinal &&
+          this.bookService.findTypedBook(`${ordinal.trim()[0]} ${name}`)) ||
+        this.bookService.findTypedBook(name)
+          ? `${ordinal}${name}${first}${more.replace(/\s+e\s+/giu, "; ")}`
+          : whole,
     )
   }
 
