@@ -70,6 +70,20 @@ describe("web splash scene", () => {
     expect(stops(dark)).toEqual(["#000000ff", "#0000ffff"])
   })
 
+  it("draws a gradient of three values as a circle's", () => {
+    const sun = {
+      k: [{ d: "M0 0L9 9Z", f: { g: [90, 40, 30], c: [-1, -1, -1, -1] } }],
+    }
+    const svg = playScene(splash, sun, { delay: 0, moves: true, dark: false })
+    const gradient = svg.querySelector("radialGradient")
+    expect(
+      ["cx", "cy", "r"].map((name) => gradient?.getAttribute(name)),
+    ).toEqual(["90", "40", "30"])
+    expect(svg.querySelector("path")?.getAttribute("fill")).toBe(
+      `url(#${gradient?.id})`,
+    )
+  })
+
   it("with reduced motion only brings in the finished scene", () => {
     const svg = playScene(splash, scene, {
       delay: 750,
@@ -154,6 +168,18 @@ describe("web splash scene", () => {
       async () => new Response("<!doctype html>"),
     )
     await expect(prepareNextScene("next-scene")).rejects.toThrow()
+    expect(localStorage.getItem("next-scene")).toBe("kept")
+  })
+
+  it("keeps the last scene when the new one is not found", async () => {
+    localStorage.setItem("next-scene", "kept")
+    // An error's body that reads as a scene: only the status tells.
+    vi.spyOn(window, "fetch").mockImplementation(async (url) =>
+      String(url).endsWith("seasons.json")
+        ? Response.json([])
+        : new Response('{"k":[]}', { status: 404 }),
+    )
+    await prepareNextScene("next-scene")
     expect(localStorage.getItem("next-scene")).toBe("kept")
   })
 })
