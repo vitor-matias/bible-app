@@ -86,6 +86,9 @@ describe("PagedNavigationDirective", () => {
     hostComponent = fixture.componentInstance
     fixture.detectChanges()
     container = hostComponent.container.nativeElement
+    // The directive snaps to a page on its first frame: let it, or a slow
+    // runner fires it in the middle of a spec.
+    await new Promise((resolve) => requestAnimationFrame(resolve))
 
     // Mock scrollTo
     // biome-ignore lint/suspicious/noExplicitAny: bypassing DOM strict args for spy

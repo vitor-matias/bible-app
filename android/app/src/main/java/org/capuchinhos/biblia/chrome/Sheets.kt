@@ -1021,7 +1021,8 @@ private fun NoteRowContent(entry: NotesSheetState.Entry, modifier: Modifier) {
     val note = entry.note
     val text = entry.text
     val colors = MaterialTheme.colorScheme
-    val quiet = SpanStyle(color = colors.onSurfaceVariant, fontSize = MaterialTheme.typography.bodyMedium.fontSize)
+    // The reader's own words stand out; the verse does only when it is all there is.
+    val verseColor = if (title == null && note == null) colors.onSurface else colors.onSurfaceVariant
     ListItem(
         leadingContent = {
             val color = entry.color
@@ -1034,7 +1035,7 @@ private fun NoteRowContent(entry: NotesSheetState.Entry, modifier: Modifier) {
         supportingContent = if (text == null && title == null && note == null) null else {
             {
                 Column {
-                    text?.let { Text(it, color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    text?.let { Text(it, color = verseColor, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     title?.let {
                         Text(
                             it,
@@ -1044,19 +1045,14 @@ private fun NoteRowContent(entry: NotesSheetState.Entry, modifier: Modifier) {
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    note?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    note?.let { Text(it, color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = modifier.clearAndSetSemantics { contentDescription = noteRowSpoken(entry) },
     ) {
-        Text(
-            buildAnnotatedString {
-                append(entry.label)
-                entry.color?.let { withStyle(quiet) { append(" · ${it.name}") } }
-            },
-        )
+        Text(entry.label)
     }
 }
 
