@@ -933,6 +933,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // Nor may a load still on its way (an introduction's body) apply here,
     // which would hand the selection a passage no reader shows.
     this.chapterRequest++
+    // Nor notes that wait for the splash to go.
+    this.linkedNotes = null
     this.dismissLinkedNotes?.()
     this.firstLoadOver()
     this.unregisterBackCloser()

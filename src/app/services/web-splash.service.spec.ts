@@ -319,4 +319,35 @@ describe("WebSplashService", () => {
       )
     }
   })
+
+  describe("with a page's text under it already", () => {
+    let root: HTMLElement
+    beforeEach(() => {
+      root = document.createElement("app-root")
+      root.setAttribute("ng-server-context", "ssg")
+      root.className = "splash-spec"
+      document.body.append(root)
+    })
+
+    it("counts the longest wait from when the splash appeared", async () => {
+      const splash = mount()
+      vi.spyOn(splash, "getAnimations").mockReturnValue([
+        { currentTime: 3000 } as unknown as Animation,
+      ])
+      TestBed.inject(WebSplashService).init()
+      await wait(SPLASH_MAX_MS - 3100)
+      expect(up()).toBe(true)
+      await wait(100 + SPLASH_FADE_MS)
+      expect(up()).toBe(false)
+    })
+
+    it("has the stylesheet give up on it as soon, should the app never start", () => {
+      mount()
+      const longest = () =>
+        getComputedStyle(document.body).getPropertyValue("--web-splash-max")
+      expect(longest()).toBe(`${SPLASH_MAX_MS / 1000}s`)
+      root.remove()
+      expect(longest()).toBe("10s")
+    })
+  })
 })

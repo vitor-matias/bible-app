@@ -585,6 +585,22 @@ describe("BibleReaderComponent", () => {
         expect(sheet).toHaveBeenCalledTimes(1)
       })
 
+      it("doesn't open them over the page the reader left for under the splash", () => {
+        let gone = () => {}
+        const splash = TestBed.inject(SplashService)
+        const showing = vi.spyOn(splash, "showing", "get").mockReturnValue(true)
+        vi.spyOn(splash, "whenGone").mockImplementation((action) => {
+          gone = action
+        })
+        const { sheet } = follow("2")
+        openPending()
+        fixture.destroy()
+
+        showing.mockReturnValue(false)
+        gone()
+        expect(sheet).not.toHaveBeenCalled()
+      })
+
       it("opens that verse's notes", () => {
         const { sheet } = follow("2")
 

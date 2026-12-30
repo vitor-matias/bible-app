@@ -68,10 +68,15 @@ export class WebSplashService {
       }
       return
     }
+    // With a page's text under it, the longest wait counts from when the
+    // splash appeared: the stylesheet's animation has the time.
+    const covers = this.document.querySelector("app-root[ng-server-context]")
+    const [stranded] = covers ? splash.getAnimations() : []
+    const waited = Number(stranded?.currentTime ?? 0)
     // From here the timers below see to it.
     splash.style.animation = "none"
     this.state.shown()
-    void this.run(splash)
+    void this.run(splash, SPLASH_MAX_MS - waited)
   }
 
   /** Once the page is ready: it is only for a later launch. */
@@ -94,12 +99,12 @@ export class WebSplashService {
     return false
   }
 
-  private async run(splash: HTMLElement): Promise<void> {
+  private async run(splash: HTMLElement, longest: number): Promise<void> {
     const painted =
       performance.getEntriesByType("paint")[0]?.startTime ?? performance.now()
     const stillUntil = painted + SPLASH_STILL_MS
     this.seen = delay(stillUntil - performance.now())
-    const ready = this.pageReady()
+    const ready = this.pageReady(longest)
     const scene = this.play(splash, stillUntil)
     await ready
     // A scene still on its way when the page is ready is not waited for.
@@ -125,9 +130,9 @@ export class WebSplashService {
   }
 
   /** The same wait and caps as the native apps' splash (NativeShellService). */
-  private pageReady(): Promise<void> {
+  private pageReady(longest: number): Promise<void> {
     return new Promise((resolve) => {
-      setTimeout(resolve, SPLASH_MAX_MS)
+      setTimeout(resolve, longest)
       this.router.events
         .pipe(
           filter((event) => event instanceof NavigationEnd),

@@ -14,7 +14,7 @@
     "cap:prune": "node scripts/prune-prerender-for-capacitor.mjs",
     "cap:sync": "npm run cap:prune && npx cap sync",
     "splash": "node scripts/build-splash-scenes.mjs",
-    "cap:icons": "npx @capacitor/assets generate --assetPath assets --android --ios --iconBackgroundColor \"#ffffff\" --iconBackgroundColorDark \"#121212\"",
+    "cap:icons": "node scripts/generate-icons.mjs",
     "cap:ios": "npm run cap:prune && npx cap sync ios",
     "cap:android": "npm run cap:prune && npx cap sync android"
   },

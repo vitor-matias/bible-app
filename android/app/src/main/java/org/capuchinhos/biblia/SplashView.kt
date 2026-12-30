@@ -400,8 +400,10 @@ class SplashView private constructor(context: Context, scene: JSONObject) : View
                 window.background = plain
                 splash.uncover = {
                     window.clipToPadding = true
-                    // Unless Capacitor has given it the page's colour since.
-                    if (plain.color == activity.getColor(R.color.splash_background)) window.background = before
+                    // Unless Capacitor has given it the page's colour since, or ChromeController its strips.
+                    val untouched = window.background === plain &&
+                        plain.color == activity.getColor(R.color.splash_background)
+                    if (untouched) window.background = before
                 }
                 splash.bringToFront()
                 // Android leaves the icon out of some launches, and then this throws.
