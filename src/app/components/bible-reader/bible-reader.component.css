@@ -443,6 +443,14 @@ h6 {
   padding: 8px 0 8px 0;
   width: auto;
 }
+
+/* A phone's notice wraps to the screen's edges; a wider one has no room for
+   another line. */
+@media (max-width: 767px) {
+  .fixed-footer {
+    padding-inline: 16px;
+  }
+}
 /* The Bible loading, on a screen of its own: clear the status bar / notch.
    Under the reader's header, what can't load (styles.css). */
 .books-unavailable {

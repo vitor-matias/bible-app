@@ -1,4 +1,3 @@
-import { TextFieldModule } from "@angular/cdk/text-field"
 import { NgTemplateOutlet } from "@angular/common"
 import {
   afterNextRender,
@@ -45,7 +44,6 @@ export interface NoteSheetData {
   /** The verse's footnotes, in the same sheet (a tap on either symbol). */
   footnotes?: { footnotes: _Footnote[]; verse: Verse }
   /** Opened from the pencil: the note comes before the footnotes. */
-  noteFirst?: boolean
   /** The verse's words: the sheet covers the text. */
   quote?: string
 }
@@ -68,7 +66,6 @@ const DELETED_ELSEWHERE =
     MatIconModule,
     FootnotesListComponent,
     NgTemplateOutlet,
-    TextFieldModule,
   ],
   template: `
     <div class="head">
@@ -80,17 +77,9 @@ const DELETED_ELSEWHERE =
     @if (data.quote) {
     <p class="quote">{{ data.quote }}</p>
     }
-    <!-- What was tapped comes first: the pencil's note, else the footnotes. In
-         the DOM, not by CSS order, which Tab and screen readers don't follow. -->
-    @if (data.footnotes && data.noteFirst) {
-    <h3 class="part">Notas pessoais</h3>
-    <ng-container *ngTemplateOutlet="note" />
-    <h3 class="part">Notas de rodapé</h3>
-    <ng-container *ngTemplateOutlet="footnotes" />
-    } @else {
+    <!-- From either symbol the same: the footnotes, then the note. -->
     <ng-container *ngTemplateOutlet="footnotes" />
     <ng-container *ngTemplateOutlet="note" />
-    }
     <ng-template #footnotes>
       @if (data.footnotes; as notes) {
       <footnotes-list
@@ -101,14 +90,11 @@ const DELETED_ELSEWHERE =
       }
     </ng-template>
     <ng-template #note>
-      <!-- Above footnotes it grows to show the whole note, so far as leaves them in sight. -->
       <textarea
         class="field"
         aria-labelledby="note-title"
         placeholder="Escreva aqui a sua nota…"
         rows="6"
-        [cdkTextareaAutosize]="!!data.noteFirst"
-        [class.grows]="data.noteFirst"
         [attr.maxlength]="maxNote"
         [value]="text()"
         (input)="onInput($any($event.target).value)"
@@ -150,14 +136,6 @@ const DELETED_ELSEWHERE =
         font-family: var(--font-reading);
         color: color-mix(in srgb, var(--text-color) 70%, transparent);
       }
-      /* The two parts' names, when the note comes first. */
-      .part {
-        margin: 0 0 8px;
-        font-size: 1rem;
-      }
-      .actions + .part {
-        margin-top: 16px;
-      }
       .field {
         box-sizing: border-box;
         width: 100%;
@@ -170,10 +148,6 @@ const DELETED_ELSEWHERE =
         border: 1px solid var(--border-color);
         border-radius: 8px;
         resize: vertical;
-      }
-      /* CDK sizes it to the note; this stops it short of hiding the footnotes. */
-      .field.grows {
-        max-height: min(14em, 35dvh);
       }
       .field:focus-visible {
         outline: 2px solid var(--text-color);

@@ -587,8 +587,6 @@ data class NoteSheetState(
     val canDelete: Boolean,
     /** The verse's footnotes, in the one sheet for both symbols; null for none. */
     val footnotes: FootnotesSheetState? = null,
-    /** Opened from the pencil: the note comes before the footnotes. */
-    val noteFirst: Boolean = false,
     /** The verse's words, over the field: the sheet covers the text. */
     val quote: String? = null,
 ) {
@@ -602,7 +600,7 @@ data class NoteSheetState(
             // None to show is no block: the plain editor, keyboard up.
             footnotes = call.data.optJSONObject("footnotes")?.let(FootnotesSheetState::from)?.takeIf { it.notes.isNotEmpty() },
             quote = call.getString("quote"),
-        ).let { it.copy(noteFirst = it.footnotes != null && call.getBoolean("noteFirst", false)!!) }
+        )
     }
 }
 
