@@ -449,12 +449,14 @@ final class NativeAudioTests: XCTestCase {
         let schedule = AudioSchedule(
             segments: [
                 AudioSegment(url: a.absoluteString, start: 0, end: 0.5, title: "T", artist: "X", offset: 0),
-                AudioSegment(url: b.absoluteString, start: 0.7, end: 0.9, title: "T", artist: "X", offset: 0.5),
+                AudioSegment(url: b.absoluteString, start: 0.1, end: 0.3, title: "T", artist: "X", offset: 0.5),
             ], length: 0.7)
         let moved = expectation(description: "segment 1")
         moved.assertForOverFulfill = false
         var segment: Int?
+        let ready = expectation(description: "ready")
         slot.emit = { event in
+            if event.type == "loadedmetadata" { ready.fulfill() }
             // Said as the end is handled, the queue still on the ended item: the page's answer, at its worst.
             guard event.type == "segment", segment == nil else { return }
             XCTAssertEqual((slot.player.currentItem?.asset as? AVURLAsset)?.url, a, "the queue moved: nothing is tested")
@@ -464,9 +466,14 @@ final class NativeAudioTests: XCTestCase {
         }
         slot.load(url: a.absoluteString, at: 0)
         slot.setSchedule(schedule)
-        slot.wantsPlay = true
-        slot.start()
-        wait(for: [moved], timeout: 20)
+        wait(for: [ready], timeout: 20)
+        // The end as AVPlayer posts it, not by playing to it: a slow runner's queue had moved on first.
+        slot.seek(0.4) {}
+        let sought = expectation(description: "sought")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { sought.fulfill() }
+        wait(for: [sought], timeout: 5)
+        NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: slot.player.currentItem)
+        wait(for: [moved], timeout: 5)
         XCTAssertEqual(segment, 1)
     }
 
