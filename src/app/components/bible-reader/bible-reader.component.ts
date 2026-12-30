@@ -106,6 +106,7 @@ import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
+import { SplashService } from "../../services/splash.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { TextSelectionService } from "../../services/text-selection.service"
@@ -298,8 +299,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private platformId = inject(PLATFORM_ID)
   private host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement
   private pendingTasks = inject(PendingTasks)
-  /** Set while the prerendered chapter on screen waits for its data. */
-  private endPrerenderHold?: () => void
+  /** Set until the first chapter is on screen, or can't be. */
+  private endFirstLoad?: () => void
+  /** The page came with its chapter. */
+  private prerendered = false
   private haptics = inject(HapticsService)
   private nativeChrome = inject(NativeChromeService)
   private verseSelection = inject(VerseSelectionService)
@@ -308,6 +311,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private toast = inject(ToastService)
   private readonly announcer = inject(LiveAnnouncer)
   private onboarding = inject(OnboardingService)
+  private splash = inject(SplashService)
   private tourOfferTimer?: ReturnType<typeof setTimeout>
   private bottomSheet = inject(MatBottomSheet)
   private nativeFootnotes = inject(NativeFootnotesService)
@@ -673,15 +677,16 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       () => this.bookBlock?.nativeElement,
       this.destroyRef,
     )
-    // Hydration deletes the server DOM it hasn't claimed once the app is stable,
-    // and waiting on IndexedDB doesn't count as work: the text would blank out.
-    const prerendered = !!this.host.querySelector(".chapterBlock")
-    if (prerendered) {
-      this.endPrerenderHold = this.pendingTasks.add()
+    // Waiting on IndexedDB doesn't count as work. Once the app is stable the
+    // splash leaves, and hydration deletes the server DOM it hasn't claimed:
+    // the text would blank out.
+    this.prerendered = !!this.host.querySelector(".chapterBlock")
+    if (isPlatformBrowser(this.platformId)) {
+      this.endFirstLoad = this.pendingTasks.add()
     }
     // Otherwise the page is blank until the books load, which on a first
     // launch downloads the Bible.
-    this.showLoading = isPlatformBrowser(this.platformId) && !prerendered
+    this.showLoading = isPlatformBrowser(this.platformId) && !this.prerendered
     this.firstDownload =
       this.showLoading &&
       this.installedApp &&
@@ -721,7 +726,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       .subscribe((unavailable) => {
         this.booksUnavailable = unavailable
         if (unavailable) {
-          this.releasePrerender()
+          this.firstLoadOver()
           // Nothing to read, e.g. a first launch offline: the About page is
           // in the app, and keeps the header and its menu in reach.
           if (!this.book) {
@@ -930,8 +935,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // Nor may a load still on its way (an introduction's body) apply here,
     // which would hand the selection a passage no reader shows.
     this.chapterRequest++
+    // Nor notes that wait for the splash to go.
+    this.linkedNotes = null
     this.dismissLinkedNotes?.()
-    this.releasePrerender()
+    this.firstLoadOver()
     this.unregisterBackCloser()
     clearTimeout(this.retryFeedbackTimer)
     this.destroy$.next()
@@ -986,9 +993,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     }
   }
 
-  private releasePrerender(): void {
-    this.endPrerenderHold?.()
-    this.endPrerenderHold = undefined
+  private firstLoadOver(): void {
+    this.endFirstLoad?.()
+    this.endFirstLoad = undefined
   }
 
   /** The one place chapter URLs are built, for anchors and navigation alike. */
@@ -1528,7 +1535,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.animationService.triggerSlideAnimation(undefined, container, false)
     }
     this.slideOut = undefined
-    this.releasePrerender()
+    this.firstLoadOver()
     // Opened cold, the address already names the chapter asked for: it keeps
     // its verse and notes, for a retry or a reload to open.
     if (!this.shown) {
@@ -1645,7 +1652,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     // the viewport, the home of its fixed letter bar while it runs.
     const alreadyShown =
       !!this.indexPage ||
-      (!!this.endPrerenderHold &&
+      (this.prerendered &&
+        !!this.endFirstLoad &&
         !verseStart &&
         resumeVerse === undefined &&
         this.effectiveViewMode === "scrolling" &&
@@ -1741,7 +1749,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.preferencesService.setLastChapterNumber(this.chapterNumber)
       this.preferencesService.setLastVerse(resumeVerse ?? null)
     }
-    this.releasePrerender()
+    this.firstLoadOver()
     this.asceticMode.watch(chapterData.verses?.length ?? 0, () =>
       this.endInView(),
     )
@@ -1788,6 +1796,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.chapter?.number !== this.chapterNumber ||
       !this.chapter.verses
     ) {
+      return
+    }
+    // The sheet would open over the splash.
+    if (this.splash.showing) {
+      this.splash.whenGone(() => this.openLinkedNotes())
       return
     }
     this.linkedNotes = null

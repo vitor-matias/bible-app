@@ -9,6 +9,7 @@ import {
   HIGHLIGHT_DURATION_MS,
   LAYOUT_SETTLE_MS,
 } from "./bible-reader-animation.service"
+import { SplashService } from "./splash.service"
 
 @Component({ template: "" })
 class BlankDialogComponent {}
@@ -217,6 +218,59 @@ describe("BibleReaderAnimationService", () => {
   })
 
   describe("scrollToVerseElement", () => {
+    // A shared link's mark would fade before the installed website showed it.
+    it("keeps a verse marked while the splash is up", async () => {
+      const splash = TestBed.inject(SplashService)
+      let gone = () => {}
+      const showing = vi.spyOn(splash, "showing", "get").mockReturnValue(true)
+      vi.spyOn(splash, "whenGone").mockImplementation((action) => {
+        gone = action
+      })
+      const bookBlock = document.createElement("div")
+      const verse = document.createElement("div")
+      verse.id = "1"
+      bookBlock.appendChild(verse)
+      vi.spyOn(verse, "scrollIntoView").mockReturnValue(undefined)
+
+      service.scrollToVerseElement(bookBlock, undefined, 1, 1, true, false)
+      await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS * 2)
+      expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(true)
+
+      showing.mockReturnValue(false)
+      gone()
+      await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS)
+      expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(false)
+    })
+
+    it("keeps a verse marked again under the splash for its whole time", async () => {
+      const splash = TestBed.inject(SplashService)
+      const waiting: (() => void)[] = []
+      const showing = vi.spyOn(splash, "showing", "get").mockReturnValue(true)
+      vi.spyOn(splash, "whenGone").mockImplementation((action) => {
+        waiting.push(action)
+      })
+      const bookBlock = document.createElement("div")
+      const verses = ["1", "2"].map((id) => {
+        const verse = document.createElement("div")
+        verse.id = id
+        bookBlock.appendChild(verse)
+        vi.spyOn(verse, "scrollIntoView").mockReturnValue(undefined)
+        return verse
+      })
+      const marked = () =>
+        verses.map((verse) => verse.classList.contains(HIGHLIGHT_CLASS))
+
+      service.scrollToVerseElement(bookBlock, undefined, 2, 2, true, false)
+      await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS)
+      service.scrollToVerseElement(bookBlock, undefined, 1, 2, true, false)
+      await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS)
+
+      showing.mockReturnValue(false)
+      for (const gone of waiting) gone()
+      await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS)
+      expect(marked()).toEqual([true, true])
+    })
+
     it("should find verse elements and scroll to them", async () => {
       const bookBlock = document.createElement("div")
       const verse1 = document.createElement("div")
@@ -336,6 +390,35 @@ describe("BibleReaderAnimationService", () => {
       expect(run.scrollIntoView).toHaveBeenCalled()
       expect(verse.scrollIntoView).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(LAYOUT_SETTLE_MS)
+    })
+
+    it("keeps a marked range through the page buttons", async () => {
+      const bookBlock = document.createElement("div")
+      const verses = [1, 2].map((id) => {
+        const verse = document.createElement("div")
+        verse.id = String(id)
+        vi.spyOn(verse, "scrollIntoView").mockReturnValue(undefined)
+        return bookBlock.appendChild(verse)
+      })
+      const button = document.createElement("button")
+      button.className = "floating-nav-button next-chapter"
+      // The auto-scroll toggle is as round, and turns no page.
+      const scroll = document.createElement("button")
+      scroll.className = "floating-nav-button"
+      document.body.append(bookBlock, button, scroll)
+      try {
+        service.scrollToVerseElement(bookBlock, undefined, 1, 2)
+        await vi.advanceTimersByTimeAsync(100)
+
+        button.click()
+        expect(verses[1].classList.contains(HIGHLIGHT_CLASS)).toBe(true)
+        scroll.click()
+        expect(verses[1].classList.contains(HIGHLIGHT_CLASS)).toBe(false)
+      } finally {
+        bookBlock.remove()
+        button.remove()
+        scroll.remove()
+      }
     })
 
     it("should restart the fade when the same verse is highlighted again", async () => {

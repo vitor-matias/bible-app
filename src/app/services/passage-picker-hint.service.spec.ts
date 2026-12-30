@@ -1,6 +1,7 @@
 import { TestBed } from "@angular/core/testing"
 import { OnboardingService } from "./onboarding.service"
 import { PassagePickerHintService } from "./passage-picker-hint.service"
+import { SplashService } from "./splash.service"
 
 describe("PassagePickerHintService", () => {
   let service: PassagePickerHintService
@@ -42,6 +43,13 @@ describe("PassagePickerHintService", () => {
     expect(service.claim()).toBe("wait")
     onboarding.firstVisitOfferOwed = false
     expect(service.claim()).toBe("play")
+  })
+
+  it("waits while the installed website's splash is up", () => {
+    vi.spyOn(TestBed.inject(SplashService), "showing", "get").mockReturnValue(
+      true,
+    )
+    expect(service.claim()).toBe("wait")
   })
 
   it("stays done for the session when storage refuses the write", () => {

@@ -211,6 +211,27 @@ describe("NativeChromeService", () => {
     })
   }
 
+  // The splash waits for this, so that no page shows before its bars.
+  it("says when the first page's bars are placed", async () => {
+    const service = create("ios")
+    let placed = false
+    service.barsPlaced.then(() => {
+      placed = true
+    })
+    service.hide()
+    await settle()
+    expect(placed).toBe(false)
+
+    service.show(READER)
+    await settle()
+    expect(placed).toBe(true)
+    expect(root.style.getPropertyValue("--native-chrome-top")).toBe("116px")
+  })
+
+  it("has no bars to wait for on the web", async () => {
+    await expect(create("web").barsPlaced).resolves.toBeUndefined()
+  })
+
   it("marks the body so pages drop their web headers' space", () => {
     create("ios")
     expect(body.classList).toContain("native-chrome")

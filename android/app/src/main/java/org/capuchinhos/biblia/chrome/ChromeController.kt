@@ -9,6 +9,7 @@ import android.util.TypedValue
 import android.view.View
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
 import android.view.Gravity
 import android.view.MotionEvent
@@ -466,15 +467,7 @@ class ChromeController(
         (strips.getDrawable(1) as ColorDrawable).color = status
         strips.setLayerHeight(1, decor.paddingTop)
         if (decor.background !== strips) {
-            // A new background resets the decor's padding (DecorView's
-            // drawableChanged), which is what holds the page clear of the
-            // system bars here: put it back.
-            val left = decor.paddingLeft
-            val top = decor.paddingTop
-            val right = decor.paddingRight
-            val bottom = decor.paddingBottom
-            decor.background = strips
-            decor.setPadding(left, top, right, bottom)
+            decor.setBackgroundKeepingPadding(strips)
         } else {
             strips.invalidateSelf()
         }
@@ -659,6 +652,17 @@ fun notesRestoreExtra(text: String?): JSObject = JSObject().put("text", text ?: 
 
 /** An ARGB colour as CSS hex, without its alpha: "#EEE7E3". */
 fun cssHex(argb: Int): String = String.format("#%06X", argb and 0xFFFFFF)
+
+/**
+ * A new background resets the decor's padding (DecorView's drawableChanged),
+ * which is what holds the page clear of the system bars before WebView 140:
+ * this puts it back.
+ */
+internal fun View.setBackgroundKeepingPadding(background: Drawable?) {
+    val (left, top, right, bottom) = listOf(paddingLeft, paddingTop, paddingRight, paddingBottom)
+    this.background = background
+    setPadding(left, top, right, bottom)
+}
 
 /** Whether another background took the place of [strips] behind the system bars the page is held clear of. */
 internal fun systemBarStripsLost(strips: Any?, background: Any?, padded: Boolean): Boolean =

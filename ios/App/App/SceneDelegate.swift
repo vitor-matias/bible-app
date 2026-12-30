@@ -16,6 +16,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Monochrome: checkmarks, the caret and sheet buttons in the text colour.
         window?.tintColor = .label
         window?.makeKeyAndVisible()
+        if let window { SplashView.show(in: window) }
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
     }

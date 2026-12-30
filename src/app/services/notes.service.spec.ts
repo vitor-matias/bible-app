@@ -318,6 +318,22 @@ describe("NotesService", () => {
         expect(sheet().autoFocus).toBe("dialog")
       })
 
+      it.each([
+        [undefined, "Notas de rodapé"],
+        [{ text: "Antes", cite, updated: 1 }, "A sua nota"],
+      ])("names the sheet by what it holds (note %o)", (note, name) => {
+        existing = note
+        selection.inPassage.mockReturnValue(true)
+        const v = withNotes(3)
+
+        notes.openForFootnotes(v, v.text as _Footnote[])
+
+        const [, config] = lastCall(bottomSheet.open) as [unknown, never]
+        expect((config as { ariaLabel: string }).ariaLabel).toContain(
+          `${name}:`,
+        )
+      })
+
       it("opens the note a verse has, as the pencil does", () => {
         existing = { text: "Antes", cite, updated: 1 }
         const v = withNotes(3)

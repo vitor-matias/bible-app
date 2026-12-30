@@ -6,6 +6,7 @@ import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebView;
+import androidx.core.splashscreen.SplashScreen;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.Plugin;
 import org.capuchinhos.biblia.chrome.NativeChromePlugin;
@@ -38,7 +39,9 @@ public class MainActivity extends BridgeActivity {
         // The bars and sheets, drawn natively over the web view.
         registerPlugin(NativeChromePlugin.class);
         registerAsceticMode();
+        SplashScreen systemSplash = SplashScreen.installSplashScreen(this);
         super.onCreate(savedInstanceState);
+        SplashView.show(this, systemSplash);
         restoring = false;
         fontScale = getResources().getConfiguration().fontScale;
     }

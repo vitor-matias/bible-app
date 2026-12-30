@@ -17,6 +17,7 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		9582B6912FE9A0000072D4E8 /* NativeChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6902FE9A0000072D4E8 /* NativeChrome.swift */; };
+		9582B7C02FEB00000072D4E8 /* SplashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B7C12FEB00000072D4E8 /* SplashView.swift */; };
 		9582B6932FE9A0000072D4E8 /* ChromeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6922FE9A0000072D4E8 /* ChromeViewController.swift */; };
 		9582B7C12FEA00000072D4E8 /* ChromeViewController+Reader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B7B12FEA00000072D4E8 /* ChromeViewController+Reader.swift */; };
 		9582B7C22FEA00000072D4E8 /* ChromeViewController+Bars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B7B22FEA00000072D4E8 /* ChromeViewController+Bars.swift */; };
@@ -75,6 +76,7 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		9582B6902FE9A0000072D4E8 /* NativeChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeChrome.swift; sourceTree = "<group>"; };
+		9582B7C12FEB00000072D4E8 /* SplashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashView.swift; sourceTree = "<group>"; };
 		9582B6922FE9A0000072D4E8 /* ChromeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeViewController.swift; sourceTree = "<group>"; };
 		9582B7B12FEA00000072D4E8 /* ChromeViewController+Reader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChromeViewController+Reader.swift"; sourceTree = "<group>"; };
 		9582B7B22FEA00000072D4E8 /* ChromeViewController+Bars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChromeViewController+Bars.swift"; sourceTree = "<group>"; };
@@ -195,6 +197,7 @@
 				9582B6962FE9A0000072D4E8 /* OnboardingSheet.swift */,
 				9582B6942FE9A0000072D4E8 /* PassagePicker.swift */,
 				CBF19C75CD19CA95F08115E8 /* PassageHint.swift */,
+				9582B7C12FEB00000072D4E8 /* SplashView.swift */,
 				9582B6922FE9A0000072D4E8 /* ChromeViewController.swift */,
 				9582B7B12FEA00000072D4E8 /* ChromeViewController+Reader.swift */,
 				9582B7B22FEA00000072D4E8 /* ChromeViewController+Bars.swift */,
@@ -379,6 +382,7 @@
 				9582B6972FE9A0000072D4E8 /* OnboardingSheet.swift in Sources */,
 				9582B6952FE9A0000072D4E8 /* PassagePicker.swift in Sources */,
 				AAAC36361BE2309C79C89530 /* PassageHint.swift in Sources */,
+				9582B7C02FEB00000072D4E8 /* SplashView.swift in Sources */,
 				9582B6932FE9A0000072D4E8 /* ChromeViewController.swift in Sources */,
 				9582B7C12FEA00000072D4E8 /* ChromeViewController+Reader.swift in Sources */,
 				9582B7C22FEA00000072D4E8 /* ChromeViewController+Bars.swift in Sources */,

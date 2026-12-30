@@ -2113,3 +2113,20 @@ final class NoteSheetWayBackTests: XCTestCase {
         chrome.dismiss(animated: false)
     }
 }
+
+final class SplashViewTests: XCTestCase {
+    func testWhatWouldCoverTheSplashWaitsForItAndItLeavesAtOnce() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        SplashView.show(in: window)
+        XCTAssertEqual(window.subviews.last?.frame, window.bounds)
+        let opened = expectation(description: "opened")
+        SplashView.whenGone {
+            XCTAssertTrue(window.subviews.isEmpty)
+            opened.fulfill()
+        }
+        XCTAssertFalse(window.subviews.isEmpty)
+        SplashView.hide()
+        // Its fade and no more: it has no time of its own to be seen for.
+        wait(for: [opened], timeout: 0.7)
+    }
+}

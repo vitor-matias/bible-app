@@ -8,7 +8,6 @@ import {
 } from "@capacitor/core"
 import { Haptics } from "@capacitor/haptics"
 import { Network } from "@capacitor/network"
-import { SplashScreen } from "@capacitor/splash-screen"
 import { type StoreApps, storeApps } from "./config"
 import type { NativeChromePlugin } from "./services/native-chrome.types"
 
@@ -46,14 +45,6 @@ export const HAPTICS_PLUGIN = new InjectionToken<typeof Haptics>(
   {
     providedIn: "root",
     factory: () => createNoopNgOnDestroyProxy(Haptics),
-  },
-)
-
-export const SPLASH_SCREEN_PLUGIN = new InjectionToken<typeof SplashScreen>(
-  "Capacitor Splash Screen Plugin",
-  {
-    providedIn: "root",
-    factory: () => createNoopNgOnDestroyProxy(SplashScreen),
   },
 )
 
