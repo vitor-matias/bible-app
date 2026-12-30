@@ -6,6 +6,7 @@ import {
   APP_PLUGIN,
   LIVE_UPDATE_BASE_URL,
   LIVE_UPDATE_PLUGIN,
+  LIVE_UPDATE_PUBLIC_KEY,
   NATIVE_CHROME_PLUGIN,
   NETWORK_PLUGIN,
 } from "./tokens"
@@ -63,5 +64,11 @@ describe("plugin tokens", () => {
   // Live updates stay off until a server is configured in appConfig.
   it("should leave live updates disabled by default", () => {
     expect(TestBed.inject(LIVE_UPDATE_BASE_URL)).toBe("")
+  })
+
+  it("should read the live-update public key as text", () => {
+    expect(TestBed.inject(LIVE_UPDATE_PUBLIC_KEY)).toMatch(
+      /^-----BEGIN PUBLIC KEY-----\n/,
+    )
   })
 })

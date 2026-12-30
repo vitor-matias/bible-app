@@ -5,6 +5,7 @@ import { registerPlugin, SystemBars } from "@capacitor/core"
 import { Haptics } from "@capacitor/haptics"
 import { Network } from "@capacitor/network"
 import { LiveUpdate } from "@capawesome/capacitor-live-update"
+import liveUpdatePublicKey from "../../live-update-public.pem"
 import { appConfig, type StoreApps, storeApps } from "./config"
 import type { NativeChromePlugin } from "./services/native-chrome.types"
 
@@ -68,6 +69,12 @@ export const LIVE_UPDATE_BASE_URL = new InjectionToken<string>(
     providedIn: "root",
     factory: () => appConfig.liveUpdateBaseUrl,
   },
+)
+
+/** PEM; the plugin has the same key from capacitor.config.ts. */
+export const LIVE_UPDATE_PUBLIC_KEY = new InjectionToken<string>(
+  "Live update public key",
+  { providedIn: "root", factory: () => liveUpdatePublicKey },
 )
 
 /**

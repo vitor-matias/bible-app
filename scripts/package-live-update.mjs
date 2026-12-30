@@ -81,8 +81,23 @@ const checksum = createHash("sha256").update(zip).digest("hex")
 // SHA256withRSA over the zip, as the plugin verifies it.
 const signature = sign("sha256", zip, privateKey).toString("base64")
 
+// The zip's signature alone does not say which id and channel it is for: signed
+// together, an old zip can't be served as a newer bundle or on another channel
+// (LiveUpdateService checks this).
+const manifestSignature = sign(
+  "sha256",
+  Buffer.from([channel, bundleId, signature].join("\n")),
+  privateKey,
+).toString("base64")
+
 // The zip's URL is relative to the manifest, so the app needs only the base.
-const manifest = { bundleId, url: `${bundleId}.zip`, checksum, signature }
+const manifest = {
+  bundleId,
+  url: `${bundleId}.zip`,
+  checksum,
+  signature,
+  manifestSignature,
+}
 for (const platform of platforms) {
   const dir = join(outDir, platform, channel)
   mkdirSync(dir, { recursive: true })

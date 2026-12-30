@@ -16,6 +16,7 @@
             "outputPath": "dist/bible-app",
             "index": "src/index.html",
             "browser": "src/main.ts",
+            "loader": { ".pem": "text" },
             "tsConfig": "tsconfig.app.json",
             "assets": [
               {

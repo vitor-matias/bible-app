@@ -24,6 +24,10 @@ Plugin: [`@capawesome/capacitor-live-update`](https://github.com/capawesome-team
    interrupted.
 3. The plugin rejects any zip whose SHA256withRSA signature does not match
    `live-update-public.pem` (set as `publicKey` in `capacitor.config.ts`).
+   `LiveUpdateService` checks the manifest's own signature with the same key.
+   It covers the channel, the `bundleId` and the zip's signature, so someone
+   who can write to the server but lacks the signing key can't serve an old
+   zip as a newer bundle or move it to another channel.
 
 `<base>` is `appConfig.liveUpdateBaseUrl` in `src/app/config.ts`. Empty
 disables live updates.
