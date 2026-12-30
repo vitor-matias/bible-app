@@ -286,6 +286,7 @@ describe("FootnotesBottomSheetComponent", () => {
         "Just normal text.",
         "JHN",
         3,
+        { chapterRuns: true },
       )
     })
 

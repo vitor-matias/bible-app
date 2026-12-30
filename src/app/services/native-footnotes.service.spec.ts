@@ -162,7 +162,9 @@ describe("NativeFootnotesService", () => {
   it("shows the notes with their references as links", () => {
     service.open([footnote], verse)
 
-    expect(bibleRef.extract).toHaveBeenCalledWith(text, "mat", 11)
+    expect(bibleRef.extract).toHaveBeenCalledWith(text, "mat", 11, {
+      chapterRuns: true,
+    })
     expect(shown()).toEqual({
       title: "Mateus 11,3",
       fontScale: 1,

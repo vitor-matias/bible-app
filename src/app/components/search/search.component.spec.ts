@@ -38,6 +38,7 @@ import type {
   SearchChrome,
 } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
+import { OfflineDataService } from "../../services/offline-data.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
 import { PodcastPlayerService } from "../../services/podcast-player.service"
 import {
@@ -161,9 +162,11 @@ describe("SearchComponent", () => {
     referenceService = createSpyObj("BibleReferenceService", [
       "extract",
       "asTyped",
+      "withWholeTitles",
       "tidyTyped",
     ])
     referenceService.asTyped.mockImplementation((query: string) => query)
+    referenceService.withWholeTitles.mockImplementation((text: string) => text)
     referenceService.tidyTyped.mockImplementation((query: string) => query)
     bookService = createSpyObj("BookService", [
       "findBook",
@@ -3978,7 +3981,7 @@ describe("SearchComponent", () => {
       expect(component.nothingStored).toBe(true)
       // A browser tab: only the installed app stores the Bible.
       expect(fixture.nativeElement.textContent).toContain(
-        "Para pesquisar sem ligação, instale a app.",
+        "A app instalada guarda-a para ler sem ligação.",
       )
     })
 
@@ -3995,10 +3998,33 @@ describe("SearchComponent", () => {
     })
 
     it("tells what search can still do before searching", () => {
+      vi.spyOn(
+        TestBed.inject(OfflineDataService),
+        "isBibleDownloaded",
+      ).mockReturnValue(true)
       fixture.detectChanges()
       expect(fixture.nativeElement.textContent).toContain(
         "Sem ligação: pode abrir referências",
       )
+    })
+
+    // A browser tab stores no book: only chapters read there open.
+    it("promises no more than chapters read, with no Bible stored", async () => {
+      fixture.detectChanges()
+      expect(fixture.nativeElement.textContent).toContain(
+        "alguns capítulos que já leu podem ainda abrir",
+      )
+      expect(fixture.nativeElement.textContent).not.toContain(
+        "procurar palavras",
+      )
+
+      offlineSearch.search.mockResolvedValue(null)
+      await component.onSearchSubmit("luz")
+      fixture.detectChanges()
+      expect(fixture.nativeElement.textContent).toContain(
+        "A app instalada guarda-a",
+      )
+      expect(fixture.nativeElement.textContent).not.toContain("Abra a app uma")
     })
 
     // «40 versículos com estas palavras» and «Sem ligação: …» stayed under
@@ -5749,9 +5775,11 @@ describe("SearchComponent in the iOS app", () => {
     const referenceService = createSpyObj("BibleReferenceService", [
       "extract",
       "asTyped",
+      "withWholeTitles",
       "tidyTyped",
     ])
     referenceService.asTyped.mockImplementation((query: string) => query)
+    referenceService.withWholeTitles.mockImplementation((text: string) => text)
     referenceService.tidyTyped.mockImplementation((query: string) => query)
     referenceService.extract.mockReturnValue([])
     bookService = Object.assign(

@@ -2804,6 +2804,68 @@ describe("BibleReaderComponent", () => {
       expect(component.pagedNav?.nextPage).toHaveBeenCalled()
     })
 
+    // Else a page turned during the slide asks for one chapter more.
+    it("holds page turns from a step until its chapter has landed", () => {
+      component.viewMode = "paged"
+      const pages = { holdTurns: vi.fn(), releaseTurns: vi.fn() }
+      component.pagedNav = pages as unknown as PagedNavigationDirective
+
+      component.goToNextChapter()
+
+      expect(pages.holdTurns).toHaveBeenCalled()
+      expect(pages.releaseTurns).not.toHaveBeenCalled()
+    })
+
+    // Its scroll runs 100 ms on: a tap by then holds turns for the next.
+    it("releases no turns held for a newer step", () => {
+      component.viewMode = "paged"
+      const pages = {
+        holdTurns: vi.fn(),
+        releaseTurns: vi.fn(),
+        releaseDrag: vi.fn(),
+        scrollToEnd: vi.fn(),
+        openAtStart: vi.fn(),
+      }
+      component.pagedNav = pages as unknown as PagedNavigationDirective
+      const scroll = vi.spyOn(
+        TestBed.inject(BibleReaderAnimationService),
+        "scrollToTop",
+      )
+      scroll.mockImplementation(() => {})
+
+      component.getChapter(2)
+      component.prepareChapterNavigation(true)
+      scroll.mock.lastCall?.[4]?.()
+
+      expect(pages.releaseTurns).not.toHaveBeenCalledWith(true)
+    })
+
+    // Held for good, the pages would not turn again.
+    it("drops held turns when the chapter doesn't come", async () => {
+      component.viewMode = "paged"
+      const pages = { holdTurns: vi.fn(), releaseTurns: vi.fn() }
+      component.pagedNav = pages as unknown as PagedNavigationDirective
+      routerSpy.navigate.mockResolvedValueOnce(false)
+
+      component.goToNextChapter()
+      await vi.waitFor(() =>
+        expect(pages.releaseTurns).toHaveBeenLastCalledWith(false),
+      )
+    })
+
+    it("drops held turns on a chapter opened at a verse", () => {
+      component.viewMode = "paged"
+      const pages = {
+        releaseTurns: vi.fn(),
+        releaseDrag: vi.fn(),
+      }
+      component.pagedNav = pages as unknown as PagedNavigationDirective
+
+      component.getChapter(1, { verse: 2 } as never)
+
+      expect(pages.releaseTurns).toHaveBeenLastCalledWith(false)
+    })
+
     it("onSwipeRight should go to prev chapter if scrolling mode", () => {
       component.chapterNumber = 2
       component.viewMode = "scrolling"
@@ -2993,6 +3055,7 @@ describe("BibleReaderComponent", () => {
         const pages = createSpyObj("PagedNavigationDirective", [
           "nextPage",
           "prevPage",
+          "holdTurns",
         ])
         // The last page: a turn on goes to the next chapter.
         pages.nextPage.mockImplementation(() => component.goToNextChapter())
@@ -3004,6 +3067,17 @@ describe("BibleReaderComponent", () => {
 
         press({})
         expect(routerSpy.navigate).toHaveBeenCalledTimes(1)
+      })
+
+      it("don't keep a held key's repeats while a chapter is on its way", () => {
+        component.viewMode = "paged"
+        const pages = { nextPage: vi.fn(), prevPage: vi.fn(), turnsHeld: true }
+        component.pagedNav = pages as unknown as PagedNavigationDirective
+
+        press({ repeat: true })
+        expect(pages.nextPage).not.toHaveBeenCalled()
+        press({})
+        expect(pages.nextPage).toHaveBeenCalledTimes(1)
       })
 
       it("leave a text field's caret alone", () => {
@@ -6117,9 +6191,16 @@ describe("BibleReaderComponent", () => {
       await open()
       preferencesServiceSpy.setLastBookId.mockClear()
       preferencesServiceSpy.setLastChapterNumber.mockClear()
+      // Literata arriving after the scroll moves it again, with a second event.
+      await document.fonts.ready
       vi.useFakeTimers()
+      // The browser sends `scroll` a frame later. Waited for with the clock still:
+      // one landing mid-advance restarted the rest, and nothing was noted.
+      const scrolled = new Promise((resolve) =>
+        drawer().addEventListener("scroll", resolve, { once: true }),
+      )
       verse(25).scrollIntoView({ block: "start" })
-      drawer().dispatchEvent(new Event("scroll"))
+      await scrolled
       await vi.advanceTimersByTimeAsync(PLACE_REST_MS)
 
       expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(25)
@@ -7171,6 +7252,7 @@ describe("BibleReaderComponent", () => {
         "scrollToEnd",
         "openAtStart",
         "releaseDrag",
+        "releaseTurns",
       ]) as unknown as PagedNavigationDirective
 
       apiServiceSpy.getChapter.mockReturnValue(
@@ -7191,6 +7273,7 @@ describe("BibleReaderComponent", () => {
       expect(capturedCallback).toBeDefined()
       if (capturedCallback) capturedCallback()
       expect(component.pagedNav?.scrollToEnd).toHaveBeenCalled()
+      expect(component.pagedNav?.releaseTurns).toHaveBeenLastCalledWith(true)
       expect(component.pagedNav?.openAtStart).not.toHaveBeenCalled()
     })
 
@@ -7203,6 +7286,8 @@ describe("BibleReaderComponent", () => {
         "scrollToEnd",
         "openAtStart",
         "releaseDrag",
+        "holdTurns",
+        "releaseTurns",
       ]) as unknown as PagedNavigationDirective
       apiServiceSpy.getChapter.mockReturnValue(
         of(mockChapter as unknown as Chapter),
@@ -7223,6 +7308,7 @@ describe("BibleReaderComponent", () => {
       capturedCallback?.()
       expect(component.pagedNav?.openAtStart).toHaveBeenCalled()
       expect(component.pagedNav?.scrollToEnd).not.toHaveBeenCalled()
+      expect(component.pagedNav?.releaseTurns).toHaveBeenLastCalledWith(true)
       expect(capturedAtStart).toBe(true)
     })
 
@@ -7234,6 +7320,7 @@ describe("BibleReaderComponent", () => {
         "scrollToEnd",
         "openAtStart",
         "releaseDrag",
+        "releaseTurns",
       ]) as unknown as PagedNavigationDirective
 
       apiServiceSpy.getChapter.mockReturnValue(
@@ -7254,6 +7341,7 @@ describe("BibleReaderComponent", () => {
       expect(capturedCallback).toBeDefined()
       if (capturedCallback) capturedCallback()
       expect(component.pagedNav?.openAtStart).toHaveBeenCalled()
+      expect(component.pagedNav?.releaseTurns).toHaveBeenLastCalledWith(true)
       expect(component.pagedNav?.scrollToEnd).not.toHaveBeenCalled()
     })
 

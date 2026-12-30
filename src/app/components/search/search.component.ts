@@ -41,6 +41,7 @@ import { Mais365Service } from "../../services/mais365.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { SearchFilter } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
+import { OfflineDataService } from "../../services/offline-data.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
 import { PodcastPlayerService } from "../../services/podcast-player.service"
 import {
@@ -52,9 +53,10 @@ import {
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
 import { type NextPassage, ToastService } from "../../services/toast.service"
+import { nothingStoredMessage } from "../../utils/nothing-stored"
 import { pageReloaded } from "../../utils/page-reloaded"
 import { passageLabel } from "../../utils/passage-label"
-import { isStandaloneApp, leftToTheBrowser } from "../../utils/platform"
+import { leftToTheBrowser } from "../../utils/platform"
 import {
   isAmbiguousPsalmNumber,
   PSALMS_BOOK_ID,
@@ -98,15 +100,6 @@ export const TYPING_PAUSE_MS = 1500
  * (KNN_MAX_RESULTS in the API), so its total is a cap, not a count.
  */
 export const SEARCH_RESULT_CAP = 100
-
-/**
- * Offline, before the Bible was ever stored on the device. Only the
- * installed app stores it: a browser tab promised a download it never makes.
- */
-const nothingStored = (): string =>
-  isStandaloneApp()
-    ? "Sem ligação, e a Bíblia ainda não está guardada neste dispositivo. Abra a app uma vez com ligação para a guardar."
-    : "Sem ligação. Para pesquisar sem ligação, instale a app."
 
 /** The server's search failed, and no Bible is stored to search instead. */
 const SEARCH_FAILED =
@@ -335,7 +328,7 @@ export class SearchComponent {
   readonly noSuchPassageMessage = NO_SUCH_PASSAGE
   /** Why it failed: no connection, or too many searches (HTTP 429). */
   searchFailedMessage = SEARCH_FAILED
-  readonly nothingStoredMessage = nothingStored()
+  readonly nothingStoredMessage = nothingStoredMessage()
   private observer: IntersectionObserver | null = null
 
   /**
@@ -385,6 +378,7 @@ export class SearchComponent {
   private readonly plan = inject(Mais365Service)
   private readonly network = inject(NetworkService)
   private readonly offlineSearch = inject(OfflineSearchService)
+  private readonly offlineData = inject(OfflineDataService)
   private readonly memory = inject(SearchMemoryService)
   private readonly toast = inject(ToastService)
   private readonly bottomSheet = inject(MatBottomSheet)
@@ -1148,14 +1142,16 @@ export class SearchComponent {
       // pair. With the pair itself: a lone unknown piece before it is only
       // dropped when there is another to read.
       const before = paired.at(-1)
-      const upTo = this.referenceService.asTyped(
-        [
-          ...rewritten.slice(since),
-          ` ${pairedReference({ ...pair, rest: "" }, book.abrv)}`,
-        ]
-          .join(";")
-          .trim(),
-        [],
+      const upTo = this.referenceService.withWholeTitles(
+        this.referenceService.asTyped(
+          [
+            ...rewritten.slice(since),
+            ` ${pairedReference({ ...pair, rest: "" }, book.abrv)}`,
+          ]
+            .join(";")
+            .trim(),
+          [],
+        ),
       )
       paired.push({
         psalm: pair.psalm,
@@ -1172,7 +1168,9 @@ export class SearchComponent {
       rewritten.push((i ? " " : "") + named)
     }
     const unpaired = rewritten.join(";")
-    const text = this.referenceService.asTyped(unpaired, unread)
+    const text = this.referenceService.withWholeTitles(
+      this.referenceService.asTyped(unpaired, unread),
+    )
     const references = this.referenceService.extract(text)
 
     let target: PassageTarget | null = null
@@ -1923,6 +1921,13 @@ export class SearchComponent {
     return this.totalResults === 1
       ? "1 resultado"
       : `${this.totalResults} resultados`
+  }
+
+  /** What still works offline, before anything is searched. */
+  get offlineHint(): string {
+    return this.offlineData.isBibleDownloaded()
+      ? "Sem ligação: pode abrir referências, como Jo 3,16, e procurar palavras no texto guardado neste dispositivo."
+      : "Sem ligação: a Bíblia não está guardada neste dispositivo; alguns capítulos que já leu podem ainda abrir."
   }
 
   /** Why the results are a word search, under their heading. */

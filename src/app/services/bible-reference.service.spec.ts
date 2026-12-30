@@ -87,6 +87,22 @@ describe("BibleReferenceService", () => {
     expect(service.tidyTyped(typed)).toBe(tidied)
   })
 
+  // "0,75" in Êxodo 25,10's note opened the book's introduction.
+  it.each([
+    "A Arca tinha 1,25m de comprimento por 0,75 m de largura e de altura.",
+    "são uns 6,5kg e 4,5 litros",
+    "um quilo (=327,4 gramas); de água (= 1,012 litro)",
+    "pesa 48,272 kg e 16,37 g",
+  ])("reads no citation in the measurements of «%s»", (note) => {
+    expect(service.extract(note, "exo", 25)).toEqual([])
+  })
+
+  it("still reads a citation before a word that begins like a unit", () => {
+    expect(
+      service.extract("como 4,17 lê, e 14,1 grego", "exo", 25).length,
+    ).toBe(2)
+  })
+
   describe("whole-chapter ranges", () => {
     const RUNS = { chapterRuns: true }
 

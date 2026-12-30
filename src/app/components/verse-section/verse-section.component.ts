@@ -14,6 +14,7 @@ import {
 } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
 import { ToastService } from "../../services/toast.service"
+import { splitReference } from "../../utils/verse-ref"
 import {
   computeParsedReferences,
   getVerseQueryParams,
@@ -46,6 +47,7 @@ export class VerseSectionComponent implements OnChanges {
 
   private readonly toast = inject(ToastService)
 
+  protected readonly splitReference = splitReference
   /** Pre-computed parsed references keyed by text index */
   parsedReferences: Map<number, (string | BibleReference)[]> = new Map()
 

@@ -960,6 +960,69 @@ describe("VerseSectionComponent", () => {
     })
   })
 
+  // 1 Mac 4 at 235% on a 320px phone: the link's last digit was cut off.
+  it("wraps a reference longer than the line at the largest text sizes", () => {
+    mockBibleRef.extract.mockReturnValue([
+      {
+        match: "2 Mac 8,23-29.34-36",
+        book: "2mac",
+        chapter: 8,
+        verses: [{ type: "single", verse: 23 }],
+      } as BibleReference,
+    ])
+    const host = fixture.nativeElement as HTMLElement
+    const container = document.createElement("div")
+    container.className = "text-container large-text"
+    const block = document.createElement("div")
+    block.className = "bookBlock"
+    block.style.cssText = "width: 280px; font-size: 40px"
+    container.append(block)
+    host.before(container)
+    block.append(host)
+
+    fixture.componentRef.setInput("changeLine", false)
+    fixture.componentRef.setInput("besideChapterNumber", false)
+    setData(
+      fixture,
+      makeVerse({
+        text: [{ type: "references", text: "(2 Mac 8,23-29.34-36)" }],
+      }),
+    )
+    fixture.detectChanges()
+    const right = block.getBoundingClientRect().right
+    const link = host.querySelector("a") as Element
+    // Text before the link on its line, as long as the loop says.
+    const spacer = document.createElement("span")
+    spacer.style.display = "inline-block"
+    link.before(spacer)
+    const range = document.createRange()
+    // Wherever on a line the reference starts.
+    const found: { spacer: number; lines: number; over: number }[] = []
+    for (let width = 0; width <= 270; width += 10) {
+      spacer.style.width = `${width}px`
+      // Up to the first verse: "2", "Mac" and "8,23".
+      const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT)
+      const words: DOMRect[] = []
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent ?? ""
+        if (!text.trim()) continue
+        range.selectNodeContents(node)
+        words.push(range.getClientRects()[0])
+        if (text.includes(",")) break
+      }
+      found.push({
+        spacer: width,
+        lines: new Set(words.map((word) => Math.round(word.top))).size,
+        over: Math.max(
+          ...[...link.getClientRects()].map((r) => r.right - right),
+        ),
+      })
+    }
+    container.replaceWith(host)
+
+    expect(found.filter((at) => at.lines !== 1 || at.over > 1)).toEqual([])
+  })
+
   describe("showReturnSnackbar", () => {
     it("offers the way back to this verse", () => {
       const verse = makeVerse({ chapterNumber: 3, number: 5 })

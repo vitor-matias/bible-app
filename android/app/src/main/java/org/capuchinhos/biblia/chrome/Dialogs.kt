@@ -37,7 +37,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +54,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -323,11 +325,12 @@ internal fun pageFit(full: Int, compact: Int, available: Int): PageFit = when {
 /**
  * Lays [content] out at the roomiest size that fits the height it is given,
  * by measuring each variant unbounded; only when even the compact one
- * doesn't fit does it scroll, with a rule at the foot while more lies below.
+ * doesn't fit does it scroll, its foot fading while more lies below.
  */
 @Composable
 private fun FitPage(modifier: Modifier, content: @Composable (compact: Boolean) -> Unit) {
     val scrollState = rememberScrollState()
+    val surface = MaterialTheme.colorScheme.surface
     SubcomposeLayout(modifier) { constraints ->
         val unbounded = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
         fun heightOf(id: String, compact: Boolean) =
@@ -337,12 +340,22 @@ private fun FitPage(modifier: Modifier, content: @Composable (compact: Boolean) 
             when (fit) {
                 PageFit.Full -> content(false)
                 PageFit.Compact -> content(true)
-                PageFit.Scroll -> Box {
-                    Box(Modifier.verticalScroll(scrollState)) { content(true) }
-                    if (scrollState.canScrollForward) {
-                        HorizontalDivider(Modifier.align(Alignment.BottomCenter))
-                    }
-                }
+                PageFit.Scroll -> Box(
+                    Modifier
+                        // Ahead of the scroll, so drawn over the window, not the content.
+                        .drawWithContent {
+                            drawContent()
+                            val height = footFade(scrollState.maxValue - scrollState.value, 48.dp.toPx())
+                            if (height > 0f) {
+                                val top = size.height - height
+                                drawRect(
+                                    Brush.verticalGradient(listOf(Color.Transparent, surface), startY = top, endY = size.height),
+                                    topLeft = Offset(0f, top),
+                                )
+                            }
+                        }
+                        .verticalScroll(scrollState),
+                ) { content(true) }
             }
         }.map { it.measure(constraints.copy(minHeight = 0)) }
         layout(constraints.maxWidth, constraints.maxHeight) {
@@ -407,6 +420,9 @@ private fun OnboardingPage(step: OnboardingStep, chrome: ChromeController) {
         }
     }
 }
+
+/** How tall a page's foot fades: as much as is left to scroll, up to [full]. */
+internal fun footFade(scrollLeft: Int, full: Float): Float = minOf(scrollLeft.toFloat(), full)
 
 /** The bar buttons an onboarding page can name (OnboardingStep.highlight). */
 private val BAR_BUTTONS = setOf("passage", "search", "text")

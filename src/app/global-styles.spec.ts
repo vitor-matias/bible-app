@@ -339,6 +339,37 @@ describe("global styles", () => {
     host.remove()
   })
 
+  // 740x360 at 235%: a page held one line of text.
+  describe("a paged chapter on a phone", () => {
+    let reader: HTMLElement
+
+    beforeEach(() => {
+      reader = document.createElement("bible-reader")
+      reader.innerHTML =
+        '<div><div class="paged-view-container"></div><div class="copyright-footer fixed-footer"></div><button class="floating-nav-button next-chapter"></button></div>'
+      document.body.append(reader)
+    })
+
+    afterEach(async () => {
+      reader.remove()
+      await page.viewport(800, 600)
+    })
+
+    const footerMargin = () =>
+      getComputedStyle(reader.querySelector(".fixed-footer") as Element)
+        .marginLeft
+
+    it("puts the copyright between the arrows when on its side", async () => {
+      await page.viewport(740, 360)
+      expect(footerMargin()).toBe("72px")
+    })
+
+    it("leaves an upright phone's as it was", async () => {
+      await page.viewport(390, 480)
+      expect(footerMargin()).not.toBe("72px")
+    })
+  })
+
   describe("the reader's chapter arrows", () => {
     let reader: HTMLElement
     let arrow: HTMLAnchorElement

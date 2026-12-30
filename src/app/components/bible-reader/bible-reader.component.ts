@@ -1360,8 +1360,10 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.isNavigatingBackwards = !forwards
     this.landAtStart = false
     this.slideTo = { bookId: this.book.id, chapter: target }
+    this.stepCount++
     // A tap during the slide goes on from there.
     this.rebuildChapterLinks()
+    this.pagedNav?.holdTurns()
   }
 
   /** Where a step goes on from: the chapter on its way, else the one shown. */
@@ -1504,6 +1506,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   /** The chapter the slide under way heads for, and its book. */
   private slideTo?: { bookId: Book["id"]; chapter: Chapter["number"] }
+
+  /** Counts the steps, so a passed one's scroll releases no held turns. */
+  private stepCount = 0
   /**
    * The slide-out under way or done, which a later step's load waits on too;
    * until a chapter is shown, or the load fails.
@@ -1587,6 +1592,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.isNavigatingForwards = false
     this.isNavigatingBackwards = false
     this.slideTo = undefined
+    this.pagedNav?.releaseTurns(false)
     // They were built past the chapter that was on its way.
     this.rebuildChapterLinks()
     this.cdr.markForCheck()
@@ -2064,19 +2070,27 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.cdr.detectChanges()
     this.arrowWatch?.chapterShown()
 
+    // Only a chapter opened at an end of it has pages left to turn.
+    if (verseStart || resumeVerse !== undefined || alreadyShown) {
+      this.pagedNav?.releaseTurns(false)
+    }
+
     if (verseStart) {
       this.scrollToVerse(verseStart, verseEnd, highlight)
     } else if (resumeVerse !== undefined) {
       this.resumeAt(resumeVerse)
     } else if (!alreadyShown) {
+      const step = ++this.stepCount
       this.animationService.scrollToTop(
         this.scrollHost,
         this.bookContainer?.nativeElement,
         this.effectiveViewMode,
         startAtBottom,
-        atEnd
-          ? () => this.pagedNav?.scrollToEnd()
-          : () => this.pagedNav?.openAtStart(),
+        () => {
+          if (atEnd) this.pagedNav?.scrollToEnd()
+          else this.pagedNav?.openAtStart()
+          if (step === this.stepCount) this.pagedNav?.releaseTurns(true)
+        },
         !atEnd,
       )
     }
@@ -2756,6 +2770,8 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         return
       }
       event.preventDefault()
+      // A held key's repeats aren't kept: replayed, they would pass chapters.
+      if (event.repeat && this.pagedNav?.turnsHeld) return
       step < 0 ? this.pagedNav?.prevPage() : this.pagedNav?.nextPage()
     } finally {
       this.keyRepeating = false
