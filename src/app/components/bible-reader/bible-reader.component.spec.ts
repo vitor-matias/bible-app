@@ -3192,6 +3192,23 @@ describe("BibleReaderComponent", () => {
         },
       )
 
+      // The fixed notice ran to the screen's edges, past the text's margin.
+      it("keep the notice's words off the screen's sides", () => {
+        pagedAt(390)
+        const notice = (fixture.nativeElement as HTMLElement).querySelector(
+          ".fixed-footer .copyright-details",
+        ) as HTMLElement
+        const words = document.createRange()
+        words.selectNodeContents(notice)
+        const screen = (
+          notice.parentElement as HTMLElement
+        ).getBoundingClientRect()
+        for (const line of Array.from(words.getClientRects())) {
+          expect(line.left - screen.left).toBeGreaterThanOrEqual(16)
+          expect(screen.right - line.right).toBeGreaterThanOrEqual(16)
+        }
+      })
+
       it("keep only the footer's room in the apps, which draw no arrows", () => {
         document.body.classList.add("native-chrome")
         try {
