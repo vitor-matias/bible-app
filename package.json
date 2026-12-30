@@ -54,7 +54,7 @@
     "@angular/build": "^22.3.1",
     "@angular/cli": "^22.3.1",
     "@angular/compiler-cli": "^22.3.4",
-    "@biomejs/biome": "^2.6.10",
+    "@biomejs/biome": "^2.6.12",
     "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^9.1.1",
     "@playwright/test": "^1.66.1",
