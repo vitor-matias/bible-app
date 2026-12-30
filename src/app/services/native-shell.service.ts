@@ -1,38 +1,51 @@
 import { DOCUMENT } from "@angular/common"
-import { afterNextRender, Injectable, Injector, inject } from "@angular/core"
+import {
+  ApplicationRef,
+  afterNextRender,
+  Injectable,
+  Injector,
+  inject,
+} from "@angular/core"
 import { NavigationEnd, Router } from "@angular/router"
 import { Capacitor, SystemBarsStyle, SystemBarType } from "@capacitor/core"
 import { filter, take } from "rxjs"
-import { SPLASH_SCREEN_PLUGIN, SYSTEM_BARS_PLUGIN } from "../tokens"
+import { NATIVE_CHROME_PLUGIN, SYSTEM_BARS_PLUGIN } from "../tokens"
 import { LiveUpdateService } from "./live-update.service"
 import { NativeChromeService } from "./native-chrome.service"
+import { SplashService } from "./splash.service"
 
 /** Longest the splash may stay up if the first navigation never completes. */
 export const SPLASH_MAX_MS = 4000
 
+/** Longest it then waits for the page's text, on a slow or absent network. */
+export const SPLASH_CONTENT_MAX_MS = 1500
+
 /**
  * Native-shell setup that has no web equivalent: platform classes for
  * platform-specific styling, system bar icon styles, hiding the splash
- * screen once the first page has rendered (capacitor.config.ts sets
- * `launchAutoHide: false`), and live updates of the web bundle. Keep native-only behaviour here so the rest of the
- * app stays platform-agnostic.
+ * screen (SplashView.swift, SplashView.kt) once the first page has its text,
+ * and live updates of the web bundle. Keep native-only behaviour here so the
+ * rest of the app stays platform-agnostic.
  */
 @Injectable({
   providedIn: "root",
 })
 export class NativeShellService {
+  private readonly appRef = inject(ApplicationRef)
   private readonly document = inject(DOCUMENT)
   private readonly injector = inject(Injector)
   private readonly router = inject(Router)
-  private readonly splashScreen = inject(SPLASH_SCREEN_PLUGIN)
+  private readonly shell = inject(NATIVE_CHROME_PLUGIN)
   private readonly systemBars = inject(SYSTEM_BARS_PLUGIN)
   private readonly liveUpdate = inject(LiveUpdateService)
   private readonly nativeChrome = inject(NativeChromeService)
+  private readonly splash = inject(SplashService)
   private splashHidden = false
 
   init(): void {
     if (!Capacitor.isNativePlatform()) return
 
+    this.splash.shown()
     this.document.body.classList.add(
       "native-app",
       `platform-${Capacitor.getPlatform()}`,
@@ -57,7 +70,15 @@ export class NativeShellService {
       )
       .subscribe(() => {
         // Wait a frame so the page has painted before the splash fades out.
-        requestAnimationFrame(() => this.hideSplash())
+        const hide = () => requestAnimationFrame(() => this.hideSplash())
+        // Navigation ends on an empty page; the app is stable once the
+        // chapter's request and drawing are done. The bars' room pushes the
+        // text down, so they come first too.
+        Promise.all([
+          this.appRef.whenStable(),
+          this.nativeChrome.barsPlaced,
+        ]).then(hide)
+        setTimeout(hide, SPLASH_CONTENT_MAX_MS)
         // The routed page rendered, so this bundle works. Not on the splash
         // timeout below: a live-update bundle that never renders must roll back.
         afterNextRender(() => void this.liveUpdate.readyAndCheck(), {
@@ -65,7 +86,7 @@ export class NativeShellService {
         })
       })
     // Never strand the user behind the splash.
-    setTimeout(() => this.hideSplash(), SPLASH_MAX_MS)
+    setTimeout(() => this.hideSplash(true), SPLASH_MAX_MS)
   }
 
   /**
@@ -133,15 +154,20 @@ export class NativeShellService {
     this.systemBars.setStyle({ bar, style }).catch(() => {})
   }
 
-  private hideSplash(): void {
+  /** The shell answers once the splash is gone. */
+  private hideSplash(last = false): void {
     if (this.splashHidden) return
     // Only a successful hide counts, so the timeout fallback can retry a
     // rejected first attempt instead of leaving the splash up.
-    this.splashScreen.hide().then(
+    this.shell.hideSplash().then(
       () => {
         this.splashHidden = true
+        this.splash.gone()
       },
-      () => {},
+      () => {
+        // Nothing is left to say it is gone: what waits must not wait forever.
+        if (last) this.splash.gone()
+      },
     )
   }
 }

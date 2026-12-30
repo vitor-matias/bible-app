@@ -5,6 +5,7 @@ import { MatDialog } from "@angular/material/dialog"
 import { MatSnackBar } from "@angular/material/snack-bar"
 import { SwUpdate, type VersionEvent } from "@angular/service-worker"
 import { Subject } from "rxjs"
+import { SplashService } from "./splash.service"
 import {
   UPDATE_PROMPT_DURATION_MS,
   UPDATE_RETRY_MS,
@@ -79,6 +80,20 @@ describe("UpdatePromptService", () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(swUpdate.activateUpdate).toHaveBeenCalled()
     expect(doc.location.reload).toHaveBeenCalled()
+  })
+
+  it("waits for the installed website's splash to go", async () => {
+    const showing = vi
+      .spyOn(TestBed.inject(SplashService), "showing", "get")
+      .mockReturnValue(true)
+    start()
+    versionUpdates.next(ready)
+    await vi.advanceTimersByTimeAsync(UPDATE_RETRY_MS)
+    expect(snackBar.open).not.toHaveBeenCalled()
+
+    showing.mockReturnValue(false)
+    await vi.advanceTimersByTimeAsync(UPDATE_RETRY_MS)
+    expect(snackBar.open).toHaveBeenCalledOnce()
   })
 
   it("waits for the dialog, sheet and message on screen to go", async () => {

@@ -4,19 +4,83 @@
     <dependencies>
         <deployment identifier="iOS"/>
         <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="17105"/>
-        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
     <scenes>
-        <!--View Controller-->
+        <!--The app icon's landscape, which SplashView.swift keeps up until the page is ready: the hidden stage is the drawing's safe area, x 0 to 180 and y 45 to 345, and the spacers place each part in it.-->
         <scene sceneID="EHf-IW-A2E">
             <objects>
                 <viewController id="01J-lp-oVM" sceneMemberID="viewController">
-                    <imageView key="view" userInteractionEnabled="NO" contentMode="scaleAspectFill" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="Splash" id="snD-IY-ifK">
+                    <view key="view" contentMode="scaleToFill" id="snD-IY-ifK">
                         <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
-                    </imageView>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="sTg-aa-000">
+                                <rect key="frame" x="0.0" y="0.0" width="10" height="10"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="dSc-sp-001">
+                                <rect key="frame" x="0.0" y="0.0" width="10" height="10"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="hLs-sp-003">
+                                <rect key="frame" x="0.0" y="0.0" width="10" height="10"/>
+                            </view>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="bOk-sp-004">
+                                <rect key="frame" x="0.0" y="0.0" width="10" height="10"/>
+                            </view>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleToFill" image="SplashDisc" translatesAutoresizingMaskIntoConstraints="NO" id="dSc-aa-001">
+                                <rect key="frame" x="0.0" y="0.0" width="10" height="10"/>
+                            </imageView>
+                            <view userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="gRd-aa-002">
+                                <rect key="frame" x="0.0" y="0.0" width="10" height="10"/>
+                                <color key="backgroundColor" name="SplashHills"/>
+                            </view>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleToFill" image="SplashHillsTop" translatesAutoresizingMaskIntoConstraints="NO" id="hLs-aa-003">
+                                <rect key="frame" x="0.0" y="0.0" width="10" height="10"/>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleToFill" image="SplashBook" translatesAutoresizingMaskIntoConstraints="NO" id="bOk-aa-004">
+                                <rect key="frame" x="0.0" y="0.0" width="10" height="10"/>
+                            </imageView>
+                        </subviews>
+                        <color key="backgroundColor" name="SplashSky"/>
+                        <constraints>
+                            <constraint firstItem="sTg-aa-000" firstAttribute="centerX" secondItem="snD-IY-ifK" secondAttribute="centerX" id="k01-aa-001"/>
+                            <constraint firstItem="sTg-aa-000" firstAttribute="centerY" secondItem="snD-IY-ifK" secondAttribute="centerY" id="k02-aa-001"/>
+                            <constraint firstItem="sTg-aa-000" firstAttribute="height" secondItem="sTg-aa-000" secondAttribute="width" multiplier="5:3" id="k03-aa-001"/>
+                            <constraint firstItem="sTg-aa-000" firstAttribute="width" relation="lessThanOrEqual" secondItem="snD-IY-ifK" secondAttribute="width" id="k04-aa-001"/>
+                            <constraint firstItem="sTg-aa-000" firstAttribute="height" relation="lessThanOrEqual" secondItem="snD-IY-ifK" secondAttribute="height" id="k05-aa-001"/>
+                            <constraint firstItem="sTg-aa-000" firstAttribute="width" secondItem="snD-IY-ifK" secondAttribute="width" priority="900" id="k06-aa-001"/>
+                            <constraint firstItem="sTg-aa-000" firstAttribute="height" secondItem="snD-IY-ifK" secondAttribute="height" priority="800" id="k07-aa-001"/>
+                            <constraint firstItem="dSc-sp-001" firstAttribute="left" secondItem="sTg-aa-000" secondAttribute="left" id="k08-aa-001"/>
+                            <constraint firstItem="dSc-sp-001" firstAttribute="top" secondItem="sTg-aa-000" secondAttribute="top" id="k09-aa-001"/>
+                            <constraint firstItem="dSc-sp-001" firstAttribute="width" secondItem="sTg-aa-000" secondAttribute="width" multiplier="0.83333" id="k10-aa-001"/>
+                            <constraint firstItem="dSc-sp-001" firstAttribute="height" secondItem="sTg-aa-000" secondAttribute="height" multiplier="0.2" id="k11-aa-001"/>
+                            <constraint firstItem="dSc-aa-001" firstAttribute="centerX" secondItem="dSc-sp-001" secondAttribute="right" id="k12-aa-001"/>
+                            <constraint firstItem="dSc-aa-001" firstAttribute="top" secondItem="dSc-sp-001" secondAttribute="bottom" id="k13-aa-001"/>
+                            <constraint firstItem="dSc-aa-001" firstAttribute="width" secondItem="sTg-aa-000" secondAttribute="width" multiplier="0.6" id="k14-aa-001"/>
+                            <constraint firstItem="dSc-aa-001" firstAttribute="height" secondItem="sTg-aa-000" secondAttribute="height" multiplier="0.36" id="k15-aa-001"/>
+                            <constraint firstItem="hLs-sp-003" firstAttribute="left" secondItem="sTg-aa-000" secondAttribute="left" id="k16-aa-001"/>
+                            <constraint firstItem="hLs-sp-003" firstAttribute="top" secondItem="sTg-aa-000" secondAttribute="top" id="k17-aa-001"/>
+                            <constraint firstItem="hLs-sp-003" firstAttribute="width" secondItem="sTg-aa-000" secondAttribute="width" multiplier="0.5" id="k18-aa-001"/>
+                            <constraint firstItem="hLs-sp-003" firstAttribute="height" secondItem="sTg-aa-000" secondAttribute="height" multiplier="0.48333" id="k19-aa-001"/>
+                            <constraint firstItem="hLs-aa-003" firstAttribute="centerX" secondItem="hLs-sp-003" secondAttribute="right" id="k20-aa-001"/>
+                            <constraint firstItem="hLs-aa-003" firstAttribute="top" secondItem="hLs-sp-003" secondAttribute="bottom" id="k21-aa-001"/>
+                            <constraint firstItem="hLs-aa-003" firstAttribute="width" secondItem="sTg-aa-000" secondAttribute="width" multiplier="3.66667" id="k22-aa-001"/>
+                            <constraint firstItem="hLs-aa-003" firstAttribute="height" secondItem="sTg-aa-000" secondAttribute="height" multiplier="0.2" id="k23-aa-001"/>
+                            <constraint firstItem="bOk-sp-004" firstAttribute="left" secondItem="sTg-aa-000" secondAttribute="left" id="k24-aa-001"/>
+                            <constraint firstItem="bOk-sp-004" firstAttribute="top" secondItem="sTg-aa-000" secondAttribute="top" id="k25-aa-001"/>
+                            <constraint firstItem="bOk-sp-004" firstAttribute="width" secondItem="sTg-aa-000" secondAttribute="width" multiplier="0.5" id="k26-aa-001"/>
+                            <constraint firstItem="bOk-sp-004" firstAttribute="height" secondItem="sTg-aa-000" secondAttribute="height" multiplier="0.33" id="k27-aa-001"/>
+                            <constraint firstItem="bOk-aa-004" firstAttribute="centerX" secondItem="bOk-sp-004" secondAttribute="right" id="k28-aa-001"/>
+                            <constraint firstItem="bOk-aa-004" firstAttribute="top" secondItem="bOk-sp-004" secondAttribute="bottom" id="k29-aa-001"/>
+                            <constraint firstItem="bOk-aa-004" firstAttribute="width" secondItem="sTg-aa-000" secondAttribute="width" multiplier="0.60002" id="k30-aa-001"/>
+                            <constraint firstItem="bOk-aa-004" firstAttribute="height" secondItem="sTg-aa-000" secondAttribute="height" multiplier="0.37072" id="k31-aa-001"/>
+                            <constraint firstItem="gRd-aa-002" firstAttribute="left" secondItem="snD-IY-ifK" secondAttribute="left" id="k32-aa-001"/>
+                            <constraint firstItem="gRd-aa-002" firstAttribute="right" secondItem="snD-IY-ifK" secondAttribute="right" id="k33-aa-001"/>
+                            <constraint firstItem="gRd-aa-002" firstAttribute="top" secondItem="hLs-aa-003" secondAttribute="bottom" constant="-1" id="k34-aa-001"/>
+                            <constraint firstItem="gRd-aa-002" firstAttribute="bottom" secondItem="snD-IY-ifK" secondAttribute="bottom" id="k35-aa-001"/>
+                        </constraints>
+                    </view>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
             </objects>
@@ -24,9 +88,10 @@
         </scene>
     </scenes>
     <resources>
-        <image name="Splash" width="1366" height="1366"/>
-        <systemColor name="systemBackgroundColor">
-            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
-        </systemColor>
+        <image name="SplashBook" width="370" height="381"/>
+        <image name="SplashDisc" width="400" height="400"/>
+        <image name="SplashHillsTop" width="1320" height="120"/>
+        <namedColor name="SplashSky"><color red="0.682" green="0.788" blue="0.847" alpha="1" colorSpace="custom" customColorSpace="sRGB"/></namedColor>
+        <namedColor name="SplashHills"><color red="0.984" green="0.753" blue="0.165" alpha="1" colorSpace="custom" customColorSpace="sRGB"/></namedColor>
     </resources>
 </document>

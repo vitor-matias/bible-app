@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo, 148 of the 288 dp the system draws an icon at: its corners stay inside the circle it crops to. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/onboarding_logo"
+    android:inset="24.3%" />

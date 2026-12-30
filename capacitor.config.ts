@@ -28,14 +28,6 @@ const config: CapacitorConfig = {
       autoBlockRolledBackBundles: true,
       autoDeleteBundles: true,
     },
-    SplashScreen: {
-      // NativeShellService hides it once the first page has rendered.
-      launchAutoHide: false,
-      // Capacitor 9 dropped the fade to 0 by default.
-      launchFadeOutDuration: 200,
-      backgroundColor: "#ffffff",
-      showSpinner: false,
-    },
     // Status/navigation bar icon styles are set at runtime (AppComponent and
     // ThemeService via SystemBars): the toolbar is always brown while the
     // navigation bar follows the in-app theme, which one static style cannot
