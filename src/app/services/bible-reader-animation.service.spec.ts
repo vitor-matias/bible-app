@@ -242,6 +242,35 @@ describe("BibleReaderAnimationService", () => {
       expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(false)
     })
 
+    it("keeps a verse marked again under the splash for its whole time", async () => {
+      const splash = TestBed.inject(SplashService)
+      const waiting: (() => void)[] = []
+      const showing = vi.spyOn(splash, "showing", "get").mockReturnValue(true)
+      vi.spyOn(splash, "whenGone").mockImplementation((action) => {
+        waiting.push(action)
+      })
+      const bookBlock = document.createElement("div")
+      const verses = ["1", "2"].map((id) => {
+        const verse = document.createElement("div")
+        verse.id = id
+        bookBlock.appendChild(verse)
+        vi.spyOn(verse, "scrollIntoView").mockReturnValue(undefined)
+        return verse
+      })
+      const marked = () =>
+        verses.map((verse) => verse.classList.contains(HIGHLIGHT_CLASS))
+
+      service.scrollToVerseElement(bookBlock, undefined, 2, 2, true, false)
+      await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS)
+      service.scrollToVerseElement(bookBlock, undefined, 1, 2, true, false)
+      await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS)
+
+      showing.mockReturnValue(false)
+      for (const gone of waiting) gone()
+      await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS)
+      expect(marked()).toEqual([true, true])
+    })
+
     it("should find verse elements and scroll to them", async () => {
       const bookBlock = document.createElement("div")
       const verse1 = document.createElement("div")

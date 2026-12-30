@@ -88,14 +88,6 @@ export class AppComponent implements OnInit, OnDestroy {
     if (typeof window === "undefined") return
     this.stopDroppingTaps = dropStrayDoubleTaps(document)
 
-    if (isStandaloneApp()) {
-      // After the book list: on a slow connection, the Bible's download
-      // queued ahead of it and the list timed out (books unavailable).
-      this.bookService.books$
-        .pipe(take(1))
-        .subscribe(() => this.offlineDataService.preloadAllBooksAndChapters())
-    }
-
     void this.trackAppOpenEvent()
     this.handleShareTarget()
     this.setupNativeListeners()
@@ -103,6 +95,18 @@ export class AppComponent implements OnInit, OnDestroy {
     this.nativeShell.init()
     // Before what opens by itself asks whether the splash is up.
     this.webSplash.init()
+    if (isStandaloneApp()) {
+      // After the book list: on a slow connection, the Bible's download
+      // queued ahead of it and the list timed out (books unavailable).
+      // And after the splash, which waits for the requests under way.
+      this.bookService.books$
+        .pipe(take(1))
+        .subscribe(() =>
+          this.splash.whenGone(
+            () => void this.offlineDataService.preloadAllBooksAndChapters(),
+          ),
+        )
+    }
     this.notesSync.init()
     this.onboardingService.showOnFirstLaunch()
     this.appPromo.scheduleOnce()

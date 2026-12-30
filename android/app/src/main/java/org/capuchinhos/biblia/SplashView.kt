@@ -146,6 +146,7 @@ class SplashView private constructor(context: Context, scene: JSONObject) : View
     }
 
     private var leaving = false
+    private var fading = false
     private val gone = mutableListOf<() -> Unit>()
 
     /** For how long the scene is seen at least. */
@@ -158,6 +159,7 @@ class SplashView private constructor(context: Context, scene: JSONObject) : View
             postDelayed(::leave, left.coerceAtLeast(16))
             return
         }
+        fading = true
         uncover()
         animate().alpha(0f).setDuration(FADE_MS)
             .withEndAction {
@@ -387,6 +389,8 @@ class SplashView private constructor(context: Context, scene: JSONObject) : View
                 ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
             )
             system.setOnExitAnimationListener { provider ->
+                // Too late: the splash is on its way out, or gone.
+                if (splash.fading) return@setOnExitAnimationListener provider.remove()
                 splash.alpha = 0f
                 splash.system = provider
                 splash.handOver()
