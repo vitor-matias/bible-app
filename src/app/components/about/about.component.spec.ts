@@ -157,5 +157,21 @@ describe("AboutComponent", () => {
       expect(style.backgroundColor).toBe(themeColor("--accent"))
       expect(style.color).toBe(themeColor("--on-accent"))
     })
+
+    it("shows it white with black in the dark theme, as the native buttons", () => {
+      const link = (fixture.nativeElement as HTMLElement).querySelector(
+        ".read-online a",
+      ) as HTMLElement
+      document.body.classList.add("platform-ios")
+      try {
+        inLook({ dark: true, native: true }, () => {
+          const style = getComputedStyle(link)
+          expect(style.backgroundColor).toBe("rgb(245, 245, 245)")
+          expect(style.color).toBe("rgb(0, 0, 0)")
+        })
+      } finally {
+        document.body.classList.remove("platform-ios")
+      }
+    })
   })
 })
