@@ -58,6 +58,228 @@ Rm 16,1 Cor 16,2 Cor 13,Gl 6,Ef 6,Fl 4,Cl 4,1 Ts 5,2 Ts 3,1 Tm 6,2 Tm 4,Tt 3,Flm
     })
 
 describe("PastoralIndexComponent", () => {
+  // The page keeps its filter with the history entry.
+  beforeEach(() => history.replaceState(null, ""))
+
+  // Back from the search, or a citation, the list was at the letter A again.
+  describe("Back to the list on the website", () => {
+    const address = location.href
+    beforeEach(() => history.replaceState({ appDepth: 1 }, "", "/indice"))
+    afterEach(() => {
+      history.replaceState(null, "", address)
+      window.scrollTo({ top: 0, behavior: "instant" })
+    })
+    const leave = (trigger: "imperative" | "popstate") =>
+      (TestBed.inject(Router).events as Subject<unknown>).next(
+        new NavigationStart(1, "/search", trigger),
+      )
+
+    // It came back unfiltered, at A, the theme searched for far down.
+    it("keeps the filter with the entry", async () => {
+      const first = await open()
+      first.componentInstance.filter("amor")
+      await first.whenStable()
+
+      TestBed.resetTestingModule()
+      const again = await open()
+      expect(again.componentInstance.query()).toBe("amor")
+    })
+
+    // Back over a cross-reference keeps the component: nothing read the entry.
+    it("filters as the entry stepped to had it, and clears it too", async () => {
+      const page = (await open()).componentInstance
+      const step = (state: object) => {
+        history.replaceState(state, "")
+        window.dispatchEvent(new PopStateEvent("popstate"))
+      }
+
+      step({ appDepth: 1, indexFilter: "amor" })
+      expect(page.query()).toBe("amor")
+      step({ appDepth: 2 })
+      expect(page.query()).toBe("")
+
+      page.filter("amor")
+      TestBed.tick()
+      page.filter("")
+      TestBed.tick()
+      expect(history.state.indexFilter).toBe("")
+    })
+
+    // The apps' field would be closed over a filtered list.
+    it("keeps no filter with the entry in the apps", async () => {
+      const page = (await open(undefined, true)).componentInstance
+      page.filter("amor")
+      TestBed.tick()
+      expect(history.state?.indexFilter).toBeUndefined()
+    })
+
+    it("notes where the page is left, and is there again", async () => {
+      await open()
+      window.scrollTo({ top: 900, behavior: "instant" })
+      leave("imperative")
+      expect(history.state).toEqual({ appDepth: 1, appScroll: 900 })
+
+      TestBed.resetTestingModule()
+      window.scrollTo({ top: 0, behavior: "instant" })
+      const fixture = await open()
+      await fixture.whenStable()
+      expect(window.scrollY).toBe(900)
+    })
+
+    // A reload restored the place before the typeface came, which then moved
+    // the theme's title under the filter.
+    it.each([
+      { touched: false, top: 700 },
+      { touched: true, top: 800 },
+      { touched: true, top: 800, event: "popstate" },
+      { touched: true, top: 800, event: "click" },
+    ])(
+      "goes back there once the typeface is in (touched: $touched)",
+      async ({ touched, top, event = "pointerdown" }) => {
+        let arrive!: () => void
+        const ready = new Promise<void>((resolve) => {
+          arrive = resolve
+        })
+        const fonts = Object.getPrototypeOf(document.fonts)
+        vi.spyOn(fonts, "status", "get").mockReturnValue("loading")
+        vi.spyOn(fonts, "ready", "get").mockReturnValue(ready)
+        history.replaceState({ appScroll: 700 }, "", "/indice/amor")
+        await (await open("amor")).whenStable()
+
+        // The list reflowed under it, or the reader scrolled.
+        window.scrollTo({ top: 800, behavior: "instant" })
+        if (touched) window.dispatchEvent(new Event(event))
+        arrive()
+        await ready
+
+        expect(window.scrollY).toBe(top)
+      },
+    )
+
+    // A screen reader's tap on a letter is a click and nothing else.
+    it("stays at a letter gone to before the typeface is in", async () => {
+      let arrive!: () => void
+      const ready = new Promise<void>((resolve) => {
+        arrive = resolve
+      })
+      const fonts = Object.getPrototypeOf(document.fonts)
+      vi.spyOn(fonts, "status", "get").mockReturnValue("loading")
+      vi.spyOn(fonts, "ready", "get").mockReturnValue(ready)
+      history.replaceState({ appDepth: 1, appScroll: 700 }, "")
+      const fixture = await open(undefined, false, false, false, true)
+      await fixture.whenStable()
+      expect(window.scrollY).toBe(700)
+      vi.useFakeTimers()
+
+      const buttons = [
+        ...fixture.nativeElement.querySelectorAll(".letters button"),
+      ] as HTMLElement[]
+      buttons.find((b) => b.textContent?.trim() === "S")?.click()
+      await vi.advanceTimersByTimeAsync(1100)
+      const there = window.scrollY
+      expect(there).not.toBe(700)
+      arrive()
+      await ready
+
+      expect(window.scrollY).toBe(there)
+    })
+
+    // The web builds the index after Back's navigation has ended.
+    it("knows Back once its navigation is over", async () => {
+      history.replaceState({ appDepth: 3, appPanel: true }, "")
+      await open()
+      window.scrollTo({ top: 900, behavior: "instant" })
+      leave("imperative")
+
+      TestBed.resetTestingModule()
+      window.scrollTo({ top: 0, behavior: "instant" })
+      history.replaceState({ appDepth: 2, appScroll: 400 }, "")
+      // A signal behind a getter, which spyOn's types take for a method.
+      vi.spyOn(
+        Router.prototype as unknown as { lastSuccessfulNavigation: object },
+        "lastSuccessfulNavigation",
+        "get",
+      ).mockReturnValue(() => ({ trigger: "popstate" }))
+      await (await open()).whenStable()
+      expect(window.scrollY).toBe(900)
+    })
+
+    it("forgets the place of an earlier page at the same depth", async () => {
+      history.replaceState({ appDepth: 4, appPanel: true }, "")
+      await open()
+      window.scrollTo({ top: 900, behavior: "instant" })
+      leave("imperative")
+
+      // A new index where that one was, left by Back and come forward to.
+      TestBed.resetTestingModule()
+      window.scrollTo({ top: 0, behavior: "instant" })
+      history.replaceState({ appDepth: 3 }, "")
+      await open()
+      TestBed.resetTestingModule()
+      await (await open(undefined, false, true)).whenStable()
+      expect(window.scrollY).toBe(0)
+    })
+
+    // Back within a moment of scrolling lost it.
+    it("keeps a scroll not yet saved when Back leaves", async () => {
+      history.replaceState({ appDepth: 8 }, "")
+      await open()
+      window.scrollTo({ top: 900, behavior: "instant" })
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+      // The page settles it a few pixels off as it lays out.
+      const left = window.scrollY
+      expect(left).toBeGreaterThan(800)
+      history.replaceState({ appDepth: 7 }, "")
+      window.dispatchEvent(new PopStateEvent("popstate"))
+
+      TestBed.resetTestingModule()
+      window.scrollTo({ top: 0, behavior: "instant" })
+      history.replaceState({ appDepth: 8 }, "")
+      await (await open(undefined, false, true)).whenStable()
+      expect(window.scrollY).toBe(left)
+    })
+
+    it("is past the title of the theme left open", async () => {
+      history.replaceState({ appScroll: 700 }, "", "/indice/amor")
+      const fixture = await open("amor")
+      await fixture.whenStable()
+      expect(window.scrollY).toBe(700)
+    })
+
+    // The books opened within 300 ms of a scroll: the passage picked took the
+    // panel's entry, and the place noted there with it.
+    it("is where it was left with a panel open over it", async () => {
+      history.replaceState({ appDepth: 6, appPanel: true, appScroll: 400 }, "")
+      await open()
+      window.scrollTo({ top: 900, behavior: "instant" })
+      leave("imperative")
+
+      TestBed.resetTestingModule()
+      window.scrollTo({ top: 0, behavior: "instant" })
+      history.replaceState({ appDepth: 5, appScroll: 400 }, "")
+      const back = () => open(undefined, false, true)
+      await (await back()).whenStable()
+      expect(window.scrollY).toBe(900)
+
+      // The panel closed, the page's own entry says where.
+      window.scrollTo({ top: 600, behavior: "instant" })
+      leave("imperative")
+      TestBed.resetTestingModule()
+      await (await back()).whenStable()
+      expect(window.scrollY).toBe(600)
+    })
+
+    it("notes nothing over another page's entry", async () => {
+      await open()
+
+      history.replaceState({ appDepth: 0 }, "", "/jo/3")
+      leave("imperative")
+      leave("popstate")
+      expect(history.state).toEqual({ appDepth: 0 })
+    })
+  })
+
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>
   let wide: BehaviorSubject<{ matches: boolean }>
   let seo: SpyObj<SeoService>
@@ -243,6 +465,45 @@ describe("PastoralIndexComponent", () => {
     expect(seo.updateForPastoralIndex).toHaveBeenCalled()
   })
 
+  // Android had killed the app: it reopened at the last chapter instead.
+  it("is what the apps reopen at, with the theme open", async () => {
+    const save = vi.spyOn(PreferencesService.prototype, "setLastBookId")
+    const fixture = await open(undefined, true)
+    expect(save).toHaveBeenLastCalledWith("indice")
+
+    await tap(fixture, "amor")
+    expect(save).toHaveBeenLastCalledWith("indice/amor")
+
+    save.mockClear()
+    TestBed.resetTestingModule()
+    await open("amor")
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  // Each turn of an iPhone and back left the list a screen further on.
+  it("keeps its place in the apps when the phone is turned", async () => {
+    document.documentElement.style.overflowAnchor = "none"
+    const fixture = await open(undefined, true)
+    const el: HTMLElement = fixture.nativeElement
+    const theme = el.querySelectorAll("mat-expansion-panel")[60]
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 700))
+    el.style.display = "block"
+    el.style.width = "390px"
+    await wait()
+    theme.scrollIntoView({ behavior: "instant" })
+    await wait()
+    const before = theme.getBoundingClientRect().top
+
+    el.style.width = "200px"
+    await wait()
+    const turned = theme.getBoundingClientRect().top
+    window.scrollTo({ top: 0, behavior: "instant" })
+    document.documentElement.style.overflowAnchor = ""
+
+    expect(Math.abs(turned - before)).toBeLessThan(10)
+    expect(chrome.holdBars).toHaveBeenCalledWith(600)
+  })
+
   it("filters the themes, whatever the accents", async () => {
     const fixture = await open()
     const el: HTMLElement = fixture.nativeElement
@@ -266,6 +527,28 @@ describe("PastoralIndexComponent", () => {
     const search = el.querySelector("mat-accordion a") as HTMLAnchorElement
     expect(search.getAttribute("href")).toBe("/search?q=xyzzy")
     expect(search.textContent).toContain("Procurar «xyzzy» na Bíblia")
+  })
+
+  it("tells the screen reader what the filter found, once typing pauses", async () => {
+    const fixture = await open()
+    const el: HTMLElement = fixture.nativeElement
+    const status = () => el.querySelector("[role=status]")?.textContent
+    expect(status()).toBe("")
+    vi.useFakeTimers()
+    const type = async (text: string) => {
+      fixture.componentInstance.filter(text)
+      fixture.detectChanges()
+      await vi.advanceTimersByTimeAsync(500)
+      fixture.detectChanges()
+      const early = status()
+      await vi.advanceTimersByTimeAsync(200)
+      fixture.detectChanges()
+      return early
+    }
+    expect(await type("agua")).toBe("")
+    expect(status()).toMatch(/^\d+ temas? encontrados?\.$/)
+    await type("xyzzy")
+    expect(status()).toBe("Nenhum tema encontrado.")
   })
 
   it("links an entry's citations to the reader, and its cross-references", async () => {
@@ -328,7 +611,7 @@ describe("PastoralIndexComponent", () => {
         "#tema-pascoa article",
       ).textContent
 
-      expect(hrefs).toContain("/ex/12?verseStart=1")
+      expect(hrefs).toContain("/ex/12?verseStart=1&verses=1-13,10")
       for (const verse of [8, 11, 15]) {
         expect(hrefs).toContain(`/ex/12?verseStart=${verse}&notes=${verse}`)
       }
@@ -340,19 +623,19 @@ describe("PastoralIndexComponent", () => {
     // the first range were dropped.
     it("spans all the verses of a list", async () => {
       expect(await linkOf("perdao", "18,21-25.32-35")).toBe(
-        "/mt/18?verseStart=21&verseEnd=35",
+        "/mt/18?verseStart=21&verseEnd=35&verses=21-25.32-35",
       )
     })
 
     it("spans a list past its mark, the notes the mark's verse's", async () => {
       expect(await linkOf("perdao", "6,12 (n).14-15")).toBe(
-        "/mt/6?verseStart=12&verseEnd=15&notes=12",
+        "/mt/6?verseStart=12&verseEnd=15&verses=12.14-15&notes=12",
       )
     })
 
     it("spans a list marked twice, the notes the first mark's", async () => {
       expect(await linkOf("misericordia", "Sb 12,21 (n).24-25")).toBe(
-        "/sb/12?verseStart=21&verseEnd=25&notes=21",
+        "/sb/12?verseStart=21&verseEnd=25&verses=21.24-25&notes=21",
       )
     })
 
@@ -748,7 +1031,7 @@ describe("PastoralIndexComponent", () => {
       '#tema-abba article a[href^="/mc/14"]',
     )?.click()
 
-    expect(toast.showReturnToIndex).toHaveBeenCalledWith("abba")
+    expect(toast.showReturnToIndex).toHaveBeenCalledWith("abba", "")
   })
 
   // Every theme is open on a wide screen: «Voltar» went to the citation's
@@ -762,7 +1045,16 @@ describe("PastoralIndexComponent", () => {
       '#tema-abba article a[href^="/mc/14"]',
     )?.click()
 
-    expect(toast.showReturnToIndex).toHaveBeenCalledWith("amor")
+    expect(toast.showReturnToIndex).toHaveBeenCalledWith("amor", "")
+  })
+
+  it("takes the filter along on the way back", async () => {
+    const fixture = await open("abba")
+    fixture.componentInstance.query.set("amor")
+
+    fixture.componentInstance.followCitation(new MouseEvent("click"), "abba")
+
+    expect(toast.showReturnToIndex).toHaveBeenCalledWith("abba", "amor")
   })
 
   for (const modifier of ["ctrlKey", "metaKey", "shiftKey", "altKey"]) {
@@ -1742,7 +2034,10 @@ describe("PastoralIndexComponent", () => {
       fixture.componentInstance.scrubTo("S")
       await wait(60)
       el.querySelector(".letter-bar")?.dispatchEvent(
-        new Event("touchstart", { bubbles: true }),
+        // As a real one: with a finger in it.
+        Object.assign(new Event("touchstart", { bubbles: true }), {
+          touches: [{}],
+        }),
       )
       await wait(20)
       const count = glide.mock.calls.length

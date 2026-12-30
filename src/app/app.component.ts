@@ -26,9 +26,10 @@ import { PwaInstallService } from "./services/pwa-install.service"
 import { ReadingStyleService } from "./services/reading-style.service"
 import { TextAlignService } from "./services/text-align.service"
 import { ThemeService } from "./services/theme.service"
-import { ToastService } from "./services/toast.service"
+import { OPENED_LINK, ToastService } from "./services/toast.service"
 import { UpdatePromptService } from "./services/update-prompt.service"
 import { APP_PLUGIN, PAGE_HOSTNAME } from "./tokens"
+import { dropStrayDoubleTaps } from "./utils/double-tap"
 import { isStandaloneApp } from "./utils/platform"
 
 /** How long after a back on the first screen a second one leaves the app. */
@@ -62,6 +63,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private exitBackDeadline = 0
   /** The link the app was launched with, until it has been opened. */
   private launchUrl?: string
+  private stopDroppingTaps?: () => void
 
   constructor() {
     // Injected early so they capture what fires once: the theme's media-query
@@ -80,6 +82,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     if (typeof window === "undefined") return
+    this.stopDroppingTaps = dropStrayDoubleTaps(document)
 
     if (isStandaloneApp()) {
       // After the book list: on a slow connection, the Bible's download
@@ -136,7 +139,7 @@ export class AppComponent implements OnInit, OnDestroy {
           ) {
             return
           }
-          this.router.navigateByUrl(path, { replaceUrl })
+          this.router.navigateByUrl(path, { replaceUrl, info: OPENED_LINK })
         })
       })
       .then((handle) => {
@@ -231,7 +234,10 @@ export class AppComponent implements OnInit, OnDestroy {
     for (const candidate of candidates) {
       const internalPath = candidate ? this.internalPath(candidate) : null
       if (internalPath) {
-        this.router.navigateByUrl(internalPath, { replaceUrl })
+        this.router.navigateByUrl(internalPath, {
+          replaceUrl,
+          info: OPENED_LINK,
+        })
         return true
       }
     }
@@ -268,6 +274,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   async ngOnDestroy(): Promise<void> {
+    this.stopDroppingTaps?.()
     await Promise.all(this.listenerHandles.map((handle) => handle.remove()))
   }
 }

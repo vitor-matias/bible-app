@@ -53,6 +53,7 @@ fun PassagePickerDialog(chrome: ChromeController, sheet: Sheet.Picker) {
     var filter by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
+    val placeBeforeFilter = remember { PlaceBeforeFilter() }
     var placed by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     var chapterList by remember { mutableStateOf(context.chapterListPreferred()) }
@@ -90,6 +91,7 @@ fun PassagePickerDialog(chrome: ChromeController, sheet: Sheet.Picker) {
                         gridState = gridState,
                         placed = placed,
                         onPlaced = { placed = true },
+                        placeBeforeFilter = placeBeforeFilter,
                         onClose = close,
                         selectedId = shown?.id,
                     ) { picked ->
@@ -156,6 +158,7 @@ fun PassagePickerDialog(chrome: ChromeController, sheet: Sheet.Picker) {
                     gridState = gridState,
                     placed = placed,
                     onPlaced = { placed = true },
+                    placeBeforeFilter = placeBeforeFilter,
                     onClose = close,
                 ) { picked ->
                     if (picked.chapters.isEmpty()) {

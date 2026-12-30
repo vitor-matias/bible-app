@@ -188,7 +188,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     highlight: "text",
     title: "Letra maior",
     intro:
-      "Toque em «Menu» (☰) e em «Texto e tema» para aumentar a letra e escolher o tema claro ou escuro.",
+      "Toque em «Menu» (☰) e em «Texto e aparência» para aumentar a letra e escolher o tema claro ou escuro.",
     iosIntro:
       "Toque em «Texto e aparência» (AA), no topo, para aumentar a letra e escolher o tema claro ou escuro.",
     androidIntro:
@@ -348,7 +348,7 @@ const DESKTOP_BROWSER_STEPS: Record<DesktopBrowser, InstallGuideStep> = {
   firefox: {
     label: "Firefox",
     icon: "install_desktop",
-    text: "No Windows (Firefox 143 ou superior; 150 ou superior se o instalou a partir da Microsoft Store), clique no botão de aplicações web, na barra de endereço, para fixar a Bíblia na barra de tarefas. No macOS e no Linux, o Firefox não instala aplicações web: use o Chrome, o Edge ou o Safari, ou continue a ler no Firefox, incluindo sem ligação.",
+    text: "No Windows (Firefox 143 ou superior; 150 ou superior se o instalou a partir da Microsoft Store), clique no botão de aplicações web, na barra de endereço, para fixar a Bíblia na barra de tarefas. No macOS e no Linux, o Firefox não instala aplicações web: use o Chrome, o Edge ou o Safari, ou continue a ler no Firefox, com ligação à internet.",
   },
 }
 

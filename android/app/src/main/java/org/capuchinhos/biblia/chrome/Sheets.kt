@@ -1,16 +1,17 @@
 package org.capuchinhos.biblia.chrome
 
 import android.content.ActivityNotFoundException
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.BorderStroke
@@ -46,6 +47,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -115,6 +117,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -242,8 +245,8 @@ private fun SheetTitle(text: String, modifier: Modifier = Modifier) {
 /**
  * Text size, theme, and pages or scrolling, as Play Books' display options.
  * It stays open as people tap: the page changes behind it, and the sheet
- * itself takes the theme. On a short screen it's [compactTextSheet], so
- * that some of the page still shows above it.
+ * itself takes the theme. It is compact, so that some of the page still
+ * shows above it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -251,10 +254,9 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
     val state = chrome.state
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val closer = rememberSheetCloser(chrome, sheet, sheetState)
-    val compact = with(LocalDensity.current) { compactTextSheet(LocalWindowInfo.current.containerSize.height.toDp().value) }
     ChromeSheet(chrome, sheet, sheetState, scrim = Color.Transparent) {
         Column(
-            Modifier.padding(start = 24.dp, end = 12.dp, bottom = if (compact) 16.dp else 24.dp),
+            Modifier.padding(start = 24.dp, end = 12.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SheetTitleRow("Texto e aparência", onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
@@ -267,75 +269,58 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
                     .padding(end = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-            TextSizeControls(chrome, state.textSize, compact)
-            // Compact, the choices say what they are without a caption.
-            if (!compact) Caption("Tema")
+            TextSizeControls(chrome, state.textSize)
+            state.readingFont?.let { font ->
+                ConnectedChoices(
+                    name = "Tipo de letra",
+                    options = listOf(
+                        Choice("literata", "Literata", R.drawable.ic_font_literata),
+                        Choice("atkinson", "Atkinson", R.drawable.ic_font_atkinson),
+                        Choice("opendyslexic", "OpenDyslexic", R.drawable.ic_font_opendyslexic),
+                    ),
+                    selected = font,
+                ) { chrome.send("reading-font-$it") }
+            }
+            state.textSpacing?.let { spacing ->
+                ConnectedChoices(
+                    name = "Espaçamento",
+                    options = listOf(
+                        Choice("normal", "Normal", R.drawable.ic_format_align_justify),
+                        Choice("wide", "Amplo", R.drawable.ic_spacing_wide),
+                        Choice("wider", "Muito amplo", R.drawable.ic_spacing_wider),
+                    ),
+                    selected = spacing,
+                ) { chrome.send("text-spacing-$it") }
+            }
+            state.raggedText?.let { ragged ->
+                val current = if (ragged) "ragged" else "justified"
+                ConnectedChoices(
+                    name = "Alinhamento",
+                    options = listOf(
+                        Choice("justified", "Justificado", R.drawable.ic_format_align_justify),
+                        Choice("ragged", "À esquerda", R.drawable.ic_format_align_left),
+                    ),
+                    selected = current,
+                ) { if (it != current) chrome.send("text-align") }
+            }
             ConnectedChoices(
+                name = "Tema",
                 options = listOf(
                     Choice("system", "Automático", R.drawable.ic_brightness_auto),
                     Choice("light", "Claro", R.drawable.ic_light_mode),
                     Choice("dark", "Escuro", R.drawable.ic_dark_mode),
                 ),
                 selected = state.themeMode,
-                compact = compact,
             ) { chrome.send("theme-$it") }
             state.viewMode?.let { viewMode ->
-                if (!compact) Caption("Leitura")
                 ConnectedChoices(
+                    name = "Leitura",
                     options = listOf(
                         Choice("paged", "Página a página", R.drawable.ic_auto_stories),
                         Choice("scrolling", "Texto contínuo", R.drawable.ic_article),
                     ),
                     selected = viewMode,
-                    compact = compact,
                 ) { if (it != viewMode) chrome.send("view-mode") }
-            }
-            state.raggedText?.let { ragged ->
-                if (!compact) Caption("Alinhamento")
-                val current = if (ragged) "ragged" else "justified"
-                ConnectedChoices(
-                    options = listOf(
-                        Choice("justified", "Justificado", R.drawable.ic_format_align_justify),
-                        Choice("ragged", "Alinhado à esquerda", R.drawable.ic_format_align_left),
-                    ),
-                    selected = current,
-                    compact = compact,
-                ) { if (it != current) chrome.send("text-align") }
-            }
-            state.readingFont?.let { font ->
-                if (!compact) Caption("Tipo de letra")
-                ConnectedChoices(
-                    options = listOf(
-                        Choice("literata", "Literata"),
-                        Choice("atkinson", "Atkinson"),
-                        Choice("opendyslexic", "OpenDyslexic"),
-                    ),
-                    selected = font,
-                    compact = compact,
-                ) { chrome.send("reading-font-$it") }
-                // Who each is for: the names say nothing to most readers.
-                Text(
-                    when (font) {
-                        "atkinson" -> "Letras fáceis de distinguir, pensada para a baixa visão."
-                        "opendyslexic" -> "Pensada para leitores com dislexia."
-                        else -> "Com serifas, como num livro impresso."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            state.textSpacing?.let { spacing ->
-                // Kept when compact: «Normal» alone doesn't say of what.
-                Caption("Espaçamento")
-                ConnectedChoices(
-                    options = listOf(
-                        Choice("normal", "Normal"),
-                        Choice("wide", "Amplo"),
-                        Choice("wider", "Muito amplo"),
-                    ),
-                    selected = spacing,
-                    compact = compact,
-                ) { chrome.send("text-spacing-$it") }
             }
             }
         }
@@ -348,7 +333,7 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
  * with a tremor, and a switch can't drag.
  */
 @Composable
-private fun TextSizeControls(chrome: ChromeController, size: TextSize?, compact: Boolean) {
+private fun TextSizeControls(chrome: ChromeController, size: TextSize?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (size != null) "Tamanho do texto: ${size.percent} %" else "Tamanho do texto",
@@ -372,18 +357,8 @@ private fun TextSizeControls(chrome: ChromeController, size: TextSize?, compact:
             Choice("font-decrease", "Diminuir texto", R.drawable.ic_text_decrease, enabled = size?.canDecrease ?: true),
             Choice("font-increase", "Aumentar texto", R.drawable.ic_text_increase, enabled = size?.canIncrease ?: true),
         ),
-        compact = compact,
     ) { chrome.sendStep(it, TextSize.STEP) }
 }
-
-/**
- * Below this height (dp, the whole window) the text sheet, at full size,
- * leaves no page above it to watch the text change: a 360 × 640 phone.
- */
-private const val COMPACT_TEXT_SHEET_BELOW = 760f
-
-/** Whether a window this tall (dp) gets the compact text sheet. */
-internal fun compactTextSheet(windowHeight: Float): Boolean = windowHeight < COMPACT_TEXT_SHEET_BELOW
 
 /**
  * Whether a label this wide fits beside its icon in a button this wide
@@ -393,7 +368,7 @@ internal fun fitsBesideIcon(buttonWidth: Float, labelWidth: Float, icon: Float, 
     labelWidth + icon + 2 * padding <= buttonWidth
 
 /**
- * How a row's buttons lay out: compact, the icon beside the label where every
+ * How a row's buttons lay out: the icon beside the label where every
  * label of the row fits (at [BESIDE_MIN_FONT] at least), else above it; one
  * button a line, its label wrapping, where a label doesn't fit above its icon
  * either (large system text, at 200 % "Automático" lost its end); and how
@@ -407,19 +382,18 @@ private data class ChoiceLayout(val arrangement: ChoiceArrangement, val minHeigh
 internal enum class ChoiceArrangement { Beside, Above, Stacked }
 
 /**
- * Beside where compact and every label fits [buttonWidth] beside its icon
+ * Beside where every label fits [buttonWidth] beside its icon
  * ([besideWidths]); else above it where every label fits on one line
  * ([aboveWidths]); else stacked. All in px.
  */
 internal fun choiceArrangement(
-    compact: Boolean,
     buttonWidth: Float,
     besideWidths: List<Float>,
     aboveWidths: List<Float>,
     icon: Float,
     padding: Float,
 ): ChoiceArrangement = when {
-    compact && besideWidths.all { fitsBesideIcon(buttonWidth, it, icon, padding) } -> ChoiceArrangement.Beside
+    besideWidths.all { fitsBesideIcon(buttonWidth, it, icon, padding) } -> ChoiceArrangement.Beside
     aboveWidths.all { fitsBesideIcon(buttonWidth, it, icon = 0f, padding) } -> ChoiceArrangement.Above
     else -> ChoiceArrangement.Stacked
 }
@@ -431,13 +405,11 @@ private val BESIDE_GAP = 6.dp
 private val CHOICE_PADDING = 8.dp
 
 @Composable
-private fun rememberChoiceLayout(options: List<Choice>, compact: Boolean, rowWidth: Dp): ChoiceLayout {
+private fun rememberChoiceLayout(options: List<Choice>, rowWidth: Dp): ChoiceLayout {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
     val density = LocalDensity.current
-    // With no icons the label has the button to itself, as beside one.
-    val iconless = options.all { it.icon == null }
-    val arrangement = remember(options, compact, rowWidth, style, density) {
+    val arrangement = remember(options, rowWidth, style, density) {
         val gaps = ButtonGroupDefaults.ConnectedSpaceBetween * (options.size - 1)
         // At the smallest size autoSize may take: in sp, so with the system's text scale.
         fun widths(size: TextUnit) = options.map {
@@ -445,18 +417,16 @@ private fun rememberChoiceLayout(options: List<Choice>, compact: Boolean, rowWid
         }
         with(density) {
             choiceArrangement(
-                compact = compact || iconless,
                 buttonWidth = ((rowWidth - gaps) / options.size).toPx(),
-                besideWidths = if (compact || iconless) widths(BESIDE_MIN_FONT) else emptyList(),
+                besideWidths = widths(BESIDE_MIN_FONT),
                 aboveWidths = widths(ABOVE_MIN_FONT),
-                icon = if (iconless) 0f else (BESIDE_ICON + BESIDE_GAP).toPx(),
+                icon = (BESIDE_ICON + BESIDE_GAP).toPx(),
                 padding = CHOICE_PADDING.toPx(),
             )
         }
     }
     return when {
-        arrangement == ChoiceArrangement.Above && !compact ->
-            ChoiceLayout(arrangement, minHeight = 72.dp, PaddingValues(horizontal = CHOICE_PADDING, vertical = 12.dp))
+        // No taller: six rows have to fit a phone, with some page above them.
         arrangement == ChoiceArrangement.Above ->
             ChoiceLayout(arrangement, minHeight = 56.dp, PaddingValues(horizontal = CHOICE_PADDING, vertical = 6.dp))
         arrangement == ChoiceArrangement.Beside ->
@@ -495,8 +465,7 @@ private fun Caption(text: String) {
 private data class Choice(
     val value: String,
     val label: String,
-    /** None: the label alone, in a lower button. */
-    @param:DrawableRes val icon: Int? = null,
+    @param:DrawableRes val icon: Int,
     val enabled: Boolean = true,
 )
 
@@ -504,14 +473,16 @@ private data class Choice(
  * Choices side by side in a connected group, the icon above the label (or
  * beside it, [rememberChoiceLayout]): one is checked, as radio buttons.
  * Unchecked ones are drawn on the brightest container, so they still read
- * as buttons on the sheet.
+ * as buttons on the sheet. [name] is only said (TalkBack): on screen the
+ * icons say what the row is of.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ConnectedChoices(options: List<Choice>, selected: String, compact: Boolean, onChoose: (String) -> Unit) {
+private fun ConnectedChoices(name: String, options: List<Choice>, selected: String, onChoose: (String) -> Unit) {
+    val spoken = Modifier.semantics { contentDescription = name; heading() }
     BoxWithConstraints {
-        val layout = rememberChoiceLayout(options, compact, maxWidth)
-        ChoiceGroup(layout.stacked, Modifier.selectableGroup()) { item ->
+        val layout = rememberChoiceLayout(options, maxWidth)
+        ChoiceGroup(layout.stacked, spoken.selectableGroup()) { item ->
             options.forEachIndexed { index, choice ->
                 ToggleButton(
                     checked = choice.value == selected,
@@ -541,9 +512,9 @@ private fun ConnectedChoices(options: List<Choice>, selected: String, compact: B
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ConnectedButtons(options: List<Choice>, compact: Boolean, onPress: (String) -> Unit) {
+private fun ConnectedButtons(options: List<Choice>, onPress: (String) -> Unit) {
     BoxWithConstraints {
-        val layout = rememberChoiceLayout(options, compact, maxWidth)
+        val layout = rememberChoiceLayout(options, maxWidth)
         ChoiceGroup(layout.stacked) { item ->
             options.forEachIndexed { index, choice ->
                 FilledTonalButton(
@@ -570,10 +541,8 @@ private fun ConnectedButtons(options: List<Choice>, compact: Boolean, onPress: (
 private fun ChoiceLabel(choice: Choice, layout: ChoiceLayout) {
     if (layout.beside) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            choice.icon?.let {
-                Icon(painterResource(it), contentDescription = null, Modifier.size(if (layout.stacked) 24.dp else BESIDE_ICON))
-                Spacer(Modifier.width(BESIDE_GAP))
-            }
+            Icon(painterResource(choice.icon), contentDescription = null, Modifier.size(if (layout.stacked) 24.dp else BESIDE_ICON))
+            Spacer(Modifier.width(BESIDE_GAP))
             // Stacked, the label has the sheet's width, and wraps between
             // words rather than shrinking.
             Text(
@@ -586,10 +555,8 @@ private fun ChoiceLabel(choice: Choice, layout: ChoiceLayout) {
         return
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        choice.icon?.let {
-            Icon(painterResource(it), contentDescription = null)
-            Spacer(Modifier.height(4.dp))
-        }
+        Icon(painterResource(choice.icon), contentDescription = null)
+        Spacer(Modifier.height(4.dp))
         Text(
             choice.label,
             style = MaterialTheme.typography.labelLarge,
@@ -855,19 +822,19 @@ private fun RibbonTile(
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            RibbonMenuItem("Abrir", R.drawable.ic_menu_book) {
+            IconMenuItem("Abrir", R.drawable.ic_menu_book) {
                 menu = false
                 onOpen()
             }
             // Not onto a chapter that has a ribbon (that one would come off),
             // nor onto a page that can't be marked.
             if (!marked && canMark) {
-                RibbonMenuItem("Mover para $currentLabel", R.drawable.ic_bookmark) {
+                IconMenuItem("Mover para $currentLabel", R.drawable.ic_bookmark) {
                     menu = false
                     onAction("bookmark-move")
                 }
             }
-            RibbonMenuItem("Remover marcador", R.drawable.ic_bookmark_remove, destructive = true) {
+            IconMenuItem("Remover marcador", R.drawable.ic_bookmark_remove, destructive = true) {
                 menu = false
                 onAction("bookmark-remove")
             }
@@ -876,7 +843,7 @@ private fun RibbonTile(
 }
 
 @Composable
-private fun RibbonMenuItem(label: String, @DrawableRes icon: Int, destructive: Boolean = false, onClick: () -> Unit) {
+private fun IconMenuItem(label: String, @DrawableRes icon: Int, destructive: Boolean = false, onClick: () -> Unit) {
     val color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     DropdownMenuItem(
         text = { Text(label, color = color) },
@@ -892,7 +859,8 @@ private val RESTORE_TYPES = arrayOf("application/json", "text/plain", "applicati
 
 /**
  * The reader's notes and highlights, newest first, as a Material list; a row
- * opens its passage and closes the sheet. ⋮ holds «Guardar uma cópia» and
+ * opens its passage and closes the sheet, and a long press has what else can
+ * be done with it. ⋮ holds «Guardar uma cópia» and
  * «Restaurar», which leave the sheet open: the web app refreshes it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -980,7 +948,12 @@ private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
                     // Scrolls under the title, on a phone on its side too.
                     LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
                         items(state.entries, key = { it.key }) { entry ->
-                            NoteRow(entry) { closer.close { chrome.openNote(entry.key) } }
+                            NoteRow(
+                                entry,
+                                onOpen = { closer.close { chrome.sendWithKey("notes-open", entry.key) } },
+                                onEdit = { closer.close { chrome.sendWithKey("notes-edit", entry.key) } },
+                                onAction = { chrome.sendWithKey(it, entry.key) },
+                            )
                         }
                     }
                 }
@@ -995,8 +968,55 @@ private fun NotesSheet(chrome: ChromeController, sheet: Sheet.Notes) {
 internal fun noteRowSpoken(entry: NotesSheetState.Entry) =
     listOfNotNull(entry.spoken, entry.title, entry.note, entry.text).filter { it.isNotEmpty() }.joinToString(". ")
 
+/** An item of a row's long-press menu; [action] is what the web app hears. */
+internal enum class NoteAction(val action: String, val label: String, @DrawableRes val icon: Int, val destructive: Boolean = false) {
+    Edit("notes-edit", "Editar nota", R.drawable.ic_edit_note),
+    Copy("notes-copy", "Copiar", R.drawable.ic_content_copy),
+    Share("notes-share", "Partilhar", R.drawable.ic_share),
+    Unmark("notes-unmark", "Tirar sublinhado", R.drawable.ic_ink_highlighter, destructive = true),
+    Delete("notes-delete", "Apagar nota", R.drawable.ic_delete, destructive = true),
+}
+
+/** Only what the row has: a highlight has no note to edit or delete. */
+internal fun noteActions(entry: NotesSheetState.Entry): List<NoteAction> = NoteAction.entries.filter {
+    when (it) {
+        NoteAction.Edit, NoteAction.Delete -> entry.note != null
+        NoteAction.Unmark -> entry.color != null
+        else -> true
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NoteRow(entry: NotesSheetState.Entry, onClick: () -> Unit) {
+private fun NoteRow(entry: NotesSheetState.Entry, onOpen: () -> Unit, onEdit: () -> Unit, onAction: (String) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        NoteRowContent(
+            entry,
+            Modifier.combinedClickable(
+                role = Role.Button,
+                onClickLabel = "Abrir a passagem",
+                onLongClickLabel = "Mais opções",
+                onLongClick = { menu = true },
+                onClick = onOpen,
+            ),
+        )
+        // In from the screen's edge, which the row touches.
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = DpOffset(16.dp, 0.dp)) {
+            val actions = noteActions(entry)
+            for (item in actions) {
+                if (item == actions.firstOrNull { it.destructive }) HorizontalDivider()
+                IconMenuItem(item.label, item.icon, item.destructive) {
+                    menu = false
+                    if (item == NoteAction.Edit) onEdit() else onAction(item.action)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteRowContent(entry: NotesSheetState.Entry, modifier: Modifier) {
     val title = entry.title
     val note = entry.note
     val text = entry.text
@@ -1029,9 +1049,7 @@ private fun NoteRow(entry: NotesSheetState.Entry, onClick: () -> Unit) {
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier
-            .clickable(role = Role.Button, onClickLabel = "Abrir a passagem", onClick = onClick)
-            .clearAndSetSemantics { contentDescription = noteRowSpoken(entry) },
+        modifier = modifier.clearAndSetSemantics { contentDescription = noteRowSpoken(entry) },
     ) {
         Text(
             buildAnnotatedString {
@@ -1176,6 +1194,10 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     // ✕, as the other sheets close: what was typed is kept either way.
     val close: @Composable () -> Unit = { BarButton(R.drawable.ic_close, "Fechar") { closer.close() } }
     ChromeSheet(chrome, sheet, sheetState, handle = !landscape) {
+        // While the keyboard is still on its way up it takes no Back, which
+        // then closed the sheet along with it.
+        val softKeyboard = LocalSoftwareKeyboardController.current
+        BackHandler(enabled = focused && keyboard) { softKeyboard?.hide() }
         if (short) {
             Row(
                 Modifier.imePadding().fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -1198,6 +1220,17 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                     SheetTitle(state.title, Modifier.padding(top = 4.dp, bottom = 12.dp))
                 } else {
                     SheetTitleRow(state.title, onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
+                }
+                // Not on a phone on its side, where the field has the room.
+                if (!landscape) state.quote?.let {
+                    Text(
+                        it,
+                        modifier = Modifier.padding(end = 12.dp, bottom = 12.dp),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 // Opened from a footnote marker, as the footnotes sheet was: its way back with it.
                 SheetWayBack(chrome, closer, noteSheetWayBack(state, chrome.toast))
@@ -1269,11 +1302,12 @@ internal fun noteMaxLines(screenHeightDp: Int, lineDp: Float, keyboard: Boolean 
 internal fun noteField(text: String, toRead: Boolean = false) = TextFieldValue(text, TextRange(if (toRead) 0 else text.length))
 
 /**
- * The notes sheet shows a plain toast itself (what «Restaurar» says, while it
- * stays open), as the page's would be under it. A way back stays the page's:
- * it would float over the list for good.
+ * The notes sheet shows what its own actions say («Restaurar», Desfazer), as
+ * the page's would be under it. A way back from before stays the page's: it
+ * would float over the list for good.
  */
-internal fun toastInSheet(sheet: Sheet?, toast: Toast?): Boolean = sheet is Sheet.Notes && toast != null && !toast.button
+internal fun toastInSheet(sheet: Sheet?, toast: Toast?): Boolean =
+    sheet is Sheet.Notes && toast != null && (toast.fromNotes || !toast.button)
 
 /** The toast a sheet offers in its place: one that's a button. */
 internal fun sheetWayBack(toast: Toast?): Toast? = toast?.takeIf { it.button }

@@ -1,4 +1,4 @@
-import { SimpleChange } from "@angular/core"
+import { ChangeDetectorRef, SimpleChange } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import {
   MatBottomSheet,
@@ -1232,6 +1232,37 @@ describe("VerseComponent", () => {
         }
       },
     )
+
+    // Under Android's text size its web view scales lh and not em: padding
+    // worked out between the two overlapped a wrapped line's bands.
+    it("keeps a poetry line's padding in step where lh outgrows em", () => {
+      const host = fixture.nativeElement as HTMLElement
+      const reader = document.createElement("div")
+      reader.className = "bookBlock"
+      host.before(reader)
+      reader.append(host)
+      setData(
+        fixture,
+        makeVerse({
+          number: 2,
+          text: [{ type: "quote", text: "a line of poetry", identLevel: 1 }],
+        }),
+      )
+      highlightHost()
+      const run = host.querySelector(
+        ".quoteLineWrapper .verseRun",
+      ) as HTMLElement
+      const padding = () => Number.parseFloat(getComputedStyle(run).paddingTop)
+
+      const usual = padding()
+      // Twice the line, the text's em as it was: a system size of 200%.
+      run.style.lineHeight = "3.2"
+      const zoomed = padding()
+      reader.replaceWith(host)
+
+      expect(usual).toBeGreaterThan(0)
+      expect(zoomed).toBeCloseTo(usual * 2, 1)
+    })
 
     function withFootnote(): HTMLElement {
       setData(
@@ -2533,6 +2564,71 @@ describe("VerseComponent", () => {
     })
   })
 
+  // Sl 119 with Android's own text at 200%: «105» showed as «05».
+  it("keeps the number of an unindented line of poetry on the screen", async () => {
+    const screen = document.createElement("div")
+    screen.style.cssText =
+      "width: 320px; font-size: 235%; margin-left: 40px; --reader-side-margin: 20px; padding-left: 20px"
+    const block = document.createElement("div")
+    block.className = "bookBlock"
+    screen.appendChild(block)
+    document.body.appendChild(screen)
+    block.appendChild(fixture.nativeElement)
+    setData(
+      fixture,
+      makeVerse({
+        number: 105,
+        verseLabel: "105",
+        text: [
+          { type: "quote", text: "A tua palavra é", identLevel: 0 },
+          { type: "footnote", text: "uma nota", reference: "a" },
+        ],
+      }),
+    )
+    fixture.detectChanges()
+    await document.fonts.ready
+    // As measured for a line that runs on from nothing above it: no indent.
+    fixture.componentInstance.indentStates = { 0: false }
+    fixture.componentRef.injector.get(ChangeDetectorRef).detectChanges()
+
+    const number = (fixture.nativeElement as HTMLElement).querySelector(
+      ".quoteVerseNumber",
+    ) as HTMLElement
+    expect(number.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+      screen.getBoundingClientRect().left,
+    )
+    screen.remove()
+  })
+
+  // Android's system font size zooms the glyphs, not lengths in em: «105»
+  // showed as «05» at 200%, its room half what it needed.
+  it("gives the verse number its room under Android's text zoom", () => {
+    const block = document.createElement("div")
+    block.style.cssText = "--reader-side-margin: 20px; font-size: 20px"
+    document.body.appendChild(block)
+    block.appendChild(fixture.nativeElement)
+    block.style.setProperty("--text-zoom", "2")
+    setData(
+      fixture,
+      makeVerse({
+        number: 105,
+        verseLabel: "105",
+        text: [{ type: "quote", text: "A tua palavra é", identLevel: 1 }],
+      }),
+    )
+    fixture.detectChanges()
+
+    const line = (fixture.nativeElement as HTMLElement).querySelector(
+      ".quoteLineWrapper",
+    ) as HTMLElement
+    const style = getComputedStyle(line)
+    expect(Number.parseFloat(style.marginLeft)).toBeCloseTo(
+      1.9 * 2 * Number.parseFloat(style.fontSize) - 20,
+      0,
+    )
+    block.remove()
+  })
+
   // Sl 23 at the largest text size on a phone: the indents grew with the
   // text and pushed "refrescantes" past the screen's right edge, and a
   // three-digit verse number hung past its left one.
@@ -2905,19 +3001,45 @@ describe("VerseComponent", () => {
     describe("in forced colours", () => {
       afterEach(() => forceColors(false))
 
-      // The tint is dropped: an underline in Highlight is the choice.
-      it("underlines a chosen verse in Highlight, with no tint", async () => {
+      /** A chosen verse's text, in forced colours. */
+      const chosen = async () => {
         const host = render()
         const run = host.querySelector(".verseRun:not(:empty)") as HTMLElement
         number().click()
         fixture.detectChanges()
         await forceColors(true)
+        return getComputedStyle(run)
+      }
 
-        const chosen = getComputedStyle(run)
-        expect(chosen.backgroundImage).toBe("none")
-        expect(chosen.textDecorationLine).toBe("underline")
-        expect(chosen.textDecorationColor).toBe(systemColor("Highlight"))
+      // The tint is dropped. An underline in its place looked the same as a
+      // highlight's, and over one hid which of the four it was.
+      it("shows a chosen verse as the system's selection", async () => {
+        const style = await chosen()
+
+        expect(style.backgroundImage).toContain(systemColor("Highlight"))
+        expect(style.color).toBe(systemColor("HighlightText"))
+        expect(style.textDecorationLine).toBe("none")
       })
+
+      it.each([
+        ["yellow", "solid"],
+        ["blue", "dotted"],
+        ["orange", "dashed"],
+        ["purple", "double"],
+      ] as const)(
+        "keeps a chosen %s verse's %s underline",
+        async (color, line) => {
+          vi.spyOn(TestBed.inject(MarksService), "colorOf").mockReturnValue(
+            color,
+          )
+          const style = await chosen()
+
+          expect(style.backgroundImage).toContain(systemColor("Highlight"))
+          expect(style.textDecorationLine).toBe("underline")
+          expect(style.textDecorationStyle).toBe(line)
+          expect(style.textDecorationColor).toBe(systemColor("HighlightText"))
+        },
+      )
     })
 
     // The notes icon's target covered the whole number of a verse with notes

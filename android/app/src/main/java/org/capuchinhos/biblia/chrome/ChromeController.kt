@@ -138,8 +138,22 @@ class SheetQueue(private val onGone: (Sheet) -> Unit = {}) {
     }
 }
 
-/** A snackbar; [id] tells one from the next with the same text. */
-data class Toast(val id: Long, val message: String, val button: Boolean)
+/**
+ * A snackbar; [id] tells one from the next with the same text. [undone]: what
+ * was done, said beside a «Desfazer» button instead of the whole [message]
+ * being the button. [fromNotes]: shown while the notes sheet was up, so about
+ * something done there. [forward]: its button goes on, not back.
+ */
+data class Toast(
+    val id: Long,
+    val message: String,
+    val button: Boolean,
+    val undone: String? = null,
+    val fromNotes: Boolean = false,
+    val forward: Boolean = false,
+    /** The web app's number for it, sent back when its ✕ closes it. */
+    val seq: Int? = null,
+)
 
 /**
  * The web view fills the screen and the bars float above it in a ComposeView,
@@ -248,6 +262,12 @@ class ChromeController(
             overlay,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
+        // SystemBars' new background on a rotation takes the decor's padding with it,
+        // so onConfigurationChanged finds none: the strips go back once it returns.
+        activity.window.decorView.addOnLayoutChangeListener { decor, _, _, _, _, _, _, _, _ ->
+            val padded = decor.paddingTop != 0 || decor.paddingBottom != 0
+            if (systemBarStripsLost(systemBarStrips, decor.background, padded)) decor.post { applySystemBars() }
+        }
         // The overlay draws its own protection behind the three-button bar,
         // in the page's colour; the system's scrim would stack on it.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -326,6 +346,9 @@ class ChromeController(
     /** The tip on the passage that it opens the books is up (PassageTitle plays it). */
     var passageHint by mutableStateOf(false)
         private set
+
+    /** The tip had its time on screen: not again until the next launch. */
+    var passageTipSpent = false
 
     /** For a reader who has never opened the picker: it stays until they tap the title. */
     fun showPassageHint() {
@@ -481,7 +504,8 @@ class ChromeController(
 
     fun noteInput(text: String) = send("note-input", JSObject().put("text", text))
 
-    fun openNote(key: String) = send("notes-open", JSObject().put("key", key))
+    /** A tap on a row, or an item of its long-press menu. */
+    fun sendWithKey(action: String, key: String) = send(action, JSObject().put("key", key))
 
     /** The picked file's text, or null when it was too big or couldn't be read. */
     fun restoreNotes(text: String?) = send("notes-restore", notesRestoreExtra(text))
@@ -556,14 +580,17 @@ class ChromeController(
     // MARK: Toast
 
     /** As a [button], tapping the snackbar's button sends toast-action. */
-    fun showToast(message: String, button: Boolean) {
-        toast = Toast(nextToastId++, message, button)
+    fun showToast(message: String, button: Boolean, undone: String? = null, forward: Boolean = false, seq: Int? = null) {
+        toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, forward = forward, seq = seq)
     }
 
     /** The web app took it down: the way back it offered is gone. */
     fun hideToast() {
         toast = null
     }
+
+    /** The reader closed the button toast. */
+    fun toastClosed(closed: Toast) = send("toast-closed", JSObject().apply { closed.seq?.let { put("seq", it) } })
 
     fun toastDone(done: Toast, tapped: Boolean) {
         if (tapped) send("toast-action")
@@ -593,3 +620,7 @@ fun notesRestoreExtra(text: String?): JSObject = JSObject().put("text", text ?: 
 
 /** An ARGB colour as CSS hex, without its alpha: "#EEE7E3". */
 fun cssHex(argb: Int): String = String.format("#%06X", argb and 0xFFFFFF)
+
+/** Whether another background took the place of [strips] behind the system bars the page is held clear of. */
+internal fun systemBarStripsLost(strips: Any?, background: Any?, padded: Boolean): Boolean =
+    strips != null && background !== strips && padded

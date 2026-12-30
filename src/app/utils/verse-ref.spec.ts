@@ -1,6 +1,8 @@
 import {
   chapterFirstRef,
   isAddition,
+  lastPrintedVerse,
+  parseVerseEnd,
   parseVerseRef,
   printedNumber,
   resolveVerseEndKey,
@@ -46,6 +48,21 @@ const sirachOne: Pick<
 ]
 
 describe("verse-ref", () => {
+  describe("lastPrintedVerse", () => {
+    it("is the highest number printed, whatever it is stored under", () => {
+      // Zechariah 3: "8-9" under key 8, "10" under key 9.
+      expect(
+        lastPrintedVerse([
+          { number: 8, numberLabel: "8-9" },
+          { number: 9, numberLabel: "10" },
+        ]),
+      ).toBe(10)
+      expect(lastPrintedVerse([{ number: 20, numberLabel: "20-21" }])).toBe(21)
+      expect(lastPrintedVerse(esterOne)).toBe(22)
+      expect(lastPrintedVerse([])).toBe(0)
+    })
+  })
+
   describe("parseVerseRef", () => {
     it("reads a printed number and an addition's letter and number", () => {
       expect(parseVerseRef("16")).toEqual({ number: 16 })
@@ -69,6 +86,23 @@ describe("verse-ref", () => {
         expect(parseVerseRef(raw)).toBeUndefined()
       },
     )
+  })
+
+  describe("parseVerseEnd", () => {
+    // «/lc/15?verseStart=11&verses=11-15,20» was marked to verse 32.
+    it("ends at the verse of a passage naming its own chapter", () => {
+      const end = (chapter: number) =>
+        parseVerseEnd(undefined, "11-15,20", "11", chapter)?.number
+      expect(end(15)).toBe(20)
+      expect(end(14)).toBe(Number.POSITIVE_INFINITY)
+    })
+
+    // ?verseStart=9&verses=3.5 marked nothing: the list ends before the start.
+    it("reads a list only where it starts at the link's verseStart", () => {
+      expect(parseVerseEnd(undefined, "3.5", "9")).toBeUndefined()
+      expect(parseVerseEnd("9", "3-5.9", "3")?.number).toBe(9)
+      expect(parseVerseEnd("9", "3-5.9", undefined)?.number).toBe(9)
+    })
   })
 
   describe("storedRange", () => {

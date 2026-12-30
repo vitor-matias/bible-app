@@ -27,6 +27,8 @@ type IntroDisplayElement =
 })
 export class BookIntroComponent implements OnChanges {
   readonly introduction = input<IntroElement[]>([])
+  /** A sidebar's text, inside a block of the introduction's own. */
+  readonly nested = input(false)
 
   displayElements: IntroDisplayElement[] = []
 

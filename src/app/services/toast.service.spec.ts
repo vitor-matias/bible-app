@@ -14,13 +14,14 @@ import {
   type MatSnackBarRef,
 } from "@angular/material/snack-bar"
 import { provideRouter, Router } from "@angular/router"
-import { Subject } from "rxjs"
+import { of, Subject, take } from "rxjs"
 import type { Mock } from "vitest"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
 import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
 import { BookService } from "./book.service"
 import { DepthLocationStrategy } from "./depth-location-strategy"
 import { NativeChromeService } from "./native-chrome.service"
+import { OfflineDataService } from "./offline-data.service"
 import { CHAPTER_STEP, ToastService, UNDO_MS } from "./toast.service"
 
 @Component({ template: "" })
@@ -33,6 +34,7 @@ describe("ToastService", () => {
   let nativeChrome: {
     enabled: boolean
     toast: Mock
+    afterNotes: Mock
   }
   /** What takes the glass toast down (NativeChromeService.toast). */
   let hideToast: Mock
@@ -47,6 +49,7 @@ describe("ToastService", () => {
     nativeChrome = {
       enabled: native,
       toast: vi.fn().mockName("toast").mockReturnValue(hideToast),
+      afterNotes: vi.fn(() => of(null)),
     }
     TestBed.configureTestingModule({
       providers: [
@@ -70,7 +73,13 @@ describe("ToastService", () => {
             findBook: (id: string) =>
               (id === "psa"
                 ? { id: "psa", shortName: "Salmos" }
-                : { id: "gen", shortName: "Gn" }) as Book,
+                : ["is", "isaias"].includes(id)
+                  ? { id: "isa", shortName: "Isaías" }
+                  : { id: "gen", shortName: "Gn" }) as Book,
+            findUrlBook: (name: string) =>
+              ({
+                id: ["is", "isaias"].includes(name) ? "isa" : "gen",
+              }) as Book,
             getUrlAbrv: () => "gn",
             parseChapterUrlSegment:
               BookService.prototype.parseChapterUrlSegment,
@@ -105,6 +114,500 @@ describe("ToastService", () => {
     expect(onAction).not.toHaveBeenCalled()
     action.next()
     expect(onAction).toHaveBeenCalledTimes(1)
+  })
+
+  // «Continua em Lucas 16,1-2» said it in the apps with no way to open it.
+  it("is a button for the caller's action in the apps, for as long", async () => {
+    vi.useFakeTimers()
+    const hide = vi.fn()
+    const onAction = vi.fn()
+    const service = create(true)
+    nativeChrome.toast.mockReturnValue(hide)
+    service.show("Continua", { action: "Abrir", duration: 5000, onAction })
+
+    expect(nativeChrome.toast).toHaveBeenCalledExactlyOnceWith("Continua", {
+      symbol: "arrow.forward",
+      onClose: expect.any(Function),
+      onTap: expect.any(Function),
+    })
+    await vi.advanceTimersByTimeAsync(4999)
+    expect(hide).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(hide).toHaveBeenCalledTimes(1)
+  })
+
+  // «/lc/15?verseStart=11&verses=11-15,20» went on «em Lucas 16».
+  it("goes on nowhere for a range ending in its own chapter", () => {
+    const service = create(false)
+    Object.assign(snackRef, { onAction: () => new Subject() })
+    snackBar.open.mockReturnValue(snackRef as never)
+    const book = { id: "luk", shortName: "Lucas", chapterCount: 24 }
+
+    service.showContinuation(book, 15, "11-15,20")
+    service.showContinuation(book, 15, "11-14,20")
+    expect(snackBar.open).not.toHaveBeenCalled()
+
+    service.showContinuation(book, 13, "11-14,20")
+    expect(snackBar.open).toHaveBeenCalledOnce()
+  })
+
+  it.each([false, true])(
+    "takes the apps' «Continua em» down with its chapter (another toast since: %s)",
+    async (replaced) => {
+      const service = create(true)
+      const router = TestBed.inject(Router)
+      await router.navigateByUrl("/is/8")
+      service.showContinuation(
+        { id: "isa", shortName: "Isaías", chapterCount: 66 },
+        8,
+        "23-9,6",
+      )
+      if (replaced) service.show("Outro", { onAction: vi.fn() })
+
+      await router.navigateByUrl("/joao/3")
+
+      // The toast that took its place stays, and keeps its own time.
+      expect(hideToast).toHaveBeenCalledTimes(replaced ? 0 : 1)
+      expect(service.showing).toBe(replaced)
+    },
+  )
+
+  it("counts the apps' button toast as showing, while it is up", async () => {
+    vi.useFakeTimers()
+    const service = create(true)
+
+    service.show("Continua", { onAction: vi.fn(), duration: 1000 })
+    expect(service.showing).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(service.showing).toBe(false)
+  })
+
+  it("no longer counts it once replaced or tapped", () => {
+    vi.useFakeTimers()
+    const service = create(true)
+    const action = vi.fn()
+
+    service.show("Continua", { onAction: action })
+    service.show("Copiado")
+    expect(service.showing).toBe(false)
+
+    service.show("Continua", { onAction: action })
+    lastCall(vi.mocked(nativeChrome.toast))[1].onTap()
+    expect(service.showing).toBe(false)
+    expect(action).toHaveBeenCalled()
+  })
+
+  it("takes «Continua em» down with its chapter, not with its address", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    Object.assign(snackRef, { onAction: () => new Subject() })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/is/8")
+
+    service.showContinuation(
+      { id: "isa", shortName: "Isaías", chapterCount: 66 },
+      8,
+      "23-9,6",
+    )
+    await router.navigateByUrl("/isaias/8?highlight=false")
+    expect(snackRef.dismiss).not.toHaveBeenCalled()
+
+    await router.navigateByUrl("/joao/3")
+    expect(snackRef.dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it("ends a range at the chapter's real last verse", async () => {
+    const service = create(false)
+    Object.assign(snackRef, { onAction: () => new Subject() })
+    snackBar.open.mockReturnValue(snackRef as never)
+    vi.spyOn(
+      TestBed.inject(OfflineDataService),
+      "getCachedChapterAsync",
+    ).mockResolvedValue({ verses: [{ number: 1 }, { number: 20 }] } as Chapter)
+
+    service.showContinuation(
+      { id: "isa", shortName: "Isaías", chapterCount: 66 },
+      8,
+      "23-9,60",
+    )
+    await vi.waitFor(() => expect(snackBar.open).toHaveBeenCalledTimes(2))
+    expect(snackBar.open.mock.calls[1][0]).toBe("Continua em Isaías 9,1-20")
+  })
+
+  it("offers a typed list's passages one after the other", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/is/8")
+    const passage = (chapter: number) => ({
+      label: `Isaías ${chapter}`,
+      book: { id: "isa" as const },
+      chapter,
+      commands: ["/", "is", chapter],
+      extras: {},
+    })
+
+    service.showNext(passage(8), [passage(9), passage(10)])
+    expect(snackBar.open).toHaveBeenLastCalledWith(
+      "A seguir: Isaías 9",
+      "Abrir",
+      expect.anything(),
+    )
+    action.next()
+    await vi.waitFor(() =>
+      expect(snackBar.open.mock.lastCall?.[0]).toBe("A seguir: Isaías 10"),
+    )
+    expect(router.url).toBe("/is/9")
+
+    // Read elsewhere, the list is no longer what the reader is at.
+    snackRef.dismiss.mockClear()
+    await router.navigateByUrl("/genesis/1")
+    expect(snackRef.dismiss).toHaveBeenCalledTimes(1)
+    service.showNext(passage(8), [])
+    expect(snackBar.open).toHaveBeenCalledTimes(2)
+  })
+
+  it("passes over a listed verse the chapter lacks, saying so", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/is/8")
+    const passage = (chapter: number) => ({
+      label: `Isaías ${chapter}`,
+      book: { id: "isa" as const },
+      chapter,
+      commands: ["/", "is", chapter],
+      extras: {},
+    })
+
+    service.showNext(passage(8), [
+      { ...passage(9), exists: async () => false },
+      passage(10),
+    ])
+    action.next()
+
+    await vi.waitFor(() =>
+      expect(snackBar.open.mock.calls.map(([said]) => said)).toEqual([
+        "A seguir: Isaías 9",
+        "A seguir: Isaías 10",
+        "«Isaías 9» não existe.",
+      ]),
+    )
+    expect(router.url).toBe("/is/8")
+  })
+
+  it("stays where the reader went while a listed verse was checked", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/is/8")
+    let answer: (exists: boolean) => void = () => {}
+    const exists = () =>
+      new Promise<boolean>((resolve) => {
+        answer = resolve
+      })
+    service.showNext({ book: { id: "isa" }, chapter: 8 }, [
+      {
+        label: "Isaías 9",
+        book: { id: "isa" },
+        chapter: 9,
+        commands: ["/", "is", 9],
+        extras: {},
+        exists,
+      },
+    ])
+    action.next()
+
+    await router.navigateByUrl("/genesis/1")
+    answer(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(router.url).toBe("/genesis/1")
+  })
+
+  it("does not pull back a reader who opened another verse meanwhile", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/is/8")
+    let answer: (exists: boolean) => void = () => {}
+    service.showNext({ book: { id: "isa" }, chapter: 8 }, [
+      {
+        label: "Isaías 9",
+        book: { id: "isa" },
+        chapter: 9,
+        commands: ["/", "is", 9],
+        extras: {},
+        exists: () =>
+          new Promise<boolean>((resolve) => {
+            answer = resolve
+          }),
+      },
+    ])
+    action.next()
+
+    await router.navigateByUrl("/is/8?verseStart=3")
+    answer(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(router.url).toBe("/is/8?verseStart=3")
+  })
+
+  it("says where the last listed passage's range goes on", async () => {
+    const service = create(false)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    vi.spyOn(
+      TestBed.inject(OfflineDataService),
+      "getCachedChapterAsync",
+    ).mockResolvedValue(undefined)
+
+    service.showNext({ book: { id: "isa" }, chapter: 1 }, [
+      {
+        label: "Isaías 8,23-9,6",
+        book: { id: "isa" },
+        chapter: 8,
+        commands: ["/", "is", 8],
+        extras: {},
+        range: {
+          book: { id: "isa", shortName: "Isaías", chapterCount: 66 },
+          verses: "23-9,6",
+        },
+      },
+    ])
+    action.next()
+
+    await vi.waitFor(() =>
+      expect(snackBar.open.mock.lastCall?.[0]).toBe("Continua em Isaías 9,1-6"),
+    )
+  })
+
+  // «Sl 22» is asked about: the liturgy's 22 is 23 here.
+  it("goes on with a typed list once either of a psalm's numbers is read", async () => {
+    const service = create(false)
+    const router = TestBed.inject(Router)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action.pipe(take(1)) })
+    snackBar.open.mockReturnValue(snackRef as never)
+    await router.navigateByUrl("/jo/3")
+    const passage = (chapter: number) => ({
+      label: `Isaías ${chapter}`,
+      book: { id: "isa" as const },
+      chapter,
+      commands: ["/", "is", chapter],
+      extras: {},
+    })
+    service.showNext({ book: { id: "jhn" }, chapter: 3 }, [
+      { ...passage(8), otherChapter: 9, commands: ["/search"] },
+      passage(10),
+    ])
+
+    action.next()
+    await vi.waitFor(() => expect(router.url).toBe("/search"))
+    expect(snackBar.open).toHaveBeenCalledTimes(1)
+
+    await router.navigateByUrl("/is/9")
+    expect(snackBar.open.mock.lastCall?.[0]).toBe("A seguir: Isaías 10")
+  })
+
+  // Read on a cold start, the chapter arrives after «Abrir».
+  it("doesn't say «Continua em» again once it was used", async () => {
+    const service = create(false)
+    const action = new Subject<void>()
+    Object.assign(snackRef, { onAction: () => action })
+    snackBar.open.mockReturnValue(snackRef as never)
+    let read: (chapter: Chapter) => void = () => {}
+    vi.spyOn(
+      TestBed.inject(OfflineDataService),
+      "getCachedChapterAsync",
+    ).mockReturnValue(
+      new Promise((resolve) => {
+        read = resolve
+      }),
+    )
+
+    service.showContinuation(
+      { id: "isa", shortName: "Isaías", chapterCount: 66 },
+      8,
+      "23-9,60",
+    )
+    action.next()
+    read({ verses: [{ number: 20 }] } as Chapter)
+    await new Promise((resolve) => setTimeout(resolve))
+
+    expect(snackBar.open).toHaveBeenCalledTimes(1)
+  })
+
+  // The ✕ of the apps' toast was not heard, and a short toast brought it back.
+  for (const [name, put, label] of [
+    [
+      "the way back",
+      (s: ToastService) => s.showReturnToIndex("fe"),
+      "Voltar para o Índice",
+    ],
+    [
+      "«Continua em»",
+      (s: ToastService) =>
+        s.showContinuation(
+          { id: "isa", shortName: "Isaías", chapterCount: 66 },
+          8,
+          "23-9,6",
+        ),
+      "Continua em Isaías 9,1-6",
+    ],
+  ] as const) {
+    it(`leaves ${name} closed with ✕ in the apps closed`, async () => {
+      vi.useFakeTimers()
+      const service = create(true)
+      put(service)
+
+      lastCall(vi.mocked(nativeChrome.toast))[1].onClose()
+      service.show("Copiado")
+      await vi.advanceTimersByTimeAsync(UNDO_MS)
+
+      expect(
+        nativeChrome.toast.mock.calls.filter(([message]) => message === label),
+      ).toHaveLength(1)
+    })
+  }
+
+  it("brings the way back only once the notes sheet closed", async () => {
+    vi.useFakeTimers()
+    const service = create(true)
+    const closed = new Subject<void>()
+    nativeChrome.afterNotes.mockReturnValue(closed)
+    service.showReturnToIndex("fe")
+
+    service.show("Copiado")
+    await vi.advanceTimersByTimeAsync(UNDO_MS)
+    expect(nativeChrome.toast).toHaveBeenCalledTimes(2)
+    closed.next()
+
+    expect(nativeChrome.toast).toHaveBeenCalledTimes(3)
+  })
+
+  // «Desfazer» closed or used after a second still hid the way back for ten.
+  for (const way of ["onTap", "onClose", "hidden"] as const) {
+    it(`brings the way back as soon as the apps' Desfazer goes (${way})`, () => {
+      const service = create(true)
+      service.showReturnToIndex("fe")
+      const hide = service.showUndo("Nota apagada", "Desfazer", () => {})
+      expect(nativeChrome.toast).toHaveBeenCalledTimes(2)
+
+      if (way === "hidden") hide()
+      else lastCall(nativeChrome.toast)[1]?.[way]?.()
+
+      expect(nativeChrome.toast).toHaveBeenCalledTimes(3)
+      expect(lastCall(nativeChrome.toast)[0]).toBe("Voltar para o Índice")
+    })
+  }
+
+  it("corrects «Continua em» under a short toast, without replacing that", async () => {
+    const service = create(false)
+    const gone = new Subject<void>()
+    snackBar.open.mockReturnValue({
+      onAction: () => new Subject<void>(),
+      afterDismissed: () => gone,
+      dismiss: vi.fn(),
+    } as unknown as ReturnType<MatSnackBar["open"]>)
+    let read: (chapter: Chapter) => void = () => {}
+    vi.spyOn(
+      TestBed.inject(OfflineDataService),
+      "getCachedChapterAsync",
+    ).mockReturnValue(
+      new Promise((resolve) => {
+        read = resolve
+      }),
+    )
+    service.showContinuation(
+      { id: "isa", shortName: "Isaías", chapterCount: 66 },
+      8,
+      "23-9,60",
+    )
+
+    service.show("Copiado")
+    read({ verses: [{ number: 20 }] } as Chapter)
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(snackBar.open).toHaveBeenCalledTimes(2)
+    gone.next()
+
+    expect(lastCall(snackBar.open)[0]).toBe("Continua em Isaías 9,1-20")
+  })
+
+  // «Copiado» took «Voltar para …» away for good.
+  describe("a short toast over the way back", () => {
+    const setUp = async (native: boolean) => {
+      const service = create(native)
+      const router = TestBed.inject(Router)
+      const gone = new Subject<void>()
+      const dismiss = vi.fn()
+      snackBar.open.mockReturnValue({
+        onAction: () => new Subject<void>(),
+        afterDismissed: () => gone,
+        dismiss: vi.fn(),
+      } as unknown as ReturnType<MatSnackBar["open"]>)
+      snackBar.openFromComponent.mockReturnValue({
+        afterDismissed: () => new Subject<void>(),
+        dismiss,
+      } as unknown as ReturnType<MatSnackBar["openFromComponent"]>)
+      await router.navigateByUrl("/is/8")
+      return { service, router, gone, dismiss }
+    }
+
+    it("brings it back once it is gone", async () => {
+      const { service, gone } = await setUp(false)
+      service.showReturnToIndex("fe")
+
+      service.show("Copiado")
+      expect(snackBar.openFromComponent).toHaveBeenCalledTimes(1)
+      gone.next()
+
+      expect(snackBar.openFromComponent).toHaveBeenCalledTimes(2)
+    })
+
+    it("doesn't, once the reader has moved on meanwhile", async () => {
+      const { service, router, gone, dismiss } = await setUp(false)
+      service.showReturnToIndex("fe")
+      // The reference's own page.
+      await router.navigateByUrl("/joao/3")
+
+      service.show("Copiado")
+      await router.navigateByUrl("/search")
+      gone.next()
+
+      expect(snackBar.openFromComponent).toHaveBeenCalledTimes(1)
+      // Covered, there was nothing of it to take down.
+      expect(dismiss).not.toHaveBeenCalled()
+    })
+
+    it("brings it back in the apps after the short toast's time", async () => {
+      vi.useFakeTimers()
+      const service = create(true)
+      const native = TestBed.inject(NativeChromeService)
+      const shown = () =>
+        vi
+          .mocked(native.toast)
+          .mock.calls.filter(([message]) => message === "Voltar para o Índice")
+          .length
+      service.showReturnToIndex("fe")
+
+      service.show("Copiado")
+      // iOS keeps a long one up for 5 s.
+      await vi.advanceTimersByTimeAsync(4999)
+      expect(shown()).toBe(1)
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(shown()).toBe(2)
+    })
   })
 
   describe("over a sheet opened after it", () => {
@@ -169,6 +672,14 @@ describe("ToastService", () => {
       expect(data.message).toBe("Voltar para o Índice")
       data.returnUrl()
       expect(navigate).toHaveBeenCalledWith(["/indice", "amor"], {})
+
+      // The website's filter, lost as the entry was replaced.
+      service.showReturnToIndex("amor", "paz")
+      const again = snackBar.openFromComponent.mock.lastCall?.[1]?.data
+      ;(again as typeof data).returnUrl()
+      expect(navigate).toHaveBeenLastCalledWith(["/indice", "amor"], {
+        state: { indexFilter: "paz" },
+      })
     })
 
     it("is a button on the glass toast in the native apps", () => {
@@ -197,6 +708,7 @@ describe("ToastService", () => {
     options.onTap()
     expect(navigate).toHaveBeenCalledWith(["/search"], {
       queryParams: { q: "bom pastor" },
+      info: "return-to-search",
     })
   })
 
@@ -224,12 +736,23 @@ describe("ToastService", () => {
       vi.useFakeTimers()
       const service = create(true)
       const undo = vi.fn()
-      service.showUndo("…", "Desfazer: o sublinhado volta a Gn 1,3", undo)
+      service.showUndo(
+        "Sublinhado tirado",
+        "Desfazer: o sublinhado volta a Gn 1,3",
+        undo,
+      )
 
       expect(nativeChrome.toast).toHaveBeenCalledWith(
         "Desfazer: o sublinhado volta a Gn 1,3",
-        { symbol: "arrow.uturn.backward", onTap: undo },
+        {
+          symbol: "arrow.uturn.backward",
+          undone: "Sublinhado tirado",
+          onTap: expect.any(Function),
+          onClose: expect.any(Function),
+        },
       )
+      lastCall(nativeChrome.toast)[1]?.onTap?.()
+      expect(undo).toHaveBeenCalledOnce()
       await vi.advanceTimersByTimeAsync(UNDO_MS)
       expect(hideToast).toHaveBeenCalled()
     })
@@ -357,6 +880,8 @@ describe("ToastService", () => {
         onTap: expect.any(Function),
         // Android takes the way back down once the reader reads on.
         returnToPage: true,
+        onReadOn: expect.any(Function),
+        onClose: expect.any(Function),
       })
       lastCall(vi.mocked(nativeChrome.toast))[1].onTap()
       expect(navigate).toHaveBeenCalledWith(["gn", 3], {
@@ -492,6 +1017,7 @@ describe("ToastService", () => {
         const dismiss = vi.fn()
         snackBar.open.mockReturnValue({
           onAction: () => new Subject<void>(),
+          afterDismissed: () => new Subject<void>(),
           dismiss,
         } as unknown as ReturnType<MatSnackBar["open"]>)
         toast.showUndo("Nota apagada", "…", () => {})

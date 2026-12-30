@@ -181,6 +181,12 @@
   min-height: 44px;
 }
 
+/* Material's own focus tint on an outlined button hardly showed. */
+.backup button:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
 .empty-restore {
   margin: 0;
   text-align: center;
@@ -237,7 +243,8 @@
   --mark-style: double;
 }
 
-.print-title {
+.print-title,
+.print-rights {
   display: none;
 }
 
@@ -288,9 +295,13 @@
   .warning,
   .backup,
   .filters,
-  .results,
-  .verses {
+  .results {
     display: none !important;
+  }
+
+  .print-rights {
+    display: block;
+    font-size: 9pt;
   }
 
   .book-index-container {
@@ -324,7 +335,8 @@
     text-decoration: none;
   }
 
-  .note {
+  .note,
+  .verses {
     display: block;
     line-clamp: unset;
     -webkit-line-clamp: unset;

@@ -1,5 +1,8 @@
 package org.capuchinhos.biblia.chrome
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -64,8 +67,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -175,7 +180,7 @@ internal fun SearchView(chrome: ChromeController, state: ChromeState) {
             }
         }
         if (field.text.isEmpty() && chrome.recentSearches.isNotEmpty() && !state.inert) {
-            RecentSearches(chrome, onSearch = search) { query ->
+            RecentSearches(chrome, state.searchFilter?.offer, onSearch = search) { query ->
                 field.setTextAndPlaceCursorAtEnd(query)
                 focus.requestFocus()
             }
@@ -202,7 +207,11 @@ private fun FilterRow(filter: SearchFilter, enabled: Boolean, onPick: (String) -
             label = { Text(filter.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_filter_list), contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) },
             trailingIcon = { Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) },
-            modifier = Modifier.semantics { onClick("Escolher onde pesquisar", null) },
+            // Said as it changes: a screen reader hears the scope chosen.
+            modifier = Modifier.semantics {
+                onClick("Escolher onde pesquisar", null)
+                liveRegion = LiveRegionMode.Polite
+            },
         )
     }
     if (!open) return
@@ -308,33 +317,39 @@ internal fun FilterField(chrome: ChromeController, state: ChromeState, placehold
     val touches = remember { chrome.pageTouches }
     LaunchedEffect(chrome.pageTouches) { if (chrome.pageTouches != touches) focusManager.clearFocus() }
     BackHandler { chrome.send("filter-close") }
-    Surface(shape = SearchBarDefaults.inputFieldShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        SearchBarDefaults.InputField(
-            textFieldState = field,
-            searchBarState = searchBar,
-            onSearch = { focusManager.clearFocus() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(focus)
-                .onFocusChanged { focused = it.isFocused },
-            enabled = enabled,
-            placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-            trailingIcon = if (field.text.isNotEmpty()) {
-                { BarButton(R.drawable.ic_close, "Limpar", enabled) { field.clearText() } }
-            } else {
-                null
-            },
-        )
+    // The bar's height is fixed: past this the field outgrew it and covered the page.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(FILTER_MAX_FONT_SCALE))) {
+        Surface(shape = SearchBarDefaults.inputFieldShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            SearchBarDefaults.InputField(
+                textFieldState = field,
+                searchBarState = searchBar,
+                onSearch = { focusManager.clearFocus() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focus)
+                    .onFocusChanged { focused = it.isFocused },
+                enabled = enabled,
+                placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+                trailingIcon = if (field.text.isNotEmpty()) {
+                    { BarButton(R.drawable.ic_close, "Limpar", enabled) { field.clearText() } }
+                } else {
+                    null
+                },
+            )
+        }
     }
 }
+
+private const val FILTER_MAX_FONT_SCALE = 1.3f
 
 /**
  * The last searches, newest first: a tap searches again, ↖ puts the words in
  * the field to change them. Limpar forgets them all.
  */
 @Composable
-private fun RecentSearches(chrome: ChromeController, onSearch: (String) -> Unit, onEdit: (String) -> Unit) {
+private fun RecentSearches(chrome: ChromeController, offer: SearchFilter.Option?, onSearch: (String) -> Unit, onEdit: (String) -> Unit) {
     // The page's colour, which the results come in on: no flash as they do.
     val page = chrome.pageColor?.let(::Color) ?: pageBackground(isDarkTheme(chrome.themeMode))
     Surface(color = page, modifier = Modifier.fillMaxSize()) {
@@ -351,6 +366,16 @@ private fun RecentSearches(chrome: ChromeController, onSearch: (String) -> Unit,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            // The page's one-tap book filter, which this pane covers too.
+            offer?.let {
+                item(contentType = "offer") {
+                    ListItem(
+                        leadingContent = { Icon(painterResource(R.drawable.ic_filter_list), contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { chrome.searchFilter(it.value) },
+                    ) { Text(it.label) }
+                }
             }
             item(contentType = "header") {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

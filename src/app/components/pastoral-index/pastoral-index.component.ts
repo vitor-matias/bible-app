@@ -35,10 +35,11 @@ import {
   Router,
   RouterLink,
 } from "@angular/router"
-import { animationFrameScheduler, fromEvent } from "rxjs"
-import { auditTime, map } from "rxjs/operators"
+import { animationFrameScheduler, fromEvent, merge, tap } from "rxjs"
+import { auditTime, debounceTime, filter, map } from "rxjs/operators"
 import { PASTORAL_INDEX_BOOK } from "../../bible-canon"
 import { PRIVACY_POLICY_URL, shareableUrl } from "../../config"
+import { KeepPlaceDirective } from "../../directives/keep-place/keep-place.directive"
 import {
   type TextSize,
   UnifiedGesturesDirective,
@@ -48,6 +49,7 @@ import {
   indexBookmarkId,
 } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
+import { LAYOUT_SETTLE_MS } from "../../services/bible-reader-animation.service"
 import {
   type BibleReference,
   BibleReferenceService,
@@ -62,6 +64,7 @@ import {
   BuildVersionService,
   type DisplayVersion,
 } from "../../services/build-version.service"
+import { isPanelEntry, pageDepth } from "../../services/depth-location-strategy"
 import { HapticsService } from "../../services/haptics.service"
 import { NativeBookmarksService } from "../../services/native-bookmarks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
@@ -71,6 +74,7 @@ import { NativeReportService } from "../../services/native-report.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PassagePickerHintService } from "../../services/passage-picker-hint.service"
 import { PastoralIndexState } from "../../services/pastoral-index-state.service"
+import { PreferencesService } from "../../services/preferences.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
@@ -156,6 +160,12 @@ function notedVerses(ref: BibleReference, after?: string): string | null {
  * The Índice Bíblico-Pastoral: its themes at /indice, which expand in place. A
  * theme's address, /indice/:slug, is this page with that theme open.
  */
+/**
+ * Where the list was with a panel open over it, by the page's depth: the
+ * panel's entry is on top then, and goes to the next page opened.
+ */
+const scrollUnderPanels = new Map<number, number>()
+
 @Component({
   selector: "pastoral-index",
   imports: [
@@ -167,6 +177,7 @@ function notedVerses(ref: BibleReference, after?: string): string | null {
     MatFormFieldModule,
     MatInputModule,
     UnifiedGesturesDirective,
+    KeepPlaceDirective,
     AlphabeticalScrollBarComponent,
     FastScrollerComponent,
   ],
@@ -192,6 +203,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   private pickerHint = inject(PassagePickerHintService)
   private themeService = inject(ThemeService)
   private readonly readingStyle = inject(ReadingStyleService)
+  private readonly preferences = inject(PreferencesService)
   private toast = inject(ToastService)
   private onboarding = inject(OnboardingService)
   private bookmarkService = inject(BookmarkService)
@@ -360,6 +372,9 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     return [...groups].map(([letter, entries]) => ({ letter, entries }))
   })
 
+  /** What the filter found, for the screen reader: after typing pauses. */
+  readonly said = signal("")
+
   /** Each opened theme's text; its citations link once the books are known. */
   private paragraphsBySlug = computed(() => {
     // The count alone: books$ emits again as each introduction loads.
@@ -380,6 +395,30 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   }
 
   constructor() {
+    // With the entry, so that Back from a citation finds the list as filtered.
+    // The website's: the apps' field would be closed over a filtered list.
+    effect(() => {
+      const indexFilter = this.query()
+      if (!this.isBrowser || this.native) return
+      if ((history.state?.indexFilter ?? "") === indexFilter) return
+      history.replaceState({ ...history.state, indexFilter }, "")
+    })
+    effect((onCleanup) => {
+      const query = this.query().trim()
+      const found = this.groups().reduce(
+        (n, group) => n + group.entries.length,
+        0,
+      )
+      const text = !query
+        ? ""
+        : found === 0
+          ? "Nenhum tema encontrado."
+          : found === 1
+            ? "1 tema encontrado."
+            : `${found} temas encontrados.`
+      const timer = setTimeout(() => this.said.set(text), query ? 600 : 0)
+      onCleanup(() => clearTimeout(timer))
+    })
     this.destroyRef.onDestroy(() => {
       this.stopGlide?.(false)
       this.indexState.slug.set(null)
@@ -495,6 +534,9 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
         else this.closeTheme()
       })
 
+    // After the address's theme, which it scrolls to: this goes past it.
+    if (this.isBrowser && !this.native) this.keepScroll()
+
     void this.buildVersion
       .getDisplayVersion()
       .then((version) => this.version.set(version))
@@ -588,6 +630,123 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
   }
 
   /**
+   * Back from a citation or the search finds the list where it was. The
+   * browser puts a page's scroll back before this one is drawn again, and
+   * left it at the letter A.
+   */
+  private keepScroll(): void {
+    // Only an entry come back to has it: a new one starts without.
+    const state = history.state as {
+      appScroll?: number
+      indexFilter?: string
+    } | null
+    if (state?.indexFilter) this.query.set(state.indexFilter)
+    // A new page at a depth used before has nothing kept from the old one.
+    if (!this.cameBack()) scrollUnderPanels.delete(pageDepth(state))
+    const appScroll =
+      scrollUnderPanels.get(pageDepth(state)) ?? state?.appScroll
+    if (appScroll !== undefined) {
+      afterNextRender(() => this.putBack(appScroll), {
+        injector: this.injector,
+      })
+    }
+    // The page's depth while a scroll waits to be saved. Back or Forward then
+    // leaves before it is: popstate comes ahead of the browser's own scrolling.
+    let unsaved: number | undefined
+    fromEvent(window, "popstate")
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (unsaved !== undefined) {
+          scrollUnderPanels.set(unsaved, window.scrollY)
+          unsaved = undefined
+        }
+        this.restoreFilter()
+      })
+    merge(
+      fromEvent(window, "scroll", { passive: true }).pipe(
+        tap(() => {
+          unsaved = pageDepth(history.state)
+        }),
+        debounceTime(300),
+      ),
+      this.router.events.pipe(
+        filter(
+          (event) =>
+            event instanceof NavigationStart &&
+            event.navigationTrigger === "imperative",
+        ),
+      ),
+    )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        // Not in the entry of the page the reader is leaving for.
+        if (!/^\/indice(?:\/|$)/.test(window.location.pathname)) return
+        unsaved = undefined
+        const depth = pageDepth(history.state)
+        if (isPanelEntry(history.state)) {
+          scrollUnderPanels.set(depth, window.scrollY)
+          return
+        }
+        scrollUnderPanels.delete(depth)
+        history.replaceState(
+          { ...history.state, appScroll: window.scrollY },
+          "",
+        )
+      })
+  }
+
+  /**
+   * Scrolls to where the list was left, and again once a reload's typeface has
+   * arrived and reflowed the list above it, unless the reader has moved on.
+   */
+  private putBack(top: number): void {
+    window.scrollTo({ top, behavior: "instant" })
+    if (document.fonts.status !== "loading") return
+    let moved = false
+    // popstate: Back or Forward to another theme, which keeps the component.
+    // click: a screen reader's, which comes with no pointer or key.
+    const inputs = [
+      "wheel",
+      "touchstart",
+      "pointerdown",
+      "keydown",
+      "popstate",
+      "click",
+    ]
+    const onMove = () => {
+      moved = true
+    }
+    for (const type of inputs) {
+      window.addEventListener(type, onMove, { passive: true })
+    }
+    void document.fonts.ready.then(() => {
+      for (const type of inputs) window.removeEventListener(type, onMove)
+      if (moved || this.destroyRef.destroyed) return
+      window.scrollTo({ top, behavior: "instant" })
+    })
+  }
+
+  /**
+   * A step between two entries of this page keeps the component: the list is
+   * filtered as that entry had it, and scrolled to where it was.
+   */
+  private restoreFilter(): void {
+    if (!/^\/indice(?:\/|$)/.test(window.location.pathname)) return
+    const state = history.state as {
+      appScroll?: number
+      indexFilter?: string
+    } | null
+    const filter = state?.indexFilter ?? ""
+    if (filter === this.query()) return
+    this.query.set(filter)
+    const top = scrollUnderPanels.get(pageDepth(state)) ?? state?.appScroll
+    if (top === undefined) return
+    afterNextRender(() => window.scrollTo({ top, behavior: "instant" }), {
+      injector: this.injector,
+    })
+  }
+
+  /**
    * On iOS, back on a theme the page scrolls to it itself. WebKit also
    * restoring where the entry was left (the top, from a filtered list) won on
    * screen only: blank rows until a touch.
@@ -623,7 +782,7 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     if (leftToTheBrowser(event)) return
     // Back to the address the reader was on: on a wide screen every theme is
     // open, and the citation may sit in another than the one there.
-    this.toast.showReturnToIndex(this.slug() ?? slug)
+    this.toast.showReturnToIndex(this.slug() ?? slug, this.query())
   }
 
   /** The phone's scroll bar measures itself, so never in a prerender. */
@@ -787,6 +946,11 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
     )
   }
 
+  /** The apps' list put back after a rotation: no scrolling of the reader's. */
+  onPlaceKept(): void {
+    this.nativeChrome.holdBars(LAYOUT_SETTLE_MS)
+  }
+
   /** Closing a long theme above moves this one, so settle it once that ends. */
   settled(slug: string): void {
     if (this.scrollTarget !== slug) return
@@ -848,12 +1012,23 @@ export class PastoralIndexComponent implements OnInit, OnDestroy {
       void this.router.navigate(["/indice"], { replaceUrl: true })
       return
     }
+    // The apps start at "/", which comes back here (resumeIndex, app.routes.ts).
+    if (this.native) {
+      this.preferences.setLastBookId(indexBookmarkId(entry?.slug))
+    }
     // A theme opens at its title. Back keeps where the reader was.
     if (entry && this.router.currentNavigation()?.trigger !== "popstate") {
       afterNextRender(() => this.scrollTo(entry.slug), {
         injector: this.injector,
       })
     }
+  }
+
+  /** On the web the reader hosts the index, built once Back has finished. */
+  private cameBack(): boolean {
+    const navigation =
+      this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation()
+    return navigation?.trigger === "popstate"
   }
 
   private scrollTo(slug: string): void {

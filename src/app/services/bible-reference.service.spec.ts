@@ -18,6 +18,9 @@ describe("BibleReferenceService", () => {
         { abrv: "Gn", shortName: "Genesis", name: "Genesis", id: "gen" },
         { abrv: "Ex", shortName: "Exodus", name: "Exodus", id: "exo" },
         { abrv: "Mt", shortName: "Mateus", name: "Mateus", id: "mat" },
+        { abrv: "At", shortName: "Atos", name: "Atos", id: "act" },
+        { abrv: "Nm", shortName: "Números", name: "Números", id: "num" },
+        { abrv: "Os", shortName: "Oseias", name: "Oseias", id: "hos" },
         { abrv: "Jo", shortName: "John", name: "John", id: "joh" },
         { abrv: "1Jo", shortName: "1 John", name: "1 John", id: "1jo" },
         {
@@ -63,6 +66,25 @@ describe("BibleReferenceService", () => {
       providers: [{ provide: BookService, useValue: mockBookService }],
     })
     service = TestBed.inject(BibleReferenceService)
+  })
+
+  it.each([
+    ["Is 52, 13 – 53, 12", "Is 52,13-53,12"],
+    ["Is 52,13 – 53, 12", "Is 52,13-53,12"],
+    ["2 Cor 5, 20 – 6, 2", "2 Cor 5,20-6,2"],
+    ["Gn 1, 1 – 2, 2", "Gn 1,1-2,2"],
+    ["Mt 4, 25-5, 12", "Mt 4,25-5,12"],
+    ["1 Jo 3, 18 – 4, 6", "1 Jo 3,18-4,6"],
+    ["Jo 13, 1 – 17, 26", "Jo 13,1-17,26"],
+    // Lists of verses stay as they are.
+    ["Mt 5,3-10, 12", "Mt 5,3-10, 12"],
+    ["Mt 5, 3-10, 12", "Mt 5, 3-10, 12"],
+    ["Mt 5, 13-16 e vv. 43-48", "Mt 5, 13-16.43-48"],
+    ["Mt 5,13-16; vv. 43-48", "Mt 5,13-16.43-48"],
+    ["Mt 5,13-16 e v. 48", "Mt 5,13-16.48"],
+    ["Jb 8 e 19", "Jb 8; 19"],
+  ])("tidies «%s» as typed", (typed, tidied) => {
+    expect(service.tidyTyped(typed)).toBe(tidied)
   })
 
   describe("whole-chapter ranges", () => {
@@ -921,6 +943,27 @@ describe("BibleReferenceService", () => {
           name: "Livro de Ben Sira",
           chapterCount: 51,
         },
+        {
+          id: "oba",
+          abrv: "Abd",
+          shortName: "Abdias",
+          name: "Livro do Profeta Abdias",
+          chapterCount: 1,
+        },
+        {
+          id: "hab",
+          abrv: "Hab",
+          shortName: "Habacuc",
+          name: "Livro do Profeta Habacuc",
+          chapterCount: 3,
+        },
+        {
+          id: "bar",
+          abrv: "Br",
+          shortName: "Baruc",
+          name: "Livro do Profeta Baruc",
+          chapterCount: 6,
+        },
       ] as unknown as Book[])
     })
 
@@ -961,6 +1004,18 @@ describe("BibleReferenceService", () => {
       ["João 3", "jhn", 3, undefined],
       ["1 Jo 4,8", "1jn", 4, 8],
       ["Atos dos Apóstolos 2", "act", 2, undefined],
+      // As Brazilian Bibles name them.
+      ["Cantares 2", "sng", 2, undefined],
+      ["Filemom 1", "phm", 1, 1],
+      ["Obadias 1", "oba", 1, 1],
+      ["Habacuque 2,4", "hab", 2, 4],
+      ["Baruque 3", "bar", 3, undefined],
+      // Alone, a name that is only a book's opens it, as «Lucas» does.
+      ["Eclesiástico", "sir", 1, undefined],
+      ["Cantares", "sng", 1, undefined],
+      ["Obadias", "oba", 1, undefined],
+      ["Filemom", "phm", 1, undefined],
+      ["habacuque", "hab", 1, undefined],
     ])("opens %s", (typed, id, chapter, verseStart) => {
       const destination = service.destinationOf(typed)
       expect(destination?.book.id).toBe(id)
@@ -1130,6 +1185,40 @@ describe("BibleReferenceService", () => {
       ])
     })
 
+    // Cut at «c», "3cd-4" was verse 3 alone, and what followed another psalm.
+    // Two ways to match "2a" took exponential time once the gap failed.
+    it("gives up on a long run of half-verses without backtracking", () => {
+      const run = Array.from({ length: 30 }, (_, i) => `.${i + 2}a`).join("")
+      const started = performance.now()
+
+      service.extract(`Sl 98,1${run} palavra 99,1`, "jhn", 3)
+
+      expect(performance.now() - started).toBeLessThan(1000)
+    })
+
+    it("does not take the word «de» for half-verse letters", () => {
+      const out = service.extract("Sl 98,1 de 99,1", "jhn", 3)
+
+      expect(out.at(-1)).toMatchObject({ book: "jhn", chapter: 99 })
+    })
+
+    it("keeps the cited book across a d-f half-verse", () => {
+      const out = service.extract("Sl 98,1.2d; 99,1", "jhn", 3)
+
+      expect(out.at(-1)).toMatchObject({ book: "Sl", chapter: 99 })
+    })
+
+    it('reads half-verses past "c": "Sl 98,1.2-3ab.3cd-4.5-6"', () => {
+      const out = service.extract("Sl 98,1.2-3ab.3cd-4.5-6")
+      expect(out.length).toBe(1)
+      expect(out[0].verses).toEqual([
+        { type: "single", verse: 1 },
+        { type: "range", start: 2, end: 3, endPart: "b" },
+        { type: "range", start: 3, startPart: "c", end: 4 },
+        { type: "range", start: 5, end: 6 },
+      ])
+    })
+
     it('reads two-letter verse parts: "Sl 115,12-13.15-16bc.17-18"', () => {
       const out = service.extract("Sl 115,12-13.15-16bc.17-18")
       expect(out.length).toBe(1)
@@ -1241,5 +1330,99 @@ describe("BibleReferenceService", () => {
         { type: "single", verse: 5 },
       ])
     })
+  })
+
+  describe("the book of a bookless reference in the notes", () => {
+    const booksOf = (text: string, book?: string) =>
+      service
+        .extract(text, book, book ? 3 : undefined)
+        .map(({ book, match }) =>
+          match.startsWith(book) ? match : [book, match],
+        )
+
+    it("is the note's own once the text goes on: Jo 3,3's «1,12-13»", () => {
+      expect(
+        booksOf(
+          "ter acesso a (v.5; 8,51; At 2,27). O Reino de Deus, tornando-se filho de Deus (1,12-13; Mt 3,2.11 notas; 6,10 nota)",
+          "joh",
+        ),
+      ).toEqual([
+        ["joh", "v.5"],
+        ["joh", "8,51"],
+        "At 2,27",
+        ["joh", "1,12-13"],
+        "Mt 3,2.11",
+        ["Mt", "6,10"],
+      ])
+    })
+
+    it("is the note's own after «Ver», a bracket or a colon", () => {
+      for (const gap of [". Ver ", ") e (", "; seu povo: ", " (", "; ver "]) {
+        expect(booksOf(`At 2,27${gap}5,3`, "joh"), gap).toEqual([
+          "At 2,27",
+          ["joh", "5,3"],
+        ])
+      }
+    })
+
+    it("is the last one named along a list", () => {
+      for (const gap of ["; ", " nota; ", " (nota); ", " par.; ", " e "]) {
+        expect(booksOf(`(At 2,27${gap}5,3)`, "joh"), gap).toEqual([
+          "At 2,27",
+          ["At", "5,3"],
+        ])
+      }
+      expect(booksOf("At 1; 3", "joh")).toEqual(["At 1", ["At", "3"]])
+    })
+
+    it("is the last one named where there is no book being read", () => {
+      expect(booksOf("At 2,27. Ver 5,3")).toEqual(["At 2,27", ["At", "5,3"]])
+    })
+
+    it("takes no plain word of the text for a book: «os 12», «o número 70»", () => {
+      const text = "o 7.° dia, os 12 filhos e o número 70 (Os 6,6; Nm 1,46)"
+      expect(booksOf(text, "joh")).toEqual(["Os 6,6", "Nm 1,46"])
+      // Typed, it may be the book.
+      expect(booksOf("os 6")).toEqual(["os 6"])
+    })
+  })
+
+  describe("a blank for the comma, as typed: «joao 3 16»", () => {
+    it.each([
+      ["jo 3 16", "jo 3,16"],
+      ["Mateus 5 3-12", "Mateus 5,3-12"],
+      ["1 John 4 9-10.16", "1 John 4,9-10.16"],
+    ])("reads %s", (typed, known) => {
+      expect(service.asTyped(typed)).toBe(known)
+      expect(service.destinationOf(typed)?.verseStart).toBeGreaterThan(1)
+    })
+
+    it.each(["Jo 3", "Jo 3 pessoas 4", "as 3 16", "Jo 3; 4 5"])(
+      "leaves %s as typed",
+      (typed) => expect(service.asTyped(typed)).toBe(typed),
+    )
+  })
+  // Jo 3,14's note, as printed: «2.19» led to João 2,19.
+  it("reads on a list past the word «nota»", () => {
+    const refs = service.extract(
+      "(13,1 nota; 17,1 nota.2.19; 19,30 nota.31-36 nota)",
+      "jo",
+      3,
+    )
+
+    expect(refs.map((r) => r.chapter)).toEqual([13, 17, 19])
+    expect(refs[1].match).toBe("17,1 nota.2.19")
+    expect(refs[2].match).toBe("19,30 nota.31-36")
+  })
+
+  it.each([
+    ["Jo 3,1 nota.4,2", ["Jo 3,1", "4,2"]],
+    ["Jo 3,1 nota.1 Jo 2,3", ["Jo 3,1", "1 Jo 2,3"]],
+    ["Jo 3,16 nota.1 jo 2,3", ["Jo 3,16", "1 jo 2,3"]],
+    ["Jo 3,16 nota.1jo 2,3", ["Jo 3,16", "1jo 2,3"]],
+  ])("starts anew after «nota.» in %s", (text, ends) => {
+    const refs = service.extract(text)
+
+    expect(refs.map((r) => r.match)).toEqual(ends)
   })
 })

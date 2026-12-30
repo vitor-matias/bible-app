@@ -3,6 +3,18 @@ import XCTest
 
 @testable import App
 
+/// The bars over a page that never loads. Each one's web app would boot along
+/// with the test: it takes the main thread the sheets' animations need, and as
+/// its page starts loading Capacitor drops the plugin's listeners.
+private func chromeWithoutWebApp() -> ChromeViewController {
+    let chrome = ChromeViewController()
+    chrome.loadViewIfNeeded()
+    // Before it stops: the start of the load may already be on its way.
+    chrome.bridgeController.webView?.navigationDelegate = nil
+    chrome.bridgeController.webView?.stopLoading()
+    return chrome
+}
+
 /// What the web app sends the bars (native-chrome.service.ts), as ChromeState
 /// reads it. The payloads in native-contract/ are shared with the Android and
 /// web tests. The iOS bars ignore `scrolled`, `subtitle`, `textSize` and
@@ -134,6 +146,12 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertFalse(ChromeState.focusesSearchField(from: filter, to: reader))
     }
 
+    func testASearchComeBackToLeavesTheKeyboardDown() {
+        let reader = state(["mode": "reader"])
+        let results = state(["mode": "search", "query": "bom pastor"])
+        XCTAssertFalse(ChromeState.focusesSearchField(from: reader, to: results))
+    }
+
     func testAPageWithoutAFilterHasNoSearchField() throws {
         let state = try fixture("reader")
         XCTAssertNil(state.filterPlaceholder)
@@ -154,6 +172,9 @@ final class ChromeStateTests: XCTestCase {
                                                       taken: ["Novo Testamento"]), "Apocalipse")
         XCTAssertEqual(PassagePickerData.sectionTitle(of: index, in: testament, showing: index.books,
                                                       taken: ["Novo Testamento", "Apocalipse"]),
+                       "Índice Bíblico-Pastoral")
+        // Filtered to it alone, it is not the testament's.
+        XCTAssertEqual(PassagePickerData.sectionTitle(of: index, in: testament, showing: index.books, taken: []),
                        "Índice Bíblico-Pastoral")
     }
 
@@ -329,7 +350,7 @@ final class ChromeStateTests: XCTestCase {
 
     // In page view the arrows turn pages, and VoiceOver must say so.
     func testTheArrowsAreNamedForWhatTheyTurn() {
-        let chrome = ChromeViewController()
+        let chrome = chromeWithoutWebApp()
         chrome.loadViewIfNeeded()
         let chapters = ["Capítulo anterior", "Capítulo seguinte"]
         let pages = ["Página anterior", "Página seguinte"]
@@ -372,7 +393,7 @@ final class ChromeStateTests: XCTestCase {
     }
 
     func testSublinharComesFirstOfTheActionsWithItsMenu() {
-        let chrome = ChromeViewController()
+        let chrome = chromeWithoutWebApp()
         chrome.loadViewIfNeeded()
         chrome.configureReader(state(["mode": "reader", "selection": ["title": "1 versículo", "colors": Self.colors, "color": "blue"]]))
         let items = chrome.toolbar.items ?? []
@@ -390,7 +411,7 @@ final class ChromeStateTests: XCTestCase {
     // On iPad the popover pointed at ⋯ in the top bar, not at the selection's
     // Partilhar that was tapped.
     func testTheShareSheetGrowsFromThePartilharTapped() {
-        let chrome = ChromeViewController()
+        let chrome = chromeWithoutWebApp()
         chrome.loadViewIfNeeded()
         let plugin = NativeChromePlugin()
         plugin.chrome = chrome
@@ -406,7 +427,7 @@ final class ChromeStateTests: XCTestCase {
     // The swap is animated: the passage button was still on screen as the tip
     // was asked for again, and it came back over the selection's bar.
     func testNoPassageHintWhileVersesAreChosen() {
-        let chrome = ChromeViewController()
+        let chrome = chromeWithoutWebApp()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.rootViewController = chrome
         window.makeKeyAndVisible()
@@ -422,7 +443,7 @@ final class ChromeStateTests: XCTestCase {
     }
 
     func testTheToolbarSwapsItsItemsWhileVersesAreChosen() {
-        let chrome = ChromeViewController()
+        let chrome = chromeWithoutWebApp()
         chrome.loadViewIfNeeded()
         let reader = state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true])
         let chosen = state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true,
@@ -459,7 +480,7 @@ final class ChromeStateTests: XCTestCase {
     // The bar reaches into a wider side inset (the open Duo's status bar on
     // the right): Sublinhar or Partilhar sat in it, past the safe area.
     func testTheSelectionKeepsItsButtonsOutOfAWiderSideInset() {
-        let chrome = ChromeViewController()
+        let chrome = chromeWithoutWebApp()
         chrome.loadViewIfNeeded()
         let chosen = state(["mode": "reader", "passageLabel": "Mt 5", "chapterNavigation": true,
                             "selection": ["title": "1 versículo"]])
@@ -534,7 +555,7 @@ final class ChromeStateTests: XCTestCase {
     // A title in the Duo's vertical bar takes a strip over the text, which
     // laid the pages out anew as a verse was chosen.
     func testTheVerticalBarNamesTheVersesInThePassagePill() {
-        let chrome = ChromeViewController()
+        let chrome = chromeWithoutWebApp()
         chrome.loadViewIfNeeded()
         chrome.usesVerticalBar = true
         let reader = state(["mode": "reader", "passageLabel": "Marcos 6", "passageAccessibilityLabel": "Marcos 6",
@@ -562,7 +583,7 @@ final class ChromeStateTests: XCTestCase {
     }
 
     private func selecting(width: CGFloat) -> ChromeViewController {
-        let chrome = ChromeViewController()
+        let chrome = chromeWithoutWebApp()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 844))
         window.rootViewController = chrome
         window.makeKeyAndVisible()
@@ -854,8 +875,17 @@ final class ChromeStateTests: XCTestCase {
         }
         let menu = ReaderMenu.font(state(["mode": "reader", "readingFont": "atkinson", "textSpacing": "wider"])) { _ in }
         let marked = choices(menu).filter { $0.state == .on }.map(\.title)
-        XCTAssertEqual(marked, ["Automático", "Atkinson", "Muito amplo"])
+        XCTAssertEqual(marked, ["Atkinson", "Muito amplo", "Automático"])
+        // Rows throughout: no menu within the menu.
+        XCTAssertTrue(menu.children.allSatisfy { ($0 as? UIMenu)?.options.contains(.displayInline) == true })
+        XCTAssertTrue(menu.children.allSatisfy { ($0 as? UIMenu)?.children.allSatisfy { $0 is UIAction } == true })
         XCTAssertFalse(choices(ReaderMenu.font(state(["mode": "reader"])) { _ in }).contains { $0.title == "Atkinson" })
+    }
+
+    // Found by name in the web build: a renamed file would leave the plain icon.
+    func testPreviewsEachTypeface() throws {
+        try XCTSkipIf(Bundle.main.url(forResource: "public/media", withExtension: nil) == nil, "No web build in the app")
+        XCTAssertEqual(Set(ReaderMenu.fontPreviews.keys), ["literata", "atkinson", "opendyslexic"])
     }
 
     // A wide item («Génesis 1», 160 pt) still covered the new middle where
@@ -1465,6 +1495,25 @@ final class NotesSheetTests: XCTestCase {
         XCTAssertEqual(sent, ["notes-open jo:3:16"])
     }
 
+    // Only what the row has, what destroys last.
+    func testALongPressOffersWhatTheRowHas() throws {
+        var options = full
+        options["entries"] = (full["entries"] as! [[String: Any]]) + [
+            ["key": "both", "label": "Mateus 5,4", "note": "Os que choram", "spoken": "",
+             "color": ["id": "blue", "name": "Azul", "swatch": "#3d8bfd"]],
+        ]
+        let sheet = NotesController(state: state(options), send: { _, _ in }, onClose: {})
+        func titles(_ index: Int) throws -> [[String]] {
+            let children = sheet.menu(for: state(options).entries[index]).children
+            let removals = try XCTUnwrap(children.last as? UIMenu).children.compactMap { $0 as? UIAction }
+            XCTAssertTrue(removals.allSatisfy { $0.attributes.contains(.destructive) })
+            return [children.compactMap { ($0 as? UIAction)?.title }, removals.map(\.title)]
+        }
+        XCTAssertEqual(try titles(0), [["Editar nota", "Copiar", "Partilhar"], ["Apagar nota"]])
+        XCTAssertEqual(try titles(1), [["Copiar", "Partilhar"], ["Tirar sublinhado"]])
+        XCTAssertEqual(try titles(2), [["Editar nota", "Copiar", "Partilhar"], ["Tirar sublinhado", "Apagar nota"]])
+    }
+
     func testGuardarUmaCopiaFollowsCanSave() throws {
         let sheet = NotesController(state: state(full), send: { _, _ in }, onClose: {})
         sheet.loadViewIfNeeded()
@@ -1538,7 +1587,7 @@ final class NotesSheetToastRoutingTests: XCTestCase {
     // A way back left on the page after «Restaurar» answered in the sheet only
     // closed when tapped: the web app had already let go of its action.
     func testAToastInTheNotesSheetTakesThePagesToastDown() {
-        let chrome = ChromeViewController()
+        let chrome = chromeWithoutWebApp()
         chrome.loadViewIfNeeded()
         let notes = NotesController(
             state: NotesSheetState(CAPPluginCall(
@@ -1551,6 +1600,100 @@ final class NotesSheetToastRoutingTests: XCTestCase {
         chrome.showToast("Cópia restaurada: 1 versículo", symbol: nil, in: notes)
         XCTAssertNil(chrome.toast.activeButton)
         XCTAssertEqual(notes.toast.accessibilityLabel, "Cópia restaurada: 1 versículo")
+    }
+
+    private func onScreen() throws -> (ChromeViewController, UIWindow) {
+        let chrome = chromeWithoutWebApp()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = chrome
+        window.makeKeyAndVisible()
+        return (chrome, window)
+    }
+
+    private func openNotes(_ chrome: ChromeViewController) throws -> NotesController {
+        var up: Bool?
+        chrome.presentNotes(NotesSheetState(CAPPluginCall(
+            callbackId: "1", methodName: "showNotes", options: ["title": "As minhas notas"],
+            success: { _, _ in }, error: { _ in })!)) { up = $0 }
+        XCTAssertEqual(up, true)
+        let notes = try XCTUnwrap(chrome.notesSheet)
+        wait { !notes.isBeingPresented && notes.navigationController?.isBeingPresented == false && notes.view.window != nil }
+        return notes
+    }
+
+    private func wait(_ done: () -> Bool) {
+        // Only how long a failure takes: a busy CI runner has needed over 10 s.
+        let deadline = Date().addingTimeInterval(30)
+        while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        XCTAssertTrue(done())
+    }
+
+    // «Apagar nota», then «Editar nota» on another row and back: the Desfazer
+    // stayed on the page, under the list.
+    func testADesfazerGoesFromTheListToThePageAndBack() throws {
+        let (chrome, window) = try onScreen()
+        defer { window.isHidden = true }
+        let first = try openNotes(chrome)
+        chrome.showToast("Nota apagada", button: true)
+        XCTAssertEqual(first.toast.activeButton?.message, "Nota apagada")
+
+        chrome.dismiss(animated: true)
+        wait { chrome.presentedViewController == nil && chrome.toast.activeButton != nil }
+        XCTAssertEqual(chrome.toast.activeButton?.message, "Nota apagada")
+
+        let second = try openNotes(chrome)
+        XCTAssertEqual(second.toast.activeButton?.message, "Nota apagada")
+        XCTAssertNil(chrome.toast.activeButton)
+        chrome.dismiss(animated: false)
+    }
+
+    // Raised again on the page without its number, a ✕ heard late would
+    // have closed whatever toast had taken its place.
+    func testTheDesfazerKeepsItsNumberFromTheNotesSheetToThePage() throws {
+        let (chrome, window) = try onScreen()
+        defer { window.isHidden = true }
+        var closed: [Int?] = []
+        let listener = CAPPluginCall(callbackId: "1", methodName: "addListener", options: [:], success: { result, _ in
+            if result?.data?["id"] as? String == "toast-closed" { closed.append(result?.data?["seq"] as? Int) }
+        }, error: { _ in })!
+        chrome.plugin.addEventListener("action", listener: listener)
+        // Up before it goes: a sheet still coming up is not always taken down.
+        _ = try openNotes(chrome)
+        chrome.showToast("Nota apagada", button: true, seq: 7)
+
+        chrome.dismiss(animated: false)
+        wait { chrome.toast.activeButton != nil }
+        let late = chrome.toast.onClose
+        chrome.showToast("Voltar para o Índice", button: true, seq: 8)
+        late?()
+
+        XCTAssertEqual(closed, [7])
+    }
+
+    func testAWayBackStaysOnThePageAsTheListOpens() throws {
+        let (chrome, window) = try onScreen()
+        defer { window.isHidden = true }
+        chrome.undoFromNotes = true
+        chrome.showToast("Voltar para Mateus 5,3", button: true)
+        let notes = try openNotes(chrome)
+        XCTAssertNil(notes.toast.activeButton)
+        XCTAssertEqual(chrome.toast.activeButton?.message, "Voltar para Mateus 5,3")
+        chrome.dismiss(animated: false)
+    }
+
+    // The older Desfazer came back over the newer toast once the sheet was gone.
+    func testAToastWhileTheListClosesReplacesItsDesfazer() throws {
+        let (chrome, window) = try onScreen()
+        defer { window.isHidden = true }
+        let notes = try openNotes(chrome)
+        chrome.showToast("Nota apagada", button: true)
+        chrome.dismiss(animated: true)
+        XCTAssertEqual(notes.navigationController?.isBeingDismissed, true)
+        chrome.showToast("Sublinhado tirado", button: true)
+        wait { chrome.presentedViewController == nil }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(chrome.toast.activeButton?.message, "Sublinhado tirado")
     }
 }
 
@@ -1664,6 +1807,29 @@ final class NoteWithFootnotesTests: XCTestCase {
         window.isHidden = true
     }
 
+    // Turned sideways with the keyboard up, the line being typed was under the title.
+    func testTheFieldComesBackFromUnderTheTitleAsTheKeyboardSettles() {
+        let note = sheet(["title": "1 Samuel 17,7", "text": "A minha nota", "canDelete": true])
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 874, height: 402))
+        window.rootViewController = UINavigationController(rootViewController: note)
+        note.additionalSafeAreaInsets.bottom = 224
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        XCTAssertTrue(note.textView.becomeFirstResponder())
+        let table = note.tableView!
+        let field = IndexPath(row: 0, section: 0)
+        table.contentOffset.y = table.rectForRow(at: field).midY
+        NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil,
+                                        userInfo: [UIResponder.keyboardFrameEndUserInfoKey: CGRect(x: 0, y: 178, width: 874, height: 224)])
+        let deadline = Date().addingTimeInterval(10)
+        let top = { table.contentOffset.y + table.adjustedContentInset.top }
+        while top() > table.rectForRow(at: field).minY, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertLessThanOrEqual(top(), table.rectForRow(at: field).minY)
+    }
+
     func testThePlainEditorIsAsBefore() {
         let note = sheet(["title": "Sl 119,1", "canDelete": true])
         note.loadViewIfNeeded()
@@ -1710,7 +1876,7 @@ final class NoteSheetWayBackTests: XCTestCase {
     // «Apagar nota»; and once a failed save's toast replaced the way back,
     // the copy stayed, and tapping it only closed the sheet.
     func testTheCopyKeepsClearOfTheRowsAndGoesWithTheToast() throws {
-        let chrome = ChromeViewController()
+        let chrome = chromeWithoutWebApp()
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = chrome
@@ -1754,10 +1920,15 @@ final class NoteSheetWayBackTests: XCTestCase {
             return note.tableView.contentInset.bottom == 0
         }
         XCTAssertEqual(note.tableView.contentInset.bottom, 0)
-        NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil,
-                                        userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keyboard.offsetBy(dx: 0, dy: 336)])
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertEqual(note.tableView.contentInset.bottom, button.frame.height + 12)
+        // Told until it takes, too: on a CI runner a single one has not.
+        wait {
+            NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil,
+                                            userInfo: [UIResponder.keyboardFrameEndUserInfoKey: keyboard.offsetBy(dx: 0, dy: 336)])
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            return note.tableView.contentInset.bottom == button.frame.height + 12
+        }
+        XCTAssertEqual(note.tableView.contentInset.bottom, button.frame.height + 12,
+                       "way back still offered: \(note.wayBack != nil), typing: \(note.textView.isFirstResponder)")
 
         // The same way back, shown again, keeps it.
         chrome.toast.show("Voltar para Salmo 119 (118),1", symbol: "arrow.uturn.backward", onTap: {})
@@ -1774,7 +1945,7 @@ final class NoteSheetWayBackTests: XCTestCase {
     // A second tap on the pencil was refused, and its freed sheet had taken
     // the toast's hook from the one still showing.
     func testARefusedSecondSheetLeavesTheFirstHearingTheToast() throws {
-        let chrome = ChromeViewController()
+        let chrome = chromeWithoutWebApp()
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = chrome

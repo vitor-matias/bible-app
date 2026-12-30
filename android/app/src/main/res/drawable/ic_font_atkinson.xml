@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Aa" in Atkinson Hyperlegible Next, from its font file: what the choice looks like. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="27dp"
+    android:height="24dp"
+    android:viewportWidth="1080"
+    android:viewportHeight="960">
+    <path
+        android:fillColor="@android:color/black"
+        android:pathData="M20 800 260 160H361L600 800H505L455 660H165L116 800ZM192 583H428L310 251ZM805 811Q760 811 723 796Q685 780 662 750Q640 720 640 676Q640 620 679 585Q718 551 791 532Q865 513 966 503V494Q966 444 940 412Q914 381 857 381Q813 381 785 401Q757 421 750 455L672 432Q691 377 741 347Q790 317 854 317Q953 317 998 365Q1043 412 1043 510V621Q1043 660 1045 692Q1048 724 1052 751Q1056 777 1060 800H986L967 735Q947 770 907 791Q868 811 805 811ZM824 747Q862 747 894 734Q927 720 947 689Q966 658 966 605V567Q853 577 791 601Q729 625 729 674Q729 707 754 727Q780 747 824 747Z" />
+</vector>

@@ -6,7 +6,7 @@ import { provideNoopAnimations } from "@angular/platform-browser/animations"
 import { page } from "vitest/browser"
 import { RIBBON_COLORS } from "./services/bookmark-ribbons.service"
 import { contrastRatio, paint } from "./testing/contrast"
-import { moreContrast } from "./testing/forced-colors"
+import { moreContrast, printMedia } from "./testing/forced-colors"
 import { accent, cssColor, inLook } from "./testing/selected-state"
 
 // Rules in src/styles.css that reach across components.
@@ -35,6 +35,24 @@ describe("global styles", () => {
     document.documentElement.style.removeProperty("--app-inset-bottom")
   })
 
+  it("draws the website's scrollbars in its own colour, with no track", () => {
+    const sheet = document.createElement("div")
+    sheet.className = "mat-bottom-sheet-container"
+    document.body.append(sheet)
+    try {
+      const style = getComputedStyle(sheet)
+      expect(style.scrollbarColor).toBe(
+        `${cssColor("var(--control-border)")} rgba(0, 0, 0, 0)`,
+      )
+      expect(style.scrollbarWidth).toBe("thin")
+      inLook({ dark: false, native: true }, () =>
+        expect(getComputedStyle(sheet).scrollbarColor).toBe("auto"),
+      )
+    } finally {
+      sheet.remove()
+    }
+  })
+
   // Swapping in the reader's font (then PT Serif) rewrapped the prerendered
   // chapter once it was on screen, which alone made for a CLS of 0.75 on /gn/1.
   it("does not swap the reader's font in after the text has painted", () => {
@@ -45,6 +63,64 @@ describe("global styles", () => {
 
       expect(faces.length).toBeGreaterThan(0)
       expect(faces.every((face) => face.display === "block")).toBe(true)
+    }
+  })
+
+  // Study mode's columns scroll in a box a screen high: that much was printed.
+  it("prints study mode's text and notice alone, from the dark theme too", async () => {
+    const box = "display:flex;height:300px;overflow:hidden"
+    const reader = document.createElement("bible-reader")
+    reader.innerHTML = `
+      <div class="text-container study-active" style="${box}">
+        <div class="reader-header">.</div>
+        <p class="print-title">Génesis 3</p>
+        <div class="study-layout" style="${box}">
+          <div class="study-rail">.</div>
+          <div class="study-resizer">.</div>
+          <div class="study-column" style="${box}">
+            <div class="study-pane" style="${box}">
+              <div class="bookBlock study-text"><div class="chapterBlock">
+                <p style="height:2000px">.</p>
+              </div></div>
+            </div>
+            <study-beside>.</study-beside>
+          </div>
+          <div class="study-aside">.</div>
+          <footer class="study-footer">©</footer>
+        </div>
+        <aside class="intro-sidebar" style="background:#241e19">.</aside>
+      </div>`
+    document.body.append(reader)
+    const title = reader.querySelector(".print-title")
+    try {
+      expect(title?.checkVisibility()).toBe(false)
+      await printMedia(true)
+      expect(title?.checkVisibility()).toBe(true)
+      const seen = (selector: string) =>
+        reader.querySelector(selector)?.checkVisibility()
+      for (const chrome of [
+        ".reader-header",
+        ".study-rail",
+        ".study-resizer",
+        "study-beside",
+        ".study-aside",
+      ]) {
+        expect(seen(chrome), chrome).toBe(false)
+      }
+      expect(seen("p")).toBe(true)
+      expect(seen("footer")).toBe(true)
+      const sidebar = reader.querySelector(".intro-sidebar") as Element
+      expect(getComputedStyle(sidebar).backgroundColor).toBe(
+        "rgb(255, 255, 255)",
+      )
+      expect(document.documentElement.scrollHeight).toBeGreaterThan(2000)
+      inLook({ dark: true, native: false }, () => {
+        expect(cssColor("var(--text-color)")).toBe("rgb(0, 0, 0)")
+        expect(cssColor("var(--background-color)")).toBe("rgb(255, 255, 255)")
+      })
+    } finally {
+      await printMedia(false)
+      reader.remove()
     }
   })
 
@@ -111,11 +187,36 @@ describe("global styles", () => {
     screen.classList.add("large-text")
     expect(getComputedStyle(text).hyphens).toBe("auto")
 
-    // Unhyphenated where the reader chose that for the text.
+    // Unhyphenated where the reader chose that for the text, but for the
+    // largest sizes, where the word breaks all the same.
     document.documentElement.classList.add("ragged-text")
+    expect(getComputedStyle(text).hyphens).toBe("auto")
+    screen.classList.remove("large-text")
     expect(getComputedStyle(text).hyphens).toBe("manual")
     document.documentElement.classList.remove("ragged-text")
     screen.remove()
+  })
+
+  // At 180% on a 320px phone a long title broke between any two letters,
+  // below the large-text sizes too.
+  it("holds a chapter title to the width of a narrow phone", async () => {
+    const block = document.createElement("div")
+    block.className = "bookBlock"
+    block.style.cssText = "font-size: 30px; hyphens: manual"
+    block.innerHTML = "<verse><h3>PREPARAÇÃO</h3></verse>"
+    document.body.appendChild(block)
+    const heading = block.querySelector("h3") as HTMLElement
+    try {
+      await page.viewport(320, 640)
+      // 11vw is 35px: under 125% of the text, never under the text's size.
+      expect(Number.parseFloat(getComputedStyle(heading).fontSize)).toBeCloseTo(
+        35.2,
+        1,
+      )
+    } finally {
+      block.remove()
+      await page.viewport(800, 600)
+    }
   })
 
   // Two rows on a phone and one wider, as one property for what clears it.
@@ -477,9 +578,16 @@ describe("global styles", () => {
 
       afterEach(() => bar.remove())
 
-      it("lifts the arrows and a toast above it", () => {
-        // The bar two rows tall on a phone; the arrows 16px up, the toast
-        // 56px above them.
+      it("hides the arrows on a phone, a toast 8px above the bar", () => {
+        // The bar two rows tall. Lifted above it, the arrows lay over the text.
+        expect(getComputedStyle(arrow).opacity).toBe("0")
+        expect(getComputedStyle(arrow).pointerEvents).toBe("none")
+        expect(getComputedStyle(openToast()).marginBottom).toBe("213px")
+      })
+
+      it("lifts the arrows and a toast above it on a wider screen", async () => {
+        await page.viewport(700, 800)
+        expect(getComputedStyle(arrow).opacity).toBe("1")
         expect(getComputedStyle(arrow).bottom).toBe("221px")
         expect(getComputedStyle(openToast()).marginBottom).toBe("277px")
       })
@@ -547,6 +655,27 @@ describe("global styles", () => {
         })
       })
     })
+  })
+
+  // Six lines on a small phone, up over the text and under the arrows.
+  it("sets a page's copyright notice in the site's type, not OpenDyslexic", () => {
+    const notice = document.createElement("div")
+    notice.className = "copyright-footer fixed-footer"
+    // As the reader's own rule sets it.
+    const scoped = document.createElement("style")
+    scoped.textContent =
+      ".copyright-footer[data-x] { font-family: var(--font-reading) }"
+    notice.setAttribute("data-x", "")
+    document.body.append(scoped, notice)
+    const root = document.documentElement
+    root.classList.add("font-opendyslexic")
+    try {
+      expect(getComputedStyle(notice).fontFamily).toMatch(/^Roboto/)
+    } finally {
+      root.classList.remove("font-opendyslexic")
+      scoped.remove()
+      notice.remove()
+    }
   })
 
   // The auto-scroll controls covered the copyright notice at a chapter's end.
@@ -796,6 +925,22 @@ describe("global styles", () => {
       document.documentElement.classList.toggle("dark-theme", wasDark)
     })
 
+    it("rings the reader's cream button in the iOS app, not a disabled one", () => {
+      document.body.classList.add("native-chrome", "platform-ios")
+      const reader = document.createElement("bible-reader")
+      reader.innerHTML =
+        "<button mat-flat-button>A</button><button mat-flat-button disabled>B</button>"
+      document.body.append(reader)
+      const [on, off] = Array.from(
+        reader.children,
+        (button) => getComputedStyle(button).boxShadow,
+      )
+      reader.remove()
+
+      expect(on).toContain("inset")
+      expect(off).not.toContain("inset")
+    })
+
     for (const ios of [false, true]) {
       for (const dark of [false, true]) {
         it(`fills with the accent and stays legible ${
@@ -822,10 +967,8 @@ describe("global styles", () => {
               button.querySelector(".mdc-button__label") as HTMLElement,
             ).color
 
-          // The accent on the web, the text colour in the iOS app.
-          expect(fill(retry)).toBe(
-            ios ? resolve("var(--text-color)") : accent(dark).fill,
-          )
+          // The accent on the website and in the iOS app alike.
+          expect(fill(retry)).toBe(accent(dark).fill)
           expect(fill(retrying)).toBe(resolve("var(--border-color)"))
           for (const button of [retry, retrying]) {
             expect(
@@ -888,6 +1031,33 @@ describe("global styles", () => {
       expect(hyphens("h3")).toBe("manual")
       expect(hyphens("verse-section .section")).toBe("manual")
       container.remove()
+    })
+
+    // «Montanh/a» at 320px and 220%: eight letters, too few to hyphenate.
+    it("holds a chapter's title to the text's size on a narrow screen", () => {
+      const container = document.createElement("div")
+      container.className = "large-text"
+      container.innerHTML =
+        '<div class="bookBlock"><verse><h3>Montanha</h3></verse><h3 class="intro-title">Intro</h3></div>'
+      document.body.append(container)
+      const size = (text: string) => {
+        container.style.fontSize = text
+        return getComputedStyle(container.querySelector("h3") as HTMLElement)
+          .fontSize
+      }
+      try {
+        // Text so large that the screen is narrow for it, and one it is wide for.
+        expect(size("200px")).toBe("210px")
+        expect(size("20px")).toBe("26.25px")
+        // A book introduction's sub-heading keeps its own size.
+        const intro = container.querySelector(".intro-title") as HTMLElement
+        container.style.fontSize = "200px"
+        const held = getComputedStyle(intro).fontSize
+        container.classList.remove("large-text")
+        expect(getComputedStyle(intro).fontSize).toBe(held)
+      } finally {
+        container.remove()
+      }
     })
 
     // «O BOM PAS-/TOR»: iOS ignores hyphenate-limit-chars. Chromium drops the
@@ -969,6 +1139,49 @@ describe("global styles", () => {
     })
   })
 
+  // Android's text zoom grew the glyph past its box.
+  it("holds search's offer icon at its box under the text zoom", () => {
+    const host = document.createElement("app-search")
+    host.innerHTML = `<div class="passage-suggestion"><mat-icon>menu_book</mat-icon></div>`
+    document.body.append(host)
+    const icon = host.querySelector("mat-icon") as Element
+    expect(getComputedStyle(icon).fontSize).toBe("24px")
+
+    document.documentElement.style.setProperty("--text-zoom", "2")
+    expect(getComputedStyle(icon).fontSize).toBe("12px")
+    document.documentElement.style.removeProperty("--text-zoom")
+    host.remove()
+  })
+
+  // On the iPhone, Salmo 117's notice sat in mid-screen, right after the text.
+  it.each(["native-chrome", "platform-android native-chrome"])(
+    "ends a short chapter with the copyright at the foot (%s)",
+    (classes) => {
+      document.body.classList.add(...classes.split(" "))
+      const host = document.createElement("div")
+      document.body.append(host)
+      host.innerHTML = `<bible-reader><div class="mat-drawer-content"
+        style="height: 500px; overflow: auto">
+          <div class="bookBlock">Louvai o Senhor</div>
+          <div class="copyright-footer">©</div>
+        </div></bible-reader>`
+      const scroller = host.querySelector(".mat-drawer-content") as Element
+      const notice = host.querySelector(".copyright-footer") as Element
+
+      const foot = scroller.getBoundingClientRect().bottom
+      // Android's goes down into the arrows' row, under the scroller.
+      const row = classes.includes("android") ? 56 : 0
+      expect(notice.getBoundingClientRect().bottom).toBeGreaterThan(
+        foot + row - 60,
+      )
+      expect(notice.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        foot + row + 1,
+      )
+      document.body.classList.remove(...classes.split(" "))
+      host.remove()
+    },
+  )
+
   // On a tablet, the pages ended above the copyright, which sat in a band of
   // its own above the corner arrows: most of a column's worth of white.
   describe("the copyright in the Android app's pages", () => {
@@ -1044,6 +1257,24 @@ describe("global styles", () => {
         copyright.top - 8,
         0,
       )
+    })
+
+    // Ten lines between the arrows at 320px and the largest text.
+    it("on a very narrow screen keeps only the publisher between the arrows", async () => {
+      document.body.classList.add("native-chrome", "platform-android")
+      try {
+        await page.viewport(320, 640)
+        const rowTop = screen().bottom - BOTTOM
+        const publisher = rect(".fixed-footer > span:first-child")
+        const details = rect(".fixed-footer > .copyright-details")
+
+        expect(publisher.top).toBeCloseTo(rowTop, 0)
+        expect(publisher.height).toBeCloseTo(56, 0)
+        expect(details.bottom).toBeLessThanOrEqual(publisher.top + 0.5)
+        expect(details.width).toBeGreaterThan(280)
+      } finally {
+        await page.viewport(800, 600)
+      }
     })
 
     // At 200% system font the WebView doubles it: seven lines between the

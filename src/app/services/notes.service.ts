@@ -7,6 +7,7 @@ import {
   NoteSheetComponent,
 } from "../components/note-sheet/note-sheet.component"
 import { citationFor } from "../utils/citation"
+import { verseText } from "../utils/text-search"
 import { AnalyticsService } from "./analytics.service"
 import { BackButtonService } from "./back-button.service"
 import { BookService } from "./book.service"
@@ -22,7 +23,7 @@ import { VerseSelectionService } from "./verse-selection.service"
 export const NOTE_KEPT_WEB =
   "Guardado neste navegador. Guarde uma cópia para não perder as notas."
 export const NOTE_KEPT_APP =
-  "Guardado neste dispositivo e nas cópias de segurança do telemóvel."
+  "Guardado neste dispositivo e nas suas cópias de segurança."
 export const noteKept = (native: { enabled: boolean }) =>
   native.enabled ? NOTE_KEPT_APP : NOTE_KEPT_WEB
 
@@ -135,6 +136,16 @@ export class NotesService {
     this.open(verse, note.cite, note.to, false, footnotes, true)
   }
 
+  /**
+   * «Editar nota» on the apps' list: the plain editor. `onClosed` runs once
+   * it closes, but not after «Apagar nota» or an erased text, whose Desfazer is
+   * on the page.
+   */
+  edit(from: Verse, onClosed: () => void): void {
+    const note = this.marks.noteOf(from)
+    if (note) this.open(from, note.cite, note.to, false, [], false, onClosed)
+  }
+
   /** `widened`: the range is new, to be saved though nothing is typed. */
   private open(
     from: Verse,
@@ -143,8 +154,12 @@ export class NotesService {
     widened = false,
     footnotes: _Footnote[] = [],
     fromPencil = false,
+    onClosed?: () => void,
   ): { dismiss: () => void } {
     const noteFirst = fromPencil && footnotes.length > 0
+    // What is being written about, which the sheet covers: the first verse's
+    // words. None for a verse known by its number alone.
+    const quote = (from.text && verseText(from)) || undefined
     const { text = "", title } = this.marks.noteOf(from) ?? {}
     // The stored title stays (another tab may have changed it since the sheet
     // opened); the one it opened with is for a note that has gone: emptied,
@@ -161,7 +176,12 @@ export class NotesService {
     // opened with: its saves since, and what was typed and not yet saved.
     // Always there: a note typed in this very sheet can be deleted too (the
     // sheet shows the button once it holds text). Nothing to undo, nothing to do.
-    const remove = (typed: string) => {
+    const remove = (
+      typed: string,
+      failed?: () => void,
+      offer?: (undo: () => void) => void,
+      unless?: number,
+    ) => {
       const stored = this.marks.noteOf(from)
       const last = typed.trim() ? typed : (stored?.text ?? text)
       if (!last) return
@@ -175,6 +195,9 @@ export class NotesService {
         stored?.cite ?? cite,
         stored ? stored.to : to,
         stored ? stored.title : title,
+        failed,
+        offer,
+        unless,
       )
     }
     if (this.nativeChrome.enabled) {
@@ -182,6 +205,14 @@ export class NotesService {
         cite,
         text,
         save,
+        // An erased text is the note deleted, with its Desfazer.
+        (failed, offer, unless) => {
+          const note = this.marks.noteOf(from)
+          if (!note) return false
+          remove("", failed, offer, unless)
+          // What an automatic retry may still erase: this note, none newer.
+          return note.updated + 1
+        },
         // The apps' sheet cannot be told of a note made while it is open
         // (no bridge method for it): its button is for a note that existed.
         text ? remove : undefined,
@@ -190,6 +221,8 @@ export class NotesService {
           ? this.nativeFootnotes.forNoteSheet(footnotes, from)
           : undefined,
         noteFirst,
+        onClosed,
+        quote,
       )
       return { dismiss: () => {} }
     }
@@ -210,13 +243,21 @@ export class NotesService {
       data: {
         title: cite.label,
         text,
+        stored: () => this.marks.noteOf(from)?.text,
+        version: () => this.marks.noteOf(from)?.updated,
         save,
-        remove,
+        remove: (typed: string, failed?: () => void, unless?: number) =>
+          remove(typed, failed, undefined, unless),
         unsaved: widened,
         footnotes: footnotes.length ? { footnotes, verse: from } : undefined,
         noteFirst,
+        quote,
       },
-      ariaLabel: `A sua nota: ${cite.label}`,
+      // Opened to read the edition's footnotes, it is not yet their note.
+      ariaLabel:
+        footnotes.length && !text && !noteFirst
+          ? `Notas de rodapé: ${cite.label}`
+          : `A sua nota: ${cite.label}`,
       // Straight into the field, as the apps' sheets open; with footnotes to
       // read, the sheet itself: the keyboard would cover them.
       autoFocus: footnotes.length ? "dialog" : "textarea",
@@ -244,15 +285,31 @@ export class NotesService {
     cite: Citation,
     to?: number,
     title?: string,
+    failed?: () => void,
+    // Takes the Desfazer to show later, when it can be seen.
+    offer = (show: () => void) => show(),
+    // A note this new or newer stays.
+    unless?: number,
   ) {
-    this.marks.setNote(from, "", cite, to).then(
-      () =>
-        this.toast.showUndo(
-          "Nota apagada",
-          "Nota apagada. Toque para desfazer.",
-          () => void this.marks.putNoteBack(from, text, cite, to, title),
-        ),
-      () => this.toast.show("Não foi possível apagar a nota"),
+    const written =
+      unless === undefined
+        ? this.marks.setNote(from, "", cite, to)
+        : this.marks.setNote(from, "", cite, to, undefined, unless)
+    written.then(
+      () => {
+        if (unless !== undefined && this.marks.noteOf(from)) return
+        offer(() =>
+          this.toast.showUndo(
+            "Nota apagada",
+            "Nota apagada. Toque para desfazer.",
+            () => void this.marks.putNoteBack(from, text, cite, to, title),
+          ),
+        )
+      },
+      () => {
+        failed?.()
+        this.toast.show("Não foi possível apagar a nota")
+      },
     )
   }
 
@@ -264,10 +321,17 @@ export class NotesService {
     cite: Citation,
     text: string,
     save: (text: string) => Promise<boolean>,
+    erase: (
+      failed?: () => void,
+      offer?: (undo: () => void) => void,
+      unless?: number,
+    ) => number | false,
     remove?: (typed: string) => void,
     widened = false,
     footnotes?: { block: NoteFootnotes; follow: (index: number) => void },
     noteFirst = false,
+    onClosed?: () => void,
+    quote?: string,
   ): void {
     // The sheet before keeps its listener until this one is up: refused (a
     // second tap on the pencil), this one must not leave it with none.
@@ -294,6 +358,14 @@ export class NotesService {
         },
       )
     }
+    // Erased in the background: its «Desfazer», kept for the sheet's close.
+    let erased = false
+    let undo: (() => void) | undefined
+    let erasing: number | false = false
+    // An erased note goes only as the sheet closes, with «Desfazer».
+    const pause = () => {
+      if (typed.trim()) write(typed)
+    }
     const session = this.nativeChrome.actions$.subscribe((action) => {
       // Until it is up, what comes is the sheet before's: its «Apagar nota»
       // deleted this note too. What is typed comes again as the sheet goes.
@@ -301,17 +373,31 @@ export class NotesService {
       if (action.id === "note-input") {
         clearTimeout(timer)
         typed = action.text
-        timer = setTimeout(() => write(action.text), NOTE_SAVE_MS)
+        timer = setTimeout(pause, NOTE_SAVE_MS)
       } else if (action.id === "note-closed") {
         clearTimeout(timer)
-        if (action.text !== saved) write(action.text)
+        const blank = !action.text.trim()
+        // Opened empty and nothing saved: a note that arrived since was not
+        // seen here, and is not this sheet's to erase or overwrite.
+        const untouched = blank && saved === ""
+        if (blank && !untouched && erase()) {
+          session.unsubscribe()
+          return
+        }
+        if (!untouched && action.text !== saved) write(action.text)
+        if (blank) undo?.()
         session.unsubscribe()
+        // Not over the Desfazer of a background erase, shown or on its way.
+        if (!(blank && erased)) onClosed?.()
       } else if (action.id === "footnote-link") {
         footnotes?.follow(action.index)
       } else if (action.id === "note-delete") {
         clearTimeout(timer)
         session.unsubscribe()
-        remove?.(typed)
+        // Erased in the background, its «Desfazer» has what was last written:
+        // erased anew only if a note is stored again.
+        if (typed.trim() || !erased) remove?.(typed)
+        else if (!erase()) undo?.()
       }
     })
     this.session = session
@@ -319,7 +405,32 @@ export class NotesService {
     // and the sheet never says it closed.
     const flush = () => {
       if (this.document.visibilityState !== "hidden") return
-      if (presented && typed !== saved) write(typed)
+      if (!presented || typed === saved) return
+      // Emptied of a stored note: erased now, or closing the app kept it.
+      // Refused, it is still to be erased: here again, or as the sheet closes.
+      const retry = () => {
+        // Text saved since the erase supersedes it.
+        if (saved !== "") return
+        saved = undefined
+        // Closed meanwhile: once more, unless a later sheet has taken over.
+        if (session.closed && this.session === session) {
+          erase(undefined, undefined, erasing || undefined)
+        }
+      }
+      // Shown now, it would run out unseen, under the sheet or in the background.
+      const later = (show: () => void) => {
+        if (session.closed) show()
+        else undo = show
+      }
+      if (!typed.trim() && saved !== "") erasing = erase(retry, later)
+      else erasing = false
+      if (erasing) {
+        clearTimeout(timer)
+        saved = ""
+        erased = true
+        // Blank with a first save still on its way: no note to erase yet, so
+        // the blank write queues behind it.
+      } else if (typed.trim() || saved !== "") write(typed)
     }
     this.document.addEventListener("visibilitychange", flush)
     session.add(() =>
@@ -334,6 +445,7 @@ export class NotesService {
         canDelete: !!remove,
         footnotes: footnotes?.block ?? null,
         ...(noteFirst && { noteFirst }),
+        ...(quote && { quote }),
       })
       .then((up) => {
         presented = up

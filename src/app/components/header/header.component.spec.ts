@@ -35,10 +35,15 @@ import { NotesService } from "../../services/notes.service"
 import { OnboardingService } from "../../services/onboarding.service"
 import { PICKER_HINT_DELAY_MS } from "../../services/passage-picker-hint.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
+import {
+  SearchMemoryService,
+  type SearchSnapshot,
+} from "../../services/search-memory.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { ThemeService } from "../../services/theme.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { contrastRatio } from "../../testing/contrast"
+import { reduceMotion } from "../../testing/forced-colors"
 import {
   expectBarRing,
   expectOutlined,
@@ -89,7 +94,7 @@ describe("HeaderComponent", () => {
     themeServiceSpy = createSpyObj<ThemeService>(
       "ThemeService",
       ["toggleTheme", "setTheme"],
-      { currentMode: "system" },
+      { currentMode: "system", themeMode$: of("system") },
     )
     bookmarkServiceSpy = createSpyObj<BookmarkService>(
       "BookmarkService",
@@ -465,6 +470,24 @@ describe("HeaderComponent", () => {
     } finally {
       await page.viewport(800, 600)
     }
+  })
+
+  // Opened a result, there was no way back to the list but the browser's.
+  it("goes back to the last search from its button", () => {
+    const sought = () => fixture.componentInstance["lastSearch"]
+    expect(sought()).toBeNull()
+
+    TestBed.inject(SearchMemoryService).last = {
+      term: "luz",
+      cleared: true,
+    } as SearchSnapshot
+    expect(sought()).toBeNull()
+    TestBed.inject(SearchMemoryService).last = { term: "luz" } as SearchSnapshot
+
+    expect(sought()).toEqual({ q: "luz" })
+    // A list of passages opened from since is what comes back.
+    TestBed.inject(SearchMemoryService).list = "Jo 3,16; Rm 8"
+    expect(sought()).toEqual({ q: "Jo 3,16; Rm 8" })
   })
 
   // References open from the stored Bible offline, and words are searched in it.
@@ -1253,10 +1276,10 @@ describe("HeaderComponent", () => {
       fixture.detectChanges()
     }
 
-    /** What «Texto e tema» is given to offer. */
+    /** What «Texto e aparência» is given to offer. */
     const sheetData = () => {
       Array.from(document.querySelectorAll<HTMLElement>(".mat-mdc-menu-item"))
-        .find((item) => item.textContent?.includes("Texto e tema"))
+        .find((item) => item.textContent?.includes("Texto e aparência"))
         ?.click()
       return bottomSheetSpy.open.mock.lastCall?.[1]?.data as TextThemeSheetData
     }
@@ -1345,7 +1368,7 @@ describe("HeaderComponent", () => {
   })
 
   // The look of the text and the theme is one entry of the menu, opening a sheet.
-  describe("«Texto e tema» in the menu", () => {
+  describe("«Texto e aparência» in the menu", () => {
     const trigger = () =>
       fixture.debugElement
         .query(By.directive(MatMenuTrigger))
@@ -1355,7 +1378,7 @@ describe("HeaderComponent", () => {
       fixture.detectChanges()
       const entry = Array.from(
         document.querySelectorAll<HTMLButtonElement>(".mat-mdc-menu-item"),
-      ).find((item) => item.textContent?.includes("Texto e tema"))
+      ).find((item) => item.textContent?.includes("Texto e aparência"))
       entry?.click()
       return entry
     }
@@ -1832,6 +1855,18 @@ describe("HeaderComponent", () => {
     })
   })
 
+  // Forced colours paint a border's clear sides: the ▾ was a dash.
+  it("cuts the passage's arrows to a triangle, whatever the colours", () => {
+    fixture.detectChanges()
+    const button = (fixture.nativeElement as HTMLElement).querySelector(
+      ".bookSelectorButton .mat-button-toggle-button",
+    ) as HTMLElement
+
+    expect(getComputedStyle(button, "::after").clipPath).toBe(
+      "polygon(0px 0px, 100% 0px, 50% 100%)",
+    )
+  })
+
   describe("the hint that the passage is a button", () => {
     const group = () =>
       (fixture.nativeElement as HTMLElement).querySelector(
@@ -1870,6 +1905,29 @@ describe("HeaderComponent", () => {
       await vi.advanceTimersByTimeAsync(1)
       fixture.detectChanges()
       expect(group().classList).toContain("hint")
+    })
+
+    // The calmer keyframes shared the others' name, and never played.
+    it("only fades with reduced motion asked for", async () => {
+      open()
+      component.hinting = true
+      ;(component as unknown as { cdr: ChangeDetectorRef }).cdr.markForCheck()
+      fixture.detectChanges()
+      try {
+        await reduceMotion(true)
+        const [halo] = group().getAnimations()
+        const frames = (halo.effect as KeyframeEffect).getKeyframes()
+
+        expect(frames.length).toBeGreaterThan(0)
+        expect(frames.filter((frame) => "transform" in frame)).toEqual([])
+        // Nor does the ring grow: its width is one throughout.
+        const widths = frames.map((frame) =>
+          String(frame["boxShadow"]).split(" ").pop(),
+        )
+        expect(new Set(widths)).toEqual(new Set(["3px"]))
+      } finally {
+        await reduceMotion(false)
+      }
     })
 
     it("keeps playing, the halo coming round again, until the picker is used", async () => {
@@ -2095,7 +2153,7 @@ describe("HeaderComponent with the iOS native bars", () => {
     theme = createSpyObj<ThemeService>(
       "ThemeService",
       ["toggleTheme", "setTheme"],
-      { currentMode: "system" },
+      { currentMode: "system", themeMode$: of("system") },
     )
     const bookmarks = createSpyObj<BookmarkService>(
       "BookmarkService",

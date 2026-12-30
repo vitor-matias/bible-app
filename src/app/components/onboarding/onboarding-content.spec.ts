@@ -79,7 +79,7 @@ describe("ONBOARDING_STEPS", () => {
   // A screen reader says the name; the glyph only helps those who see it.
   it("names each button before its glyph", () => {
     expect(step("customize")?.intro).toContain(
-      "Toque em «Menu» (☰) e em «Texto e tema» para aumentar a letra",
+      "Toque em «Menu» (☰) e em «Texto e aparência» para aumentar a letra",
     )
   })
 

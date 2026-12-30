@@ -1,11 +1,11 @@
 import {
   catchError,
   distinct,
-  EMPTY,
   map,
   mergeMap,
   type Observable,
   type OperatorFunction,
+  of,
   pipe,
   scan,
   take,
@@ -30,7 +30,7 @@ const placeOf = ({ bookId, chapter }: Place) => `${bookId} ${chapter}`
 
 /**
  * Loads the chapters of the rows that come in, once each and a few at a time,
- * and gives all loaded so far. One that fails is left out, with nothing said.
+ * and gives all loaded so far. One that fails has no verses, with nothing said.
  */
 export function chapterVerses(
   getChapter: (book: string, chapter: number) => Observable<Chapter>,
@@ -47,7 +47,7 @@ export function chapterVerses(
               (loaded.verses ?? []).map((v) => [v.number, verseText(v)]),
             ),
           })),
-          catchError(() => EMPTY),
+          catchError(() => of({ key: placeOf(place), verses: new Map() })),
         ),
       CHAPTERS_AT_ONCE,
     ),
@@ -57,6 +57,10 @@ export function chapterVerses(
     ),
   )
 }
+
+/** Whether a row's chapter has come, or failed to. */
+export const settled = (row: Place, chapters: ChapterVerses): boolean =>
+  chapters.has(placeOf(row))
 
 /** The verses of a row as the chapter has them; none while it loads or if it failed. */
 export function textOf(
@@ -89,6 +93,8 @@ export interface MyNotesEntry {
   link: string[]
   query?: Citation["link"]
   updated: number
+  /** The verse the note is kept under: a merged row's `verses` are the colour's. */
+  noteVerse?: number
   note?: string
   title?: string
   color?: { id: MarkColorId; name: string; swatch: string }
@@ -122,6 +128,7 @@ export function entriesOf(
         link,
         query: mark.note.cite.link,
         updated: mark.note.updated,
+        noteVerse: mark.verse,
         note: mark.note.text,
         ...(mark.note.title ? { title: mark.note.title } : {}),
       })
@@ -177,6 +184,7 @@ export function mergedRows(entries: readonly MyNotesEntry[]): MyNotesEntry[] {
         ...row,
         color: color.color,
         note: note.note,
+        noteVerse: note.noteVerse,
         ...(note.title ? { title: note.title } : {}),
         verses: color.verses,
       }

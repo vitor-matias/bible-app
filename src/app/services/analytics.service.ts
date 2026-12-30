@@ -214,7 +214,7 @@ export interface UmamiPayload {
 }
 
 /** Of a report's query, what helps find the problem: the verses read. */
-const REPORT_PARAMS = ["verseStart", "verseEnd"]
+const REPORT_PARAMS = ["verseStart", "verseEnd", "verses"]
 
 /** The page a report was sent from, with no query beyond REPORT_PARAMS. */
 export function reportUrl(href: string): string {

@@ -147,7 +147,14 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   private readonly boundTouchMove = this.onTouchMove.bind(this)
   private readonly boundTouchEnd = this.onTouchEnd.bind(this)
   private readonly boundTouchCancel = this.onTouchCancel.bind(this)
+  private readonly boundTextZoom = this.applySize.bind(this)
+  /** Sized in another tab: A+ here would step from, and save over, the old size. */
+  private readonly boundStorage = ({ key }: StorageEvent) => {
+    if (key === null || key.startsWith("fontSize")) this.applySize()
+  }
   readonly fontSizeContext = input<string>()
+  /** The context whose size this text opens at until it has one of its own. */
+  readonly fontSizeFrom = input<string>()
   /**
    * `[unifiedGestures]="false"`: off, for text inside another element that
    * already has the directive (it would size it twice). Read once, at init.
@@ -164,28 +171,13 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
   ngOnInit() {
     if (!this.enabled()) return
     const element = this.el.nativeElement
-    // Noted before any route draws; a new system size restarts the activity.
-    this.zoom = textZoom(this.document)
-    this.maxSize = maxFontSize(this.zoom)
-    const size = startingFontSize(
-      this.preferencesService.getFontSize(this.getFontSizeContext()),
-      () => this.systemTextSize.percent(),
-      this.zoom,
+    this.applySize()
+    // Android's text size changed; NativeShellService has noted it by then.
+    this.document.defaultView?.addEventListener(
+      "systemtextzoom",
+      this.boundTextZoom,
     )
-    const hasValidSize = size !== null
-    if (size !== null) this.currentFontSize = size
-
-    if (hasValidSize) {
-      this.setFontSize(this.currentFontSize)
-    } else {
-      this.currentFontSize = this.BASE_FONT_SIZE
-      // The system's zoom alone can make the standard size a large one.
-      this.markLargeText(this.BASE_FONT_SIZE)
-    }
-
-    this.lastScale = this.currentFontSize / this.BASE_FONT_SIZE
-    this.emitTextSize()
-
+    this.document.defaultView?.addEventListener("storage", this.boundStorage)
     // Let the element keep its own scroll behavior while we take ownership of
     // custom swipe and pinch gestures.
     element.style.touchAction = "pan-y pinch-zoom"
@@ -204,7 +196,41 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
     })
   }
 
+  /** The size the text opens at, under the system's zoom as it is now. */
+  private applySize(): void {
+    this.zoom = textZoom(this.document)
+    this.maxSize = maxFontSize(this.zoom)
+    const size = startingFontSize(
+      this.preferencesService.getFontSize(this.getFontSizeContext()) ??
+        this.inheritedFontSize(),
+      () => this.systemTextSize.percent(),
+      this.zoom,
+    )
+    const hasValidSize = size !== null
+    if (size !== null) this.currentFontSize = size
+
+    if (hasValidSize) {
+      this.setFontSize(this.currentFontSize)
+    } else {
+      // Sized before, and reset in another tab.
+      if (this.currentFontSize !== this.BASE_FONT_SIZE) {
+        this.setFontSize(this.BASE_FONT_SIZE)
+      }
+      this.currentFontSize = this.BASE_FONT_SIZE
+      // The system's zoom alone can make the standard size a large one.
+      this.markLargeText(this.BASE_FONT_SIZE)
+    }
+
+    this.lastScale = this.currentFontSize / this.BASE_FONT_SIZE
+    this.emitTextSize()
+  }
+
   ngOnDestroy() {
+    this.document.defaultView?.removeEventListener(
+      "systemtextzoom",
+      this.boundTextZoom,
+    )
+    this.document.defaultView?.removeEventListener("storage", this.boundStorage)
     const element = this.el.nativeElement
     element.removeEventListener("touchstart", this.boundTouchStart)
     element.removeEventListener("touchmove", this.boundTouchMove)
@@ -440,9 +466,17 @@ export class UnifiedGesturesDirective implements OnInit, OnDestroy {
 
   private defaultFontSize(): number {
     return (
-      startingFontSize(null, () => this.systemTextSize.percent(), this.zoom) ??
-      this.BASE_FONT_SIZE
+      startingFontSize(
+        this.inheritedFontSize(),
+        () => this.systemTextSize.percent(),
+        this.zoom,
+      ) ?? this.BASE_FONT_SIZE
     )
+  }
+
+  private inheritedFontSize(): number | null {
+    const from = this.fontSizeFrom()
+    return from ? this.preferencesService.getFontSize(from) : null
   }
 
   private emitTextSize(): void {

@@ -1,70 +1,17 @@
 <div class="text-theme-sheet">
   <div class="header-row">
-    <h2 id="text-theme-title">Texto e tema</h2>
+    <h2 id="text-theme-title">Texto e aparência</h2>
     <button type="button" mat-icon-button class="close-button" (click)="close()" aria-label="Fechar">
       <mat-icon>close</mat-icon>
     </button>
   </div>
 
-  <div class="choice">
-    <span class="choice-label" id="theme-label">Tema</span>
-    <mat-button-toggle-group aria-labelledby="theme-label" hideSingleSelectionIndicator [value]="mode()"
-      (change)="setTheme($event.value)">
-      <mat-button-toggle value="system">Automático</mat-button-toggle>
-      <mat-button-toggle value="light">Claro</mat-button-toggle>
-      <mat-button-toggle value="dark">Escuro</mat-button-toggle>
-    </mat-button-toggle-group>
-  </div>
-
-  @if (data.viewMode(); as view) {
-  <div class="choice">
-    <span class="choice-label" id="view-label">Vista</span>
-    <mat-button-toggle-group aria-labelledby="view-label" hideSingleSelectionIndicator [value]="view"
-      (change)="setView($event.value)">
-      <mat-button-toggle value="scrolling">Texto contínuo</mat-button-toggle>
-      <mat-button-toggle value="paged">Página a página</mat-button-toggle>
-    </mat-button-toggle-group>
-  </div>
-  }
-
-  @if (data.alignment) {
-  <div class="choice">
-    <span class="choice-label" id="align-label">Alinhamento</span>
-    <mat-button-toggle-group aria-labelledby="align-label" hideSingleSelectionIndicator [value]="ragged ? 'left' : 'justified'"
-      (change)="setRagged($event.value === 'left')">
-      <mat-button-toggle value="justified">Justificado</mat-button-toggle>
-      <mat-button-toggle value="left">À esquerda</mat-button-toggle>
-    </mat-button-toggle-group>
-  </div>
-  }
-
-  <div class="choice">
-    <span class="choice-label" id="font-label">Tipo de letra</span>
-    <mat-button-toggle-group aria-labelledby="font-label" aria-describedby="font-note" hideSingleSelectionIndicator
-      [value]="style.font()" (change)="style.setFont($event.value)">
-      <mat-button-toggle value="literata">Literata</mat-button-toggle>
-      <mat-button-toggle value="atkinson">Atkinson</mat-button-toggle>
-      <mat-button-toggle value="opendyslexic">OpenDyslexic</mat-button-toggle>
-    </mat-button-toggle-group>
-    <span class="choice-label" id="font-note">{{ fontNote() }}</span>
-  </div>
-
-  <div class="choice">
-    <span class="choice-label" id="spacing-label">Espaçamento</span>
-    <mat-button-toggle-group aria-labelledby="spacing-label" hideSingleSelectionIndicator [value]="style.spacing()"
-      (change)="style.setSpacing($event.value)">
-      <mat-button-toggle value="normal">Normal</mat-button-toggle>
-      <mat-button-toggle value="wide">Amplo</mat-button-toggle>
-      <mat-button-toggle value="wider">Muito amplo</mat-button-toggle>
-    </mat-button-toggle-group>
-  </div>
-
+  <div class="choices">
   @if (data.textSize(); as size) {
   <div class="choice">
-    <span class="choice-label" id="size-label">Tamanho do texto</span>
     <!-- Not a choice among options: a step either way. At a limit the button
          does nothing but keeps the focus it had. -->
-    <div class="size-row" role="group" aria-labelledby="size-label">
+    <div class="size-row" role="group" aria-label="Tamanho do texto">
       <button type="button" mat-stroked-button disabledInteractive aria-label="Diminuir texto" [disabled]="atMin"
         (click)="!atMin && data.decreaseFontSize()">A−</button>
       <output class="size-value">{{ size.percent }}%</output>
@@ -73,4 +20,52 @@
     </div>
   </div>
   }
+
+  <div class="choice">
+    <mat-button-toggle-group aria-label="Tipo de letra" hideSingleSelectionIndicator
+      [value]="style.font()" (change)="style.setFont($event.value)">
+      <mat-button-toggle value="literata"><span class="sample in-literata" aria-hidden="true">Aa</span>Literata</mat-button-toggle>
+      <mat-button-toggle value="atkinson"><span class="sample in-atkinson" aria-hidden="true">Aa</span>Atkinson</mat-button-toggle>
+      <mat-button-toggle value="opendyslexic"><span class="sample in-opendyslexic" aria-hidden="true">Aa</span>OpenDyslexic</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+
+  <div class="choice">
+    <mat-button-toggle-group aria-label="Espaçamento" hideSingleSelectionIndicator [value]="style.spacing()"
+      (change)="style.setSpacing($event.value)">
+      <mat-button-toggle value="normal"><mat-icon>format_align_justify</mat-icon>Normal</mat-button-toggle>
+      <mat-button-toggle value="wide"><mat-icon>density_small</mat-icon>Amplo</mat-button-toggle>
+      <mat-button-toggle value="wider"><mat-icon>density_medium</mat-icon>Muito amplo</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+
+  @if (data.alignment) {
+  <div class="choice">
+    <mat-button-toggle-group aria-label="Alinhamento" hideSingleSelectionIndicator [value]="ragged ? 'left' : 'justified'"
+      (change)="setRagged($event.value === 'left')">
+      <mat-button-toggle value="justified"><mat-icon>format_align_justify</mat-icon>Justificado</mat-button-toggle>
+      <mat-button-toggle value="left"><mat-icon>format_align_left</mat-icon>À esquerda</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+  }
+
+  <div class="choice">
+    <mat-button-toggle-group aria-label="Tema" hideSingleSelectionIndicator [value]="mode()"
+      (change)="setTheme($event.value)">
+      <mat-button-toggle value="system"><mat-icon>brightness_auto</mat-icon>Automático</mat-button-toggle>
+      <mat-button-toggle value="light"><mat-icon>light_mode</mat-icon>Claro</mat-button-toggle>
+      <mat-button-toggle value="dark"><mat-icon>dark_mode</mat-icon>Escuro</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+
+  @if (data.viewMode(); as view) {
+  <div class="choice">
+    <mat-button-toggle-group aria-label="Leitura" hideSingleSelectionIndicator [value]="view"
+      (change)="setView($event.value)">
+      <mat-button-toggle value="paged"><mat-icon>auto_stories</mat-icon>Página a página</mat-button-toggle>
+      <mat-button-toggle value="scrolling"><mat-icon>article</mat-icon>Texto contínuo</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+  }
+  </div>
 </div>

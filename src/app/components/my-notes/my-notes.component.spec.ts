@@ -248,9 +248,13 @@ describe("MyNotesComponent", () => {
     save: ReturnType<typeof vi.fn>
     restore: ReturnType<typeof vi.fn>
     saveText: ReturnType<typeof vi.fn>
+    canSave: () => boolean
   }
 
+  let ribbons = false
+
   beforeEach(() => {
+    ribbons = false
     chapterReply = (bookId, chapter) =>
       of({ bookId, number: chapter, verses: chapterVerses(bookId, chapter) })
   })
@@ -288,6 +292,7 @@ describe("MyNotesComponent", () => {
       save: vi.fn().mockResolvedValue(undefined),
       restore: vi.fn().mockResolvedValue(undefined),
       saveText: vi.fn(),
+      canSave: () => ribbons || all().some((m) => m.color || m.note),
     }
     TestBed.configureTestingModule({
       imports: [MyNotesComponent],
@@ -353,6 +358,18 @@ describe("MyNotesComponent", () => {
       expect(host().querySelector(".intro-text")?.textContent).toContain(
         "Guarde uma cópia",
       )
+    })
+
+    it("rings the backup button the keyboard is on", () => {
+      create(false, [
+        { bookId: "mat", chapter: 5, verse: 3, color: "blue", updated: 1 },
+      ])
+      const button = host().querySelector(".backup button") as HTMLElement
+      button.focus()
+
+      expect(button.matches(":focus-visible")).toBe(true)
+      expect(getComputedStyle(button).outlineStyle).toBe("solid")
+      expect(getComputedStyle(button).outlineOffset).toBe("2px")
     })
 
     // «Guardar ou imprimir» holds the four buttons that were: the notes leave
@@ -423,6 +440,44 @@ describe("MyNotesComponent", () => {
       ])
     })
 
+    // Saved or printed at once, the notes came without the verses' text.
+    it.each([true, false])(
+      "keeps both for when the verses have loaded, or failed to: %s",
+      async (loads) => {
+        const reply = new Subject<unknown>()
+        chapterReply = () => reply
+        create(false, [
+          {
+            bookId: "mat",
+            chapter: 5,
+            verse: 3,
+            color: "blue",
+            updated: 1,
+            colorCite: cite("Mateus 5,3", 3),
+          },
+        ])
+        await fixture.whenStable()
+        const items = openMenu()
+        const disabled = () => items.map((i) => i.disabled)
+        expect(disabled()).toEqual([false, false, true, true])
+
+        if (loads) {
+          reply.next({
+            bookId: "mat",
+            number: 5,
+            verses: chapterVerses("mat", 5),
+          })
+        } else reply.error(new Error("offline"))
+        await fixture.whenStable()
+        fixture.detectChanges()
+        expect(disabled()).toEqual([false, false, false, false])
+        items[3].click()
+        const text = backup.saveText.mock.lastCall?.[0]
+        expect(text.includes("— Mateus 5,3: mat 5,3")).toBe(loads)
+        expect(text.includes("© Difusora Bíblica")).toBe(loads)
+      },
+    )
+
     // The unsaved warning names «Guardar uma cópia»: a button for it is there.
     it("keeps a direct «Guardar uma cópia» in the warning", () => {
       create(false, [
@@ -449,6 +504,23 @@ describe("MyNotesComponent", () => {
       ).toEqual(["Restaurar uma cópia"])
       expect(buttons[0].closest(".empty-restore")).toBeTruthy()
     })
+
+    it.each([false, true])(
+      "saves a copy of the ribbons alone; in the apps: %s",
+      (native) => {
+        ribbons = true
+        create(native)
+        const save = native
+          ? buttonNamed("Guardar uma cópia")
+          : item("Guardar uma cópia")
+        expect(save.disabled).toBe(false)
+        save.click()
+        expect(backup.save).toHaveBeenCalledOnce()
+        if (!native) {
+          expect(item("Imprimir").disabled).toBe(true)
+        }
+      },
+    )
 
     // The website, with a mouse and no touch: «Clique»; the apps stay «Toque».
     it("tells a mouse to click and a finger to tap, in the apps always", () => {
@@ -816,7 +888,7 @@ describe("MyNotesComponent", () => {
       item("Guardar como texto").click()
 
       expect(backup.saveText).toHaveBeenCalledWith(
-        "As minhas notas\n\n2 notas\n\nSó: João, notas\n\nAmor\n— João 3,16\n\nPrincípio\n— João 1,1\n",
+        "As minhas notas\n\n2 notas\n\nSó: João, notas\n\nAmor\n— João 3,16\n\nPrincípio\n— João 1,1: jhn 1,1\n\nTexto bíblico: © Difusora Bíblica\n",
       )
     })
 
@@ -1193,14 +1265,19 @@ describe("MyNotesComponent", () => {
       expect(rows()).toHaveLength(2)
     })
 
-    it("does not print the verses", async () => {
+    it("prints the verses whole, and whose text it is", async () => {
       create(false, [run(3)])
       await settle()
       try {
         await printMedia(true)
-        expect(
-          getComputedStyle(host().querySelector(".verses") as Element).display,
-        ).toBe("none")
+        const text = getComputedStyle(
+          host().querySelector(".verses") as Element,
+        )
+        expect(text.display).toBe("block")
+        expect(text.webkitLineClamp).toBe("none")
+        const rights = host().querySelector(".print-rights") as Element
+        expect(getComputedStyle(rights).display).toBe("block")
+        expect(rights.textContent).toBe("Texto bíblico: © Difusora Bíblica")
       } finally {
         await printMedia(false)
       }

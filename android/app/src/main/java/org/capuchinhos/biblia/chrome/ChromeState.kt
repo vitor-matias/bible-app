@@ -87,7 +87,7 @@ fun toggledBooks(chosen: Set<String>, option: String): Set<String> {
     return if (chosen.containsAll(books)) chosen - books else chosen + books
 }
 
-data class SearchFilter(val value: String, val label: String, val sections: List<Section>) {
+data class SearchFilter(val value: String, val label: String, val sections: List<Section>, val offer: Option? = null) {
     data class Option(val value: String, val label: String)
 
     data class Section(val title: String, val options: List<Option>)
@@ -102,7 +102,8 @@ data class SearchFilter(val value: String, val label: String, val sections: List
                     },
                 )
             }
-            return if (sections.isEmpty()) null else SearchFilter(json.optString("value"), json.optString("label"), sections)
+            val offer = json.optJSONObject("offer")?.let { Option(value = it.optString("value"), label = it.optString("label")) }
+            return if (sections.isEmpty()) null else SearchFilter(json.optString("value"), json.optString("label"), sections, offer)
         }
     }
 }
@@ -588,6 +589,8 @@ data class NoteSheetState(
     val footnotes: FootnotesSheetState? = null,
     /** Opened from the pencil: the note comes before the footnotes. */
     val noteFirst: Boolean = false,
+    /** The verse's words, over the field: the sheet covers the text. */
+    val quote: String? = null,
 ) {
     companion object {
         fun from(call: PluginCall) = NoteSheetState(
@@ -598,6 +601,7 @@ data class NoteSheetState(
             canDelete = call.getBoolean("canDelete", false)!!,
             // None to show is no block: the plain editor, keyboard up.
             footnotes = call.data.optJSONObject("footnotes")?.let(FootnotesSheetState::from)?.takeIf { it.notes.isNotEmpty() },
+            quote = call.getString("quote"),
         ).let { it.copy(noteFirst = it.footnotes != null && call.getBoolean("noteFirst", false)!!) }
     }
 }

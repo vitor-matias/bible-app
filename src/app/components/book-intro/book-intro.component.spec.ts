@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
+import { page } from "vitest/browser"
 import { BookIntroComponent } from "./book-intro.component"
 
 describe("BookIntroComponent", () => {
@@ -143,6 +144,50 @@ describe("BookIntroComponent", () => {
     )
   })
 
+  // Capitals at large text on a narrow phone: «EVANGEL/HO».
+  it("holds the main title to the width of a narrow phone", async () => {
+    fixture.nativeElement.style.fontSize = "30px"
+    setIntroduction([{ type: "introTitle", level: 1, text: "EVANGELHO" }])
+    const title = fixture.nativeElement.querySelector("h2.intro-title-1")
+    try {
+      await page.viewport(320, 640)
+      // 30px × 120% for the intro: 11vw (35px) would be under it.
+      expect(Number.parseFloat(getComputedStyle(title).fontSize)).toBeCloseTo(
+        36,
+        0,
+      )
+    } finally {
+      await page.viewport(800, 600)
+    }
+  })
+
+  it.each([280, 450])(
+    "keeps the title's word whole in a %ipx column at the largest text",
+    (width) => {
+      fixture.nativeElement.style.cssText = `display: block; width: ${width}px; font-size: 80px`
+      setIntroduction([{ type: "introTitle", level: 1, text: "EVANGELHO" }])
+      const title = fixture.nativeElement.querySelector("h2.intro-title-1")
+      const range = document.createRange()
+      range.selectNodeContents(title)
+
+      expect(range.getClientRects()).toHaveLength(1)
+      expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth)
+    },
+  )
+
+  // Android's system zoom draws the font twice the size asked for.
+  it("holds the title to its column under the system's zoom", () => {
+    fixture.nativeElement.style.cssText =
+      "display: block; width: 450px; font-size: 40px; --text-zoom: 2"
+    setIntroduction([{ type: "introTitle", level: 1, text: "EVANGELHO" }])
+    const title = fixture.nativeElement.querySelector("h2.intro-title-1")
+
+    expect(Number.parseFloat(getComputedStyle(title).fontSize)).toBeCloseTo(
+      (450 * 0.125) / 2,
+      0,
+    )
+  })
+
   it("should render the top-level intro title as h2, leaving h1 to the page", () => {
     setIntroduction([
       { type: "introTitle", level: 1, text: "EVANGELHO SEGUNDO SÃO JOÃO" },
@@ -214,5 +259,23 @@ describe("BookIntroComponent", () => {
     expect(nested).toBeTruthy()
     expect(nested.textContent).toContain("PAULO, POR ELE PRÓPRIO")
     expect(nested.textContent).toContain("Sou Israelita.")
+  })
+
+  // What the reader finds its place by. A sidebar's text would take a number twice.
+  it("numbers its blocks, but not a sidebar's", () => {
+    setIntroduction([
+      { type: "introParagraph", text: "Um." },
+      {
+        type: "introSidebar",
+        content: [{ type: "introParagraph", text: "Ao lado." }],
+      },
+      { type: "introParagraph", text: "Dois." },
+    ])
+
+    const blocks: HTMLElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll("[id]"),
+    )
+    expect(blocks.map(({ id }) => id)).toEqual(["1", "2", "3"])
+    expect(blocks[2].textContent).toContain("Dois.")
   })
 })

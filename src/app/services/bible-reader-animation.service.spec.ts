@@ -338,6 +338,35 @@ describe("BibleReaderAnimationService", () => {
       await vi.advanceTimersByTimeAsync(LAYOUT_SETTLE_MS)
     })
 
+    it("keeps a marked range through the page buttons", async () => {
+      const bookBlock = document.createElement("div")
+      const verses = [1, 2].map((id) => {
+        const verse = document.createElement("div")
+        verse.id = String(id)
+        vi.spyOn(verse, "scrollIntoView").mockReturnValue(undefined)
+        return bookBlock.appendChild(verse)
+      })
+      const button = document.createElement("button")
+      button.className = "floating-nav-button next-chapter"
+      // The auto-scroll toggle is as round, and turns no page.
+      const scroll = document.createElement("button")
+      scroll.className = "floating-nav-button"
+      document.body.append(bookBlock, button, scroll)
+      try {
+        service.scrollToVerseElement(bookBlock, undefined, 1, 2)
+        await vi.advanceTimersByTimeAsync(100)
+
+        button.click()
+        expect(verses[1].classList.contains(HIGHLIGHT_CLASS)).toBe(true)
+        scroll.click()
+        expect(verses[1].classList.contains(HIGHLIGHT_CLASS)).toBe(false)
+      } finally {
+        bookBlock.remove()
+        button.remove()
+        scroll.remove()
+      }
+    })
+
     it("should restart the fade when the same verse is highlighted again", async () => {
       const bookBlock = document.createElement("div")
       const verse1 = document.createElement("div")
@@ -359,6 +388,69 @@ describe("BibleReaderAnimationService", () => {
       await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS)
       expect(verse1.classList.contains(HIGHLIGHT_CLASS)).toBe(false)
     })
+
+    // A long scroll used the mark's time up before the verse was on screen.
+    it("keeps a verse marked until it comes on screen, then for the full time", async () => {
+      const scroller = document.createElement("div")
+      scroller.style.cssText = "position: fixed; inset: 0; overflow: auto"
+      const verse = document.createElement("div")
+      verse.id = "7"
+      verse.textContent = "Versículo"
+      verse.style.marginTop = "5000px"
+      scroller.appendChild(verse)
+      document.body.appendChild(scroller)
+      vi.spyOn(verse, "scrollIntoView").mockReturnValue(undefined)
+      try {
+        service.scrollToVerseElement(scroller, undefined, 7, 7)
+        await vi.advanceTimersByTimeAsync(100)
+        await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS * 2)
+        expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(true)
+
+        scroller.scrollTop = 5000
+        // The observer's own report comes in real time.
+        await new Promise<void>((resolve) => {
+          new IntersectionObserver((entries, observer) => {
+            if (!entries.some((entry) => entry.isIntersecting)) return
+            observer.disconnect()
+            resolve()
+          }).observe(verse)
+        })
+        await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS - 100)
+        expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(true)
+        await vi.advanceTimersByTimeAsync(200)
+        expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(false)
+        expect(service["highlightFades"].has(verse)).toBe(false)
+      } finally {
+        scroller.remove()
+      }
+    })
+
+    // In page view, the next pages lie beside the one on screen.
+    it.each(["left: 5000px", "left: -5000px", "left: 200px"])(
+      "keeps a verse marked on another page: %s",
+      async (left) => {
+        // Narrower than the window, as the page is on a wide screen.
+        const block = document.createElement("div")
+        block.style.cssText =
+          "position: relative; width: 100px; height: 100px; overflow: hidden"
+        const verse = document.createElement("div")
+        verse.id = "7"
+        verse.textContent = "Versículo"
+        verse.style.cssText = `position: absolute; top: 0; width: 100px; ${left}`
+        block.appendChild(verse)
+        document.body.appendChild(block)
+        vi.spyOn(verse, "scrollIntoView").mockReturnValue(undefined)
+        try {
+          service.scrollToVerseElement(block, undefined, 7, 7)
+          await vi.advanceTimersByTimeAsync(100)
+          await vi.advanceTimersByTimeAsync(HIGHLIGHT_DURATION_MS * 2)
+          expect(verse.classList.contains(HIGHLIGHT_CLASS)).toBe(true)
+        } finally {
+          service["highlightFades"].get(verse)?.()
+          block.remove()
+        }
+      },
+    )
 
     // Its fade cancelled but its entry kept, a verse that joined a range
     // stayed in the map after its chapter went.
@@ -501,6 +593,24 @@ describe("BibleReaderAnimationService", () => {
         await router.navigateByUrl("/elsewhere")
 
         expect(marked()).toBe(0)
+      })
+
+      it("marks only the verses named of a list, «1.3»", async () => {
+        service.scrollToVerseElement(
+          bookBlock,
+          undefined,
+          1,
+          3,
+          true,
+          false,
+          undefined,
+          (verse) => verse !== 2,
+        )
+        await vi.advanceTimersByTimeAsync(100)
+
+        expect(
+          verses.map((el) => el.classList.contains(HIGHLIGHT_CLASS)),
+        ).toEqual([true, false, true])
       })
 
       it("is unmarked by the next verse linked to", async () => {

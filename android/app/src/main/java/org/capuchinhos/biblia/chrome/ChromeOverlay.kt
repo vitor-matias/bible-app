@@ -2,6 +2,7 @@ package org.capuchinhos.biblia.chrome
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,10 +47,13 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -64,9 +68,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.capuchinhos.biblia.R
 
+/**
+ * Nothing in [content] outlives the process. The page says what to show, and
+ * starts anew after Android kills the app: a search opened then found the text
+ * typed before the kill in its field, and the book list its old filter.
+ */
+@Composable
+internal fun WithoutSavedState(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalSaveableStateRegistry provides null, content = content)
+
 /** The bars, the snackbar and the open sheet, over the web view. */
 @Composable
-fun ChromeOverlay(chrome: ChromeController) {
+fun ChromeOverlay(chrome: ChromeController) = WithoutSavedState {
     val state = chrome.state
     BibleTheme(chrome.themeMode) {
         val page = chrome.pageColor?.let(::Color) ?: pageBackground(isDarkTheme(chrome.themeMode))
@@ -216,14 +229,17 @@ fun BarButton(
 /**
  * Shows [toast] with [show] (true when its button was tapped), then [done].
  * Cut short too, when its host goes (the notes sheet closing, or opening
- * over the page's): done then, or the other host would show it all again.
+ * over the page's): done then, or the other host would show it all again. A
+ * Desfazer is left for it to show: the note must not go with the sheet.
  */
 internal suspend fun showToastOnce(toast: Toast, show: suspend (Toast) -> Boolean, done: (Toast, Boolean) -> Unit) {
     var tapped = false
+    var shown = false
     try {
         tapped = show(toast)
+        shown = true
     } finally {
-        done(toast, tapped)
+        if (shown || !toast.fromNotes || !toast.button) done(toast, tapped)
     }
 }
 
@@ -233,6 +249,36 @@ private class ToastVisuals(val toast: Toast) : SnackbarVisuals {
     override val actionLabel = if (toast.button) toast.message else null
     override val withDismissAction = toast.button
     override val duration = if (toast.button) SnackbarDuration.Indefinite else SnackbarDuration.Short
+}
+
+/**
+ * A toast's words and buttons side by side, or, without room for both, the
+ * words at the start and the buttons below them at the end. FlowRow aligns
+ * every line alike, which pushed short words to the end.
+ */
+@Composable
+private fun WordsThenButtons(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val buttons = measurables.last().measure(loose)
+        val words = measurables.dropLast(1).singleOrNull()
+            ?: return@Layout layout(buttons.width, buttons.height) { buttons.placeRelative(0, 0) }
+        val beside = words.maxIntrinsicWidth(constraints.maxHeight) + buttons.width <= constraints.maxWidth
+        val text = words.measure(loose)
+        if (beside) {
+            val height = maxOf(text.height, buttons.height)
+            layout(text.width + buttons.width, height) {
+                text.placeRelative(0, (height - text.height) / 2)
+                buttons.placeRelative(text.width, (height - buttons.height) / 2)
+            }
+        } else {
+            val width = maxOf(text.width, buttons.width)
+            layout(width, text.height + buttons.height) {
+                text.placeRelative(0, 0)
+                buttons.placeRelative(width - buttons.width, text.height)
+            }
+        }
+    }
 }
 
 /**
@@ -247,7 +293,12 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
     val toast = chrome.toast
     LaunchedEffect(toast) {
         if (toast == null) return@LaunchedEffect
-        showToastOnce(toast, { host.showSnackbar(ToastVisuals(it)) == SnackbarResult.ActionPerformed }, chrome::toastDone)
+        showToastOnce(toast, {
+            val result = host.showSnackbar(ToastVisuals(it))
+            // A button toast only leaves by itself through its ✕ or a swipe: replaced or hidden, this is cancelled.
+            if (result == SnackbarResult.Dismissed && it.button) chrome.toastClosed(it)
+            result == SnackbarResult.ActionPerformed
+        }, chrome::toastDone)
     }
     SnackbarHost(
         host,
@@ -274,24 +325,45 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
                 contentColor = content,
                 shadowElevation = 6.dp,
             ) {
-                Row(Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        onClick = { data.performAction() },
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = if (dark) colors.primary else colors.inversePrimary,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        modifier = Modifier.heightIn(min = 48.dp).weight(1f, fill = false),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_undo), contentDescription = null)
+                val undone = visuals.toast.undone
+                // At large text the buttons took the line and the words broke in pieces
+                // («Sub/lin/ha/do»): without room beside them, they go below.
+                WordsThenButtons(Modifier.padding(start = 8.dp, end = 4.dp)) {
+                    // Only «Desfazer» undoes: a tap on the words, meant for
+                    // the verse under them, took a highlight away.
+                    if (undone != null) {
                         Text(
-                            visuals.message,
-                            Modifier.padding(start = 12.dp),
-                            // All of it: a long reference cut off "Toque para desfazer."
-                            style = MaterialTheme.typography.labelLarge,
+                            undone,
+                            Modifier.padding(start = 8.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
-                    BarButton(R.drawable.ic_close, "Fechar") { data.dismiss() }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = { data.performAction() },
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = if (dark) colors.primary else colors.inversePrimary,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = if (undone != null) {
+                                Modifier.heightIn(min = 48.dp)
+                            } else {
+                                Modifier.heightIn(min = 48.dp).weight(1f, fill = false)
+                            },
+                        ) {
+                            Icon(
+                                painterResource(if (visuals.toast.forward) R.drawable.ic_chevron_right else R.drawable.ic_undo),
+                                contentDescription = null,
+                            )
+                            Text(
+                                if (undone != null) "Desfazer" else visuals.message,
+                                Modifier.padding(start = 12.dp),
+                                // All of it: a long reference cut off "Toque para desfazer."
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                        BarButton(R.drawable.ic_close, "Fechar") { data.dismiss() }
+                    }
                 }
             }
         } else {

@@ -15,10 +15,13 @@ struct NoteSheetState {
     let footnotes: FootnotesSheetState?
     /// Opened from the pencil: the note comes before the footnotes.
     let noteFirst: Bool
+    /// The verse's words, over the field: the sheet covers the text.
+    let quote: String?
 
     init(_ call: CAPPluginCall) {
         footnotes = call.getObject("footnotes").map { FootnotesSheetState(title: "", object: $0) }
         noteFirst = footnotes != nil && call.getBool("noteFirst", false)
+        quote = call.getString("quote")
         title = call.getString("title", "")
         text = call.getString("text", "")
         placeholder = call.getString("placeholder", "")
@@ -35,10 +38,18 @@ struct NoteSheetState {
 /// is sent: `onInput` as the text changes, `onClose` once, however it closed.
 final class NoteController: UITableViewController, UITextViewDelegate, UISheetPresentationControllerDelegate {
     private enum Section {
-        case footnotes, text, delete
+        case quote, footnotes, text, delete
     }
 
     private var sections: [Section] {
+        (showsQuote ? [.quote] : []) + parts
+    }
+
+    /// The verse's row. Not sideways: the field and the keyboard leave it no room.
+    private lazy var showsQuote = fitsQuote
+    private var fitsQuote: Bool { state.quote != nil && traitCollection.verticalSizeClass != .compact }
+
+    private var parts: [Section] {
         let note: [Section] = [.text] + (state.canDelete ? [.delete] : [])
         if state.footnotes == nil { return note }
         return state.noteFirst ? note + [.footnotes] : [.footnotes] + note
@@ -205,7 +216,36 @@ final class NoteController: UITableViewController, UITextViewDelegate, UISheetPr
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
-        coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.fitField() }
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            guard let self else { return }
+            // The verse's row, gone or back with the height: the others stay as
+            // they are, the field with its keyboard.
+            if self.showsQuote != self.fitsQuote {
+                self.showsQuote = self.fitsQuote
+                self.tableView.performBatchUpdates {
+                    if self.showsQuote {
+                        self.tableView.insertSections([0], with: .none)
+                    } else {
+                        self.tableView.deleteSections([0], with: .none)
+                    }
+                }
+            }
+            self.fitField()
+            self.uncoverField()
+        }
+    }
+
+    /// Turned sideways, UIKit scrolls the field up to its caret while it is still
+    /// tall: once short, the line being typed was under the bar.
+    private func uncoverField() {
+        guard textView.isFirstResponder, state.footnotes == nil else { return }
+        // After the rows' own updates: as they end, they put the old offset back.
+        tableView.performBatchUpdates(nil) { [weak self] _ in
+            guard let self else { return }
+            let top = self.tableView.rectForRow(at: self.textPath).minY - self.tableView.adjustedContentInset.top
+            // Not by assigning it: UIKit's scroll to the caret, still running, would go on.
+            self.tableView.setContentOffset(CGPoint(x: 0, y: min(self.tableView.contentOffset.y, top)), animated: false)
+        }
     }
 
     /// The field takes the height the bar, the footnote, «Apagar nota» and the
@@ -229,7 +269,9 @@ final class NoteController: UITableViewController, UITextViewDelegate, UISheetPr
             let quarter = (view.window?.bounds.height ?? visible) / 4
             height = min(whole.rounded(.up), max(3 * line, min(quarter, height - peek)).rounded(.down))
         }
-        height = max(minimumFieldHeight, height)
+        // Sideways the keyboard can leave less than the floor: a field kept taller
+        // had the line being typed under it.
+        height = max(min(minimumFieldHeight, max(44, visible.rounded(.down) - 16)), height)
         guard abs(height - field) > 0.5, field > 0 else { return }
         fieldHeight.constant = height
         UIView.performWithoutAnimation { tableView.performBatchUpdates(nil) }
@@ -257,6 +299,7 @@ final class NoteController: UITableViewController, UITextViewDelegate, UISheetPr
             self.keyboardCovers = covers
             self.tableView.contentInset.bottom = self.keyboardCovers ? 0 : self.wayBackRoom
             self.fitField()
+            self.uncoverField()
             // Under footnotes the field can sit below the keyboard: it comes up,
             // and above them «Apagar nota» with it.
             if self.textView.isFirstResponder, self.state.footnotes != nil {
@@ -277,7 +320,7 @@ final class NoteController: UITableViewController, UITextViewDelegate, UISheetPr
 
     // The field right under the bar, as in Notes: no empty header above it.
     override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        section == 0 && state.footnotes == nil ? 8 : UITableView.automaticDimension
+        section == 0 && (state.footnotes == nil || showsQuote) ? 8 : UITableView.automaticDimension
     }
 
     // With footnotes the two parts are named, as a form's groups are: the gap
@@ -287,7 +330,7 @@ final class NoteController: UITableViewController, UITextViewDelegate, UISheetPr
         switch sections[section] {
         case .footnotes: return "Notas de rodapé"
         case .text: return "Notas pessoais"
-        case .delete: return nil
+        case .quote, .delete: return nil
         }
     }
 
@@ -313,6 +356,17 @@ final class NoteController: UITableViewController, UITextViewDelegate, UISheetPr
                 footnotesView.topAnchor.constraint(equalTo: cell.contentView.topAnchor),
                 footnotesView.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor),
             ])
+            return cell
+        }
+        if sections[indexPath.section] == .quote {
+            var content = cell.defaultContentConfiguration()
+            content.text = state.quote
+            content.textProperties.numberOfLines = 3
+            content.textProperties.color = .secondaryLabel
+            content.textProperties.font = .preferredFont(forTextStyle: .subheadline)
+            cell.contentConfiguration = content
+            cell.selectionStyle = .none
+            cell.clipsToBounds = true
             return cell
         }
         if sections[indexPath.section] == .delete {

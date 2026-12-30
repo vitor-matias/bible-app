@@ -39,6 +39,10 @@ export class NativeShellService {
     )
     this.nativeChrome.init()
     this.noteTextZoom()
+    this.document.defaultView?.addEventListener("systemtextzoom", (event) => {
+      const { zoom } = event as Event & { zoom?: number }
+      if (zoom) this.setTextZoom(zoom)
+    })
 
     // The web toolbars are always brown, so the status bar icons are always
     // light. SystemBars would otherwise follow the device theme. While the
@@ -69,8 +73,7 @@ export class NativeShellService {
    * (textZoom), but not lengths in em: a box 1em tall in a 100px font stays
    * 100px when the font draws at 200. Their ratio, as --text-zoom on the
    * root, lets a rule hold some text's growth back (the paged copyright,
-   * styles.css). The system's font size restarts the activity when it
-   * changes, so once is enough.
+   * styles.css). A change of the system's font size is sent by MainActivity.
    */
   private noteTextZoom(): void {
     const view = this.document.defaultView
@@ -83,7 +86,10 @@ export class NativeShellService {
       parseFloat(view.getComputedStyle(probe).fontSize) /
       probe.getBoundingClientRect().height
     probe.remove()
-    if (!Number.isFinite(zoom) || zoom <= 0) return
+    if (Number.isFinite(zoom) && zoom > 0) this.setTextZoom(zoom)
+  }
+
+  private setTextZoom(zoom: number): void {
     this.document.documentElement.style.setProperty(
       "--text-zoom",
       `${Math.round(zoom * 100) / 100}`,

@@ -96,6 +96,97 @@ describe("PagedNavigationDirective", () => {
     expect(hostComponent.directive).toBeTruthy()
   })
 
+  // João 11 on a phone: «O Conselho decide a morte de Jesus» ended a page, its
+  // text on the next.
+  describe("a heading at the foot of a page", () => {
+    const headed = {
+      "run into the text": `<verse-section><br><span data-section-heading
+        style="display:inline-block;width:280px">Título</span> — </verse-section>`,
+      centred: `<verse-section><br><span class="center"
+        style="display:inline-block;width:100%"><span data-section-heading>Título</span></span></verse-section>`,
+      "of a part": `<br><h3 data-section-heading
+        style="display:inline-block;width:100%;margin:0;font:inherit">Título</h3>`,
+    }
+
+    /** Pages of five lines: `lines` of text, a heading, more text. */
+    function layOut(lines: number, heading: string): () => boolean {
+      container.style.cssText = "width:300px;height:220px;overflow:hidden"
+      const block = hostComponent.block.nativeElement
+      block.style.cssText =
+        "height:220px;column-width:300px;column-gap:0;column-fill:auto;font:20px/40px sans-serif"
+      const before = Array(lines).fill("linha").join("<br>")
+      block.innerHTML = `<verse><span class="verseText"><span class="verseRun">${before}</span></span><span class="verseText">${heading}</span><span class="verseText"><span class="verseRun next">Texto<br>mais<br>mais</span></span></verse>`
+      hostComponent.directive.ensureAlignedScrollWidth()
+      const left = (selector: string) =>
+        block.querySelector(selector)?.getBoundingClientRect().left ?? 0
+      // Whether the heading is in the second column, with its text or not.
+      return () => left("[data-section-heading]") - left(".verseText") >= 300
+    }
+
+    it.each(Object.entries(headed))(
+      "goes on to the page of its text, %s",
+      (_, heading) => {
+        const moved = layOut(4, heading)
+
+        expect(moved()).toBe(true)
+        // To the top of it.
+        const block = hostComponent.block.nativeElement
+        const top = block.querySelector("[data-section-heading]")
+        expect(
+          (top?.getBoundingClientRect().top ?? 0) -
+            block.getBoundingClientRect().top,
+        ).toBeLessThan(40)
+      },
+    )
+
+    it("is measured again when a font arrives late", async () => {
+      const moved = layOut(3, headed.centred)
+      const block = hostComponent.block.nativeElement
+      // Past the relayouts of the first look.
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      // The font's text takes a line more than the fallback's: no new nodes.
+      const run = block.querySelector(".verseRun") as HTMLElement
+      run.style.lineHeight = "53px"
+      expect(moved()).toBe(false)
+
+      document.fonts.dispatchEvent(new Event("loadingdone"))
+
+      await vi.waitFor(() => expect(moved()).toBe(true))
+    })
+
+    it("stays where a line of its text follows it, or does again", () => {
+      const heading = `${headed.centred}`
+      expect(layOut(3, heading)()).toBe(false)
+
+      const moved = layOut(4, heading)
+      expect(moved()).toBe(true)
+      hostComponent.block.nativeElement.style.height = "300px"
+      hostComponent.directive.ensureAlignedScrollWidth()
+      expect(moved()).toBe(false)
+    })
+  })
+
+  // Pages slid under the finger's tap with reduced motion asked for.
+  it("turns pages without sliding when reduced motion is asked for", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({ matches: query.includes("reduced-motion") }) as MediaQueryList,
+    )
+    const { directive, block } = hostComponent
+    vi.spyOn(container, "scrollWidth", "get").mockReturnValue(1000)
+    vi.spyOn(container, "clientWidth", "get").mockReturnValue(100)
+    stubWidth(block.nativeElement, 100)
+
+    directive.nextPage()
+    directive.prevPage()
+    directive.scrollToPage(block.nativeElement)
+
+    const behaviors = vi
+      .mocked(container.scrollTo)
+      .mock.calls.map(([options]) => (options as ScrollToOptions).behavior)
+    expect(behaviors).toEqual(["instant", "instant", "instant"])
+  })
+
   describe("the wheel", () => {
     const wheel = (init: WheelEventInit) => {
       const event = new WheelEvent("wheel", { cancelable: true, ...init })
@@ -195,6 +286,98 @@ describe("PagedNavigationDirective", () => {
       )
     },
   )
+
+  describe("Tab over the pages", () => {
+    // Pages 300px wide, with a button on each of the first three.
+    let buttons: HTMLElement[]
+    const tab = (from: HTMLElement, held: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent("keydown", {
+        ...held,
+        key: "Tab",
+        bubbles: true,
+        cancelable: true,
+      })
+      from.dispatchEvent(event)
+      return event
+    }
+
+    beforeEach(async () => {
+      container.style.position = "relative"
+      buttons = [20, 320, 620].map((left) => {
+        const button = document.createElement("button")
+        button.style.cssText = `position: absolute; left: ${left}px; width: 40px`
+        return hostComponent.block.nativeElement.appendChild(button)
+      })
+      await new Promise(requestAnimationFrame)
+      container.scrollLeft = 300
+      await new Promise(requestAnimationFrame)
+      vi.mocked(container.scrollTo).mockClear()
+    })
+
+    it("goes on from the page turned to, not back to the one left", async () => {
+      buttons[0].focus({ preventScroll: true })
+      // At once, its page is only about to be shown.
+      expect(tab(buttons[0]).defaultPrevented).toBe(false)
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+      container.scrollLeft = 300
+      expect(tab(buttons[0]).defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(buttons[1])
+      // From what is on screen, the browser's own.
+      expect(tab(buttons[1]).defaultPrevented).toBe(false)
+    })
+
+    // Option as well in Safari, where Tab alone passes links over.
+    it.each([{ shiftKey: true }, { shiftKey: true, altKey: true }])(
+      "goes back to the last on the page turned to: %o",
+      async (held) => {
+        const last = buttons[1].cloneNode() as HTMLElement
+        last.style.top = "60px"
+        buttons[1].after(last)
+        buttons[2].focus({ preventScroll: true })
+        await new Promise(requestAnimationFrame)
+        await new Promise(requestAnimationFrame)
+        container.scrollLeft = 300
+        expect(tab(buttons[2], held).defaultPrevented).toBe(true)
+        expect(document.activeElement).toBe(last)
+      },
+    )
+
+    // WebKit doesn't scroll the pages to what Tab focuses.
+    it("shows the page of what it focuses, though the browser didn't", async () => {
+      buttons[1].focus({ preventScroll: true })
+      tab(buttons[1])
+      // WebKit moves the focus a while after the key.
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      buttons[2].focus({ preventScroll: true })
+      await new Promise(requestAnimationFrame)
+      expect(container.scrollTo).toHaveBeenCalledWith({
+        left: Math.min(600, container.scrollWidth - container.clientWidth),
+        behavior: "instant",
+      })
+    })
+
+    it("stays on that page when the browser scrolls off it a frame late", async () => {
+      tab(buttons[1])
+      buttons[1].focus({ preventScroll: true })
+      await new Promise(requestAnimationFrame)
+      expect(container.scrollTo).not.toHaveBeenCalled()
+      container.scrollLeft = 0
+      // A Tab before the page is back goes on from the button, not page one.
+      expect(tab(buttons[1]).defaultPrevented).toBe(false)
+      await new Promise(requestAnimationFrame)
+      expect(container.scrollTo).toHaveBeenCalledWith({
+        left: 300,
+        behavior: "instant",
+      })
+    })
+
+    it("stays on the page when the app gives the focus back elsewhere", async () => {
+      buttons[2].focus({ preventScroll: true })
+      await new Promise(requestAnimationFrame)
+      expect(container.scrollTo).not.toHaveBeenCalled()
+    })
+  })
 
   describe("switching into paged mode", () => {
     it("measures after the class that creates the columns is applied", async () => {

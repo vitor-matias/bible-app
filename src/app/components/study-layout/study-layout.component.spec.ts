@@ -20,6 +20,7 @@ import { ReadingTrailService } from "../../services/reading-trail.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { contrastRatio } from "../../testing/contrast"
+import { printMedia } from "../../testing/forced-colors"
 import { StudyBesideComponent } from "../study-beside/study-beside.component"
 import { StudyPanelComponent } from "../study-panel/study-panel.component"
 import { StudyShortcutsComponent } from "../study-shortcuts/study-shortcuts.component"
@@ -163,6 +164,37 @@ describe("StudyLayoutComponent", () => {
       ".study-column .study-pane",
     ) as HTMLElement
     expect(pane.querySelectorAll("verse").length).toBe(3)
+  })
+
+  // The panel is not printed, so the text must keep its references on paper.
+  it("prints the headings' references the open panel stands in for", async () => {
+    await render()
+    const section = document.createElement("verse-section")
+    section.innerHTML = '<span class="references">Jo 1</span>'
+    fixture.nativeElement.querySelector(".study-pane").append(section)
+    const reference = section.querySelector(".references") as Element
+    expect(reference.checkVisibility()).toBe(false)
+    try {
+      await printMedia(true)
+      expect(reference.checkVisibility()).toBe(true)
+    } finally {
+      await printMedia(false)
+    }
+  })
+
+  it("prints the headings' references with the panel folded", async () => {
+    await render({ panel: true })
+    const section = document.createElement("verse-section")
+    section.innerHTML = '<span class="references">Jo 1</span>'
+    fixture.nativeElement.querySelector(".study-pane").append(section)
+    const reference = section.querySelector(".references") as Element
+    expect(reference.checkVisibility()).toBe(true)
+    try {
+      await printMedia(true)
+      expect(reference.checkVisibility()).toBe(true)
+    } finally {
+      await printMedia(false)
+    }
   })
 
   // The header's chrome row reads the same widths, from the reader's container.
@@ -762,11 +794,12 @@ describe("StudyLayoutComponent", () => {
       expect(trail.entries.map((e) => e.label)).toEqual(["Gn 2", "Gn 3"])
     })
 
-    it("keeps the verse the address names, for the way back", async () => {
+    it.each([
+      ["/gn/3?verseStart=12&q=x", { verseStart: "12" }],
+      ["/gn/3?verseStart=1&verses=1-3.5", { verseStart: "1", verses: "1-3.5" }],
+    ])("keeps the verses %s names, for the way back", async (url, params) => {
       await render()
-      vi.spyOn(TestBed.inject(Router), "url", "get").mockReturnValue(
-        "/gn/3?verseStart=12&q=x",
-      )
+      vi.spyOn(TestBed.inject(Router), "url", "get").mockReturnValue(url)
       fixture.componentInstance.chapter.set({
         bookId: "gen",
         number: 3,
@@ -775,7 +808,7 @@ describe("StudyLayoutComponent", () => {
       fixture.detectChanges()
 
       const trail = TestBed.inject(ReadingTrailService)
-      expect(trail.entries.at(-1)?.queryParams).toEqual({ verseStart: "12" })
+      expect(trail.entries.at(-1)?.queryParams).toEqual(params)
     })
 
     it("names an introduction as one", async () => {
@@ -1171,7 +1204,7 @@ describe("StudyLayoutComponent", () => {
   // Scrolls the page makes for the reader (stepping to a verse) must not take
   // the panel off the verse chosen: only the reader's own do.
   describe("which scrolls are the reader's", () => {
-    const scroll = async (before?: string) => {
+    const scroll = async (before?: string | (() => void)) => {
       await render()
       const pane = fixture.nativeElement.querySelector(
         ".study-pane",
@@ -1183,7 +1216,8 @@ describe("StudyLayoutComponent", () => {
       pane.style.overflowY = "auto"
       pane.style.height = "300px"
       pane.style.flex = "none"
-      if (before) pane.dispatchEvent(new Event(before))
+      if (typeof before === "string") pane.dispatchEvent(new Event(before))
+      else before?.()
       pane.scrollTop = 1000
       pane.dispatchEvent(new Event("scroll"))
       await new Promise((resolve) => requestAnimationFrame(resolve))
@@ -1219,6 +1253,22 @@ describe("StudyLayoutComponent", () => {
       expect(layout()["pointerHeld"]).toBe(false)
     })
 
+    // The bar coming up moves the text past it, right after the reader's click.
+    it("does not count the scroll that uncovers the verse chosen", async () => {
+      await render()
+      layout()["lastReaderInput"] = performance.now()
+      const selection = TestBed.inject(VerseSelectionService)
+      selection.setChapter(
+        { id: "gen" } as Book,
+        2,
+        fixture.componentInstance.verses,
+      )
+      selection.tap(fixture.componentInstance.verses[0])
+      TestBed.tick()
+
+      expect(layout()["lastReaderInput"]).toBe(Number.NEGATIVE_INFINITY)
+    })
+
     it("counts a scroll after a scrolling key, and not one after j", async () => {
       await render()
       const pane = fixture.nativeElement.querySelector(
@@ -1228,6 +1278,39 @@ describe("StudyLayoutComponent", () => {
       expect(layout()["lastReaderInput"]).toBe(Number.NEGATIVE_INFINITY)
       pane.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown" }))
       expect(layout()["lastReaderInput"]).toBeGreaterThan(0)
+    })
+
+    // The reader scrolls the pane for them, and the panel stayed where it was.
+    it("counts a scrolling key pressed with nothing focused", async () => {
+      await scroll(() =>
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }),
+        ),
+      )
+
+      expect(layout().readerScroll()).toBe(1)
+    })
+
+    it.each([
+      ["PageDown", false, 1],
+      ["Shift+PageDown, which the reader rejects", true, 0],
+    ])("on a header button: %s", async (_name, shiftKey, times) => {
+      const header = document.createElement("header")
+      const button = header.appendChild(document.createElement("button"))
+      document.body.append(header)
+
+      await scroll(() =>
+        button.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "PageDown",
+            shiftKey,
+            bubbles: true,
+          }),
+        ),
+      )
+
+      expect(layout().readerScroll()).toBe(times)
+      header.remove()
     })
 
     // The panel unfolds for the footnotes a marker asked for, and the text
@@ -1309,6 +1392,31 @@ describe("StudyLayoutComponent", () => {
     expect(getComputedStyle(text).marginBottom).toBe("72px")
   })
 
+  // The bar lay over the chapter's last verses, with no scrolling them clear.
+  it("leaves room under the text for the bar of verses chosen", async () => {
+    await render()
+    const host = fixture.nativeElement as HTMLElement
+    host.querySelector(".text-container")?.classList.add("study-active")
+    const text = host.querySelector(".bookBlock") as HTMLElement
+    const bar = document.createElement("div")
+    bar.className = "verse-selection-bar"
+    document.body.append(bar)
+    document.documentElement.style.setProperty(
+      "--selection-bar-height",
+      "100px",
+    )
+    try {
+      expect(getComputedStyle(text).marginBottom).toBe("124px")
+
+      fixture.componentInstance.autoScroll.set(true)
+      await fixture.whenStable()
+      expect(getComputedStyle(text).marginBottom).toBe("172px")
+    } finally {
+      document.documentElement.style.removeProperty("--selection-bar-height")
+      bar.remove()
+    }
+  })
+
   // Choosing a verse is the reader's own, by a tap or click on its text, and it
   // must go on working with the text projected into the three columns.
   describe("choosing a verse in the text", () => {
@@ -1339,7 +1447,7 @@ describe("StudyLayoutComponent", () => {
 
       await choose(1)
 
-      expect(caption()).toBe("Versículo 2 · 0 referências")
+      expect(caption()).toBe("Versículo 2 · sem referências cruzadas")
     })
 
     it("lets the panel go when the verse is let go", async () => {

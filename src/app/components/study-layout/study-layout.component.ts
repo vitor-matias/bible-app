@@ -27,6 +27,7 @@ import { PreferencesService } from "../../services/preferences.service"
 import { ReadingTrailService } from "../../services/reading-trail.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
+/** The reader's classes the layout puts on the container it sits in. */ import { scrollsTheText } from "../../utils/scroll-key"
 import { AutoScrollControlsComponent } from "../auto-scroll-controls/auto-scroll-controls.component"
 import {
   type BesidePassage,
@@ -42,7 +43,6 @@ import { openStudyShortcuts } from "../study-shortcuts/study-shortcuts.component
 import { StudySidebarComponent } from "../study-sidebar/study-sidebar.component"
 import { StudyColumns } from "./study-columns"
 
-/** The reader's classes the layout puts on the container it sits in. */
 const CONTAINER_CLASSES = {
   active: "study-active",
   rail: "rail-collapsed",
@@ -227,6 +227,12 @@ export class StudyLayoutComponent {
         this.visibleVerse.set(undefined)
         this.recordTrail(chapter)
       })
+    })
+    // The bar for a verse chosen may move the text past itself: that scroll is
+    // the page's own, though the reader's click came just before it.
+    effect(() => {
+      this.verseSelection.verses()
+      this.lastReaderInput = Number.NEGATIVE_INFINITY
     })
     // The chapter followed into the reading column is no longer one to compare
     // with: the copy beside it has nothing left to say.
@@ -521,11 +527,15 @@ export class StudyLayoutComponent {
 
   /** The verses the address names, so the way back opens on them. */
   private linkedVerseParams(): Record<string, string> | null {
-    const { verseStart, verseEnd } = this.router.parseUrl(
+    const { verseStart, verseEnd, verses } = this.router.parseUrl(
       this.router.url,
     ).queryParams
     if (!verseStart) return null
-    return verseEnd ? { verseStart, verseEnd } : { verseStart }
+    return {
+      verseStart,
+      ...(verseEnd && { verseEnd }),
+      ...(verses && { verses }),
+    }
   }
 
   /**
@@ -545,6 +555,21 @@ export class StudyLayoutComponent {
         ;(target as HTMLElement).blur()
       }
       return
+    }
+    // With nothing focused the reader scrolls the text for them, and the
+    // pane's own listener never hears the key.
+    // Only the keys the reader takes (arrowsTurnPages).
+    const modified =
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      (event.shiftKey && event.key !== " ")
+    if (
+      SCROLL_KEYS.has(event.key) &&
+      scrollsTheText(target, event.key) &&
+      !modified
+    ) {
+      this.lastReaderInput = performance.now()
     }
     if (!this.studyMode.shortcutsEnabled() || !this.pressIsThePage(event)) {
       return

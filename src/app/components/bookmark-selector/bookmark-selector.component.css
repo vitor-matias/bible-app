@@ -96,17 +96,12 @@ h3 {
   cursor: default;
 }
 
-/* The chapter being read: the text colour as its fill, so it reads at a
-   glance and by more than hue. The tone is the other theme's, as the fill is
-   the other theme's surface. */
+/* The chapter being read: the site's selected state, never a dark button in
+   the light theme. */
 .tile.current {
-  background: var(--text-color);
-  color: var(--background-color);
-  --tone: var(--tone-dark);
-}
-
-:host-context(.dark-theme) .tile.current {
-  --tone: var(--tone-light);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
+  color: var(--on-accent);
 }
 
 .glyph {

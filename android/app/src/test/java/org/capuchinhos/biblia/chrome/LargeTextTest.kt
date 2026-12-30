@@ -13,11 +13,11 @@ class LargeTextTest {
         val theme = listOf(380f, 240f, 280f)
         assertEquals(
             ChoiceArrangement.Stacked,
-            choiceArrangement(compact = true, buttonWidth = 300f, besideWidths = theme, aboveWidths = theme, icon = 80f, padding = 27f),
+            choiceArrangement(buttonWidth = 300f, besideWidths = theme, aboveWidths = theme, icon = 80f, padding = 27f),
         )
         assertEquals(
             ChoiceArrangement.Stacked,
-            choiceArrangement(compact = false, buttonWidth = 300f, besideWidths = emptyList(), aboveWidths = theme, icon = 80f, padding = 27f),
+            choiceArrangement(buttonWidth = 300f, besideWidths = listOf(400f), aboveWidths = theme, icon = 80f, padding = 27f),
         )
     }
 
@@ -25,15 +25,15 @@ class LargeTextTest {
     fun choicesKeepTheirRowWhereLabelsFit() {
         assertEquals(
             ChoiceArrangement.Beside,
-            choiceArrangement(compact = true, buttonWidth = 300f, besideWidths = listOf(150f, 90f), aboveWidths = listOf(120f, 75f), icon = 72f, padding = 24f),
+            choiceArrangement(buttonWidth = 300f, besideWidths = listOf(150f, 90f), aboveWidths = listOf(120f, 75f), icon = 72f, padding = 24f),
         )
         assertEquals(
             ChoiceArrangement.Above,
-            choiceArrangement(compact = true, buttonWidth = 300f, besideWidths = listOf(230f, 90f), aboveWidths = listOf(190f, 75f), icon = 72f, padding = 24f),
+            choiceArrangement(buttonWidth = 300f, besideWidths = listOf(230f, 90f), aboveWidths = listOf(190f, 75f), icon = 72f, padding = 24f),
         )
         assertEquals(
             ChoiceArrangement.Above,
-            choiceArrangement(compact = false, buttonWidth = 300f, besideWidths = emptyList(), aboveWidths = listOf(190f, 75f), icon = 72f, padding = 24f),
+            choiceArrangement(buttonWidth = 300f, besideWidths = listOf(400f), aboveWidths = listOf(190f, 75f), icon = 72f, padding = 24f),
         )
     }
 

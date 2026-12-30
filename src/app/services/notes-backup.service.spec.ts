@@ -1,6 +1,8 @@
 import { TestBed } from "@angular/core/testing"
+import { BehaviorSubject } from "rxjs"
 import { AnalyticsService } from "./analytics.service"
 import { BookService } from "./book.service"
+import { BookmarkService } from "./bookmark.service"
 import { MAX_NOTE, type Mark, MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import {
@@ -35,11 +37,29 @@ describe("NotesBackupService", () => {
   let native: { enabled: boolean; shareFile: ReturnType<typeof vi.fn> }
   let toast: { show: ReturnType<typeof vi.fn> }
   let backup: NotesBackupService
-  let books: { id: string }[]
+  let books: { id: string; chapterCount?: number }[]
   let loadBooks: ReturnType<typeof vi.fn>
   let analytics: { track: ReturnType<typeof vi.fn> }
+  const ribbon = {
+    bookId: "mat",
+    chapter: 5,
+    color: "red",
+    timestamp: 1_790_000_000_000,
+  }
+  let ribbons: {
+    initialized: Promise<void>
+    all: () => Bookmark[]
+    bookmarks$: BehaviorSubject<Bookmark[]>
+    restore: ReturnType<typeof vi.fn>
+  }
 
   beforeEach(() => {
+    ribbons = {
+      initialized: Promise.resolve(),
+      all: () => [ribbon],
+      bookmarks$: new BehaviorSubject<Bookmark[]>([ribbon]),
+      restore: vi.fn().mockResolvedValue({ added: 0, skipped: 0 }),
+    }
     store = { all: () => marks, restore: vi.fn().mockResolvedValue(2) }
     native = { enabled: false, shareFile: vi.fn().mockResolvedValue(true) }
     toast = { show: vi.fn() }
@@ -49,6 +69,7 @@ describe("NotesBackupService", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: MarksService, useValue: store },
+        { provide: BookmarkService, useValue: ribbons },
         { provide: NativeChromeService, useValue: native },
         { provide: ToastService, useValue: toast },
         { provide: AnalyticsService, useValue: analytics },
@@ -70,6 +91,19 @@ describe("NotesBackupService", () => {
 
   it("reads back exactly what it saved", () => {
     expect(backup.parse(backup.serialize())).toEqual(marks)
+  })
+
+  // A reader with ribbons and no notes had no way to save them.
+  it("has something to save with a ribbon, a note or a highlight", () => {
+    const all = vi.spyOn(store, "all").mockReturnValue([])
+    expect(backup.canSave()).toBe(true)
+    ribbons.bookmarks$.next([])
+    expect(backup.canSave()).toBe(false)
+    // Only what is left of a highlight taken away.
+    all.mockReturnValue([{ bookId: "mat", chapter: 5, verse: 3, updated: 1 }])
+    ribbons.bookmarks$.next([ribbon])
+    ribbons.bookmarks$.next([])
+    expect(backup.canSave()).toBe(false)
   })
 
   it("names the copy by the day", () => {
@@ -250,8 +284,74 @@ describe("NotesBackupService", () => {
     // Restaurar merges: a newer note here is never lost to an old copy.
     it("merges the copy and says how many verses changed", async () => {
       await backup.restore(picked(backup.serialize()))
-      expect(store.restore).toHaveBeenCalledWith(marks)
+      expect(store.restore).toHaveBeenCalledWith(marks, expect.any(Set))
       expect(toast.show).toHaveBeenCalledWith("Cópia restaurada: 2 versículos")
+    })
+
+    it("says when a note was too long to join", async () => {
+      store.restore.mockImplementation((_, leftOut: Set<string>) => {
+        leftOut.add("gen.1.1")
+        return Promise.resolve(0)
+      })
+      await backup.restore(picked(backup.serialize()))
+      expect(toast.show).toHaveBeenCalledWith(
+        "1 versículo não pôde ser restaurado",
+      )
+    })
+
+    it("brings the ribbons back too, each checked", async () => {
+      ribbons.restore.mockResolvedValue({ added: 1, skipped: 0 })
+      await backup.restore(picked(backup.serialize()))
+      expect(ribbons.restore).toHaveBeenCalledWith([ribbon])
+      expect(toast.show).toHaveBeenCalledWith(
+        "Cópia restaurada: 2 versículos e 1 marcador",
+      )
+
+      const theme = { ...ribbon, bookId: "indice/paciencia", chapter: 1 }
+      await backup.restoreText(
+        file({
+          marks: [],
+          bookmarks: [
+            theme,
+            null,
+            { ...ribbon, bookId: "xyz" },
+            { ...ribbon, color: "url(evil)" },
+            { ...ribbon, chapter: -1 },
+            { ...ribbon, timestamp: "ontem" },
+            { ...ribbon, extra: 1 },
+          ],
+        }),
+      )
+      expect(ribbons.restore).toHaveBeenLastCalledWith([theme, ribbon])
+    })
+
+    it("restores a copy from before the ribbons were in it", async () => {
+      await backup.restoreText(file({ marks }))
+      expect(store.restore).toHaveBeenCalledWith(marks, expect.any(Set))
+      expect(ribbons.restore).not.toHaveBeenCalled()
+      expect(toast.show).toHaveBeenCalledWith("Cópia restaurada: 2 versículos")
+    })
+
+    // It said nothing was restored, with the notes in.
+    it("says what it restored when the ribbons can't be saved", async () => {
+      const said = vi.spyOn(console, "error").mockReturnValue(undefined)
+      const failure = new Error("QuotaExceededError")
+      ribbons.restore.mockRejectedValue(failure)
+      await backup.restore(picked(backup.serialize()))
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Cópia restaurada: 2 versículos. 1 marcador não pôde ser restaurado",
+      )
+      expect(said).toHaveBeenCalledWith(expect.any(String), failure)
+    })
+
+    // Kept, it showed nowhere, and held its colour against another copy's.
+    it("leaves out a ribbon past its book's last chapter", async () => {
+      books = [{ id: "mat", chapterCount: 28 }]
+      const at = (chapter: number) => ({ ...ribbon, chapter })
+      await backup.restoreText(
+        file({ marks: [], bookmarks: [at(29), at(28), at(0)] }),
+      )
+      expect(ribbons.restore).toHaveBeenCalledWith([at(28), at(0)])
     })
 
     // Every mark was of a book not known yet, and dropped: «já tinha tudo».
@@ -262,13 +362,13 @@ describe("NotesBackupService", () => {
         books = loaded
       })
       await backup.restore(picked(backup.serialize()))
-      expect(store.restore).toHaveBeenCalledWith(marks)
+      expect(store.restore).toHaveBeenCalledWith(marks, expect.any(Set))
     })
 
     // The apps' picker sends the text itself, or none when it was too big.
     it("restores the text a shell picked, and refuses none", async () => {
       await backup.restoreText(backup.serialize())
-      expect(store.restore).toHaveBeenCalledWith(marks)
+      expect(store.restore).toHaveBeenCalledWith(marks, expect.any(Set))
 
       store.restore.mockClear()
       toast.show.mockClear()
@@ -323,13 +423,83 @@ describe("NotesBackupService", () => {
       )
     })
 
+    // Dropped without a word: only «Cópia restaurada: 1 versículo».
+    it("says how many notes it could not read", async () => {
+      store.restore.mockResolvedValue(1)
+      await backup.restore(
+        picked(
+          JSON.stringify({
+            ...JSON.parse(backup.serialize()),
+            marks: [marks[0], { ...marks[0], chapter: -1 }],
+            bookmarks: [],
+          }),
+        ),
+      )
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        "Cópia restaurada: 1 versículo. 1 versículo não pôde ser restaurado",
+      )
+    })
+
     it("says so when the copy had nothing new", async () => {
       store.restore.mockResolvedValue(0)
       await backup.restore(picked(backup.serialize()))
       expect(toast.show).toHaveBeenCalledWith(
-        "Nada a restaurar: já tinha tudo desta cópia",
+        "Nada a restaurar: o que está aqui é igual ou mais recente",
       )
     })
+
+    // A ribbon of an older colour was dropped, and «já tinha tudo» said.
+    it.each([
+      [0, 1, "Não foi possível restaurar a cópia"],
+      [0, 2, "1 marcador não pôde ser restaurado"],
+      [
+        2,
+        3,
+        "Cópia restaurada: 2 versículos. 2 marcadores não puderam ser restaurados",
+      ],
+    ])(
+      "says which ribbons it could not read: %i verses, %i ribbons",
+      async (verses, count, said) => {
+        const old = { ...ribbon, color: "gold" }
+        const bookmarks =
+          count === 1 ? [old] : count === 2 ? [ribbon, old] : [ribbon, old, old]
+        store.restore.mockResolvedValue(verses)
+        await backup.restore(
+          picked(
+            JSON.stringify({
+              ...JSON.parse(backup.serialize()),
+              marks: [],
+              bookmarks,
+            }),
+          ),
+        )
+        expect(toast.show).toHaveBeenCalledExactlyOnceWith(said)
+      },
+    )
+
+    // «Já tinha tudo», though the copy's ribbon was nowhere here.
+    it.each([
+      [
+        0,
+        0,
+        1,
+        "1 marcador ficou de fora: a cor ou o capítulo já estava em uso",
+      ],
+      [
+        2,
+        1,
+        2,
+        "Cópia restaurada: 2 versículos e 1 marcador. 2 marcadores ficaram de fora: a cor ou o capítulo já estava em uso",
+      ],
+    ])(
+      "says which ribbons stayed out: %i, %i, %i",
+      async (verses, added, skipped, said) => {
+        store.restore.mockResolvedValue(verses)
+        ribbons.restore.mockResolvedValue({ added, skipped })
+        await backup.restore(picked(backup.serialize()))
+        expect(toast.show).toHaveBeenCalledExactlyOnceWith(said)
+      },
+    )
 
     it("refuses another file, or one far too big, without touching the notes", async () => {
       await backup.restore(picked('{"hello": 1}'))

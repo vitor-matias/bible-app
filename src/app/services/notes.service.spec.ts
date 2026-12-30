@@ -151,6 +151,17 @@ describe("NotesService", () => {
       )
     })
 
+    it("shows the verse's words on the sheet", () => {
+      existing = { text: "Antes", cite, updated: 1 }
+
+      notes.openAt({
+        ...verse(3),
+        text: [{ type: "text", text: "Felizes os pobres" }],
+      } as Verse)
+
+      expect(sheetData().quote).toBe("Felizes os pobres")
+    })
+
     // In study mode the notes are a tab beside the text: it edits the verses
     // chosen, which therefore stay chosen, and no sheet covers the page.
     it("asks study mode's notes tab for the verses chosen, and opens no sheet", () => {
@@ -307,6 +318,22 @@ describe("NotesService", () => {
         expect(sheet().autoFocus).toBe("dialog")
       })
 
+      it.each([
+        [undefined, "Notas de rodapé"],
+        [{ text: "Antes", cite, updated: 1 }, "A sua nota"],
+      ])("names the sheet by what it holds (note %o)", (note, name) => {
+        existing = note
+        selection.inPassage.mockReturnValue(true)
+        const v = withNotes(3)
+
+        notes.openForFootnotes(v, v.text as _Footnote[])
+
+        const [, config] = lastCall(bottomSheet.open) as [unknown, never]
+        expect((config as { ariaLabel: string }).ariaLabel).toContain(
+          `${name}:`,
+        )
+      })
+
       it("opens the note a verse has, as the pencil does", () => {
         existing = { text: "Antes", cite, updated: 1 }
         const v = withNotes(3)
@@ -368,6 +395,14 @@ describe("NotesService", () => {
 
     // A tap on its first verse is how a note is read: the note is opened as
     // it is, not cut down to the verse chosen.
+    it("gives the sheet the note as stored, for what another tab writes", () => {
+      existing = { text: "Paz", cite, updated: 1 }
+      notes.openForSelection()
+      existing = { text: "Paz e bem", cite, updated: 2 }
+
+      expect(sheetData().stored?.()).toBe("Paz e bem")
+    })
+
     it("keeps a note's own range when fewer verses are chosen", async () => {
       const own = { label: "Mateus 5,3-5", link: { verseStart: 3 } }
       existing = { text: "Antes", to: 5, cite: own, updated: 1 }
@@ -717,6 +752,28 @@ describe("NotesService", () => {
       expect(lastCall(nativeChrome.showNote)[0]).not.toHaveProperty("noteFirst")
     })
 
+    it("sends the verse's words, which the sheet covers", async () => {
+      existing = { text: "Antes", cite, updated: 1 }
+      notes.openAt({
+        ...verse(3),
+        text: [{ type: "text", text: "Felizes os pobres" }],
+      } as Verse)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(nativeChrome.showNote).toHaveBeenCalledWith(
+        expect.objectContaining({ quote: "Felizes os pobres" }),
+      )
+    })
+
+    // An iPad and an Android tablet said «telemóvel».
+    it("says where the note is kept in words for a phone or a tablet", async () => {
+      notes.openForSelection()
+
+      expect(lastCall(nativeChrome.showNote)[0].footnote).toBe(
+        "Guardado neste dispositivo e nas suas cópias de segurança.",
+      )
+    })
+
     it("sends no footnotes for a verse with none", async () => {
       existing = { text: "Antes", cite, updated: 1 }
       notes.openAt(verse(3))
@@ -872,6 +929,56 @@ describe("NotesService", () => {
 
     // «Apagar nota»: gone at once, with Desfazer, and the typing in the
     // pause is dropped, not written back over the deletion.
+    it("edits a note from the list, and says when the sheet closed", async () => {
+      existing = { text: "Antes", cite, updated: 1 }
+      const closed = vi.fn()
+      notes.edit(verse(3), closed)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(lastCall(nativeChrome.showNote)[0]).toEqual(
+        expect.objectContaining({ text: "Antes", footnotes: null }),
+      )
+      expect(closed).not.toHaveBeenCalled()
+
+      actions.next({ id: "note-closed", text: "Depois" })
+      expect(lastCall(marks.setNote)[1]).toBe("Depois")
+      expect(closed).toHaveBeenCalledOnce()
+    })
+
+    // Desfazer shows on the page: the list would cover it.
+    it("does not say a deleted note's sheet closed", async () => {
+      existing = { text: "Antes", cite, updated: 1 }
+      const closed = vi.fn()
+      notes.edit(verse(3), closed)
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-delete" })
+      actions.next({ id: "note-closed", text: "Antes" })
+
+      expect(closed).not.toHaveBeenCalled()
+    })
+
+    it("brings back what was last written on «Apagar nota» after a background erase", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      notes.openAt(verse(3))
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-input", text: "Antes v2" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      existing = { text: "Antes v2", to: 5, cite, updated: 2 }
+      actions.next({ id: "note-input", text: "" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+      document.dispatchEvent(new Event("visibilitychange"))
+      existing = undefined
+      await vi.advanceTimersByTimeAsync(0)
+
+      actions.next({ id: "note-delete" })
+
+      expect(toast.showUndo).toHaveBeenCalledTimes(1)
+      lastCall(toast.showUndo)[2]()
+      expect(lastCall(marks.putNoteBack).slice(0, 2)).toEqual([
+        verse(3),
+        "Antes v2",
+      ])
+    })
+
     it("deletes the note on note-delete, offers to undo it, and drops pending typing", async () => {
       existing = { text: "Antes", to: 5, cite, updated: 1 }
       notes.openAt(verse(3))
@@ -897,6 +1004,45 @@ describe("NotesService", () => {
         5,
         undefined,
       )
+    })
+
+    it("leaves alone a note that arrived while an untouched, empty sheet was up", async () => {
+      selection.inPassage.mockReturnValue(true)
+      notes.openForFootnotes(verse(3), [])
+      await vi.advanceTimersByTimeAsync(0)
+      existing = { text: "De outro lado", to: 5, cite, updated: 1 }
+
+      actions.next({ id: "note-closed", text: "" })
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(marks.setNote).not.toHaveBeenCalled()
+    })
+
+    // Erased, it went at the next pause, with no Desfazer.
+    it("deletes a note whose text was erased as the sheet closes, with Desfazer", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      const closed = vi.fn()
+      notes.edit(verse(3), closed)
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-input", text: "" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      expect(marks.setNote).not.toHaveBeenCalled()
+
+      actions.next({ id: "note-closed", text: "" })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(marks.setNote).toHaveBeenCalledExactlyOnceWith(
+        verse(3),
+        "",
+        cite,
+        5,
+      )
+      // The apps' list of notes would cover the toast.
+      expect(closed).not.toHaveBeenCalled()
+      lastCall(toast.showUndo)[2]()
+      expect(lastCall(marks.putNoteBack).slice(0, 2)).toEqual([
+        verse(3),
+        "Antes",
+      ])
     })
 
     // A note opened only to be read became the newest, over the verses
@@ -930,6 +1076,137 @@ describe("NotesService", () => {
     })
 
     // Typed, then Home within the pause: the timer never ran.
+    it("erases an emptied note as the app goes to the background", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      const closed = vi.fn()
+      notes.edit(verse(3), closed)
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-input", text: "" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+
+      document.dispatchEvent(new Event("visibilitychange"))
+      existing = undefined
+      await vi.advanceTimersByTimeAsync(0)
+      document.dispatchEvent(new Event("visibilitychange"))
+      // Not yet: it would run out while the reader is away.
+      expect(toast.showUndo).not.toHaveBeenCalled()
+      actions.next({ id: "note-closed", text: "" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      expect(toast.showUndo).toHaveBeenCalledTimes(1)
+      // The list would open over that Desfazer.
+      expect(closed).not.toHaveBeenCalled()
+
+      expect(marks.setNote).toHaveBeenCalledExactlyOnceWith(
+        verse(3),
+        "",
+        cite,
+        5,
+      )
+    })
+
+    it("erases a new note emptied while its first save is pending", async () => {
+      marks.setNote.mockReturnValue(new Promise<boolean>(() => {}))
+      await open()
+      actions.next({ id: "note-input", text: "A" })
+      await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+      actions.next({ id: "note-input", text: "" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+
+      document.dispatchEvent(new Event("visibilitychange"))
+
+      expect(marks.setNote.mock.calls.map((call) => call[1])).toEqual(["A", ""])
+    })
+
+    it("tries again to erase a note whose erasing was refused", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      marks.setNote.mockRejectedValueOnce(new Error("quota"))
+      notes.edit(verse(3), vi.fn())
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-input", text: "" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+
+      document.dispatchEvent(new Event("visibilitychange"))
+      await vi.advanceTimersByTimeAsync(0)
+      document.dispatchEvent(new Event("visibilitychange"))
+
+      expect(marks.setNote).toHaveBeenCalledTimes(2)
+    })
+
+    it("tries again when the sheet closed before the refusal came", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      let refuse: (reason: Error) => void = () => {}
+      marks.setNote.mockReturnValueOnce(
+        new Promise<boolean>((_, reject) => {
+          refuse = reject
+        }),
+      )
+      notes.edit(verse(3), vi.fn())
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-input", text: "" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+
+      document.dispatchEvent(new Event("visibilitychange"))
+      actions.next({ id: "note-closed", text: "" })
+      refuse(new Error("quota"))
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(marks.setNote).toHaveBeenCalledTimes(2)
+    })
+
+    // iCloud's note, merged behind the refused erasing, is not this one.
+    it("retries a refused erasing only on the note it was for", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      let refuse: (reason: Error) => void = () => {}
+      marks.setNote.mockReturnValueOnce(
+        new Promise<boolean>((_, reject) => {
+          refuse = reject
+        }),
+      )
+      notes.edit(verse(3), vi.fn())
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-input", text: "" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+      document.dispatchEvent(new Event("visibilitychange"))
+      actions.next({ id: "note-closed", text: "" })
+
+      existing = { text: "Do iCloud", to: 5, cite, updated: 9 }
+      refuse(new Error("quota"))
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(lastCall(marks.setNote).slice(1)).toEqual([
+        "",
+        cite,
+        5,
+        undefined,
+        2,
+      ])
+      expect(toast.showUndo).not.toHaveBeenCalled()
+    })
+
+    it("does not erase over text saved since the refused erasing", async () => {
+      existing = { text: "Antes", to: 5, cite, updated: 1 }
+      let refuse: (reason: Error) => void = () => {}
+      marks.setNote.mockReturnValueOnce(
+        new Promise<boolean>((_, reject) => {
+          refuse = reject
+        }),
+      )
+      notes.edit(verse(3), vi.fn())
+      await vi.advanceTimersByTimeAsync(0)
+      actions.next({ id: "note-input", text: "" })
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+
+      document.dispatchEvent(new Event("visibilitychange"))
+      actions.next({ id: "note-closed", text: "Depois" })
+      refuse(new Error("quota"))
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(marks.setNote.mock.calls.map((call) => call[1])).toEqual([
+        "",
+        "Depois",
+      ])
+    })
+
     it("saves what is typed at once as the app goes to the background", async () => {
       await open()
       actions.next({ id: "note-input", text: "Agora" })

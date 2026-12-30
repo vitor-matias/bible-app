@@ -103,6 +103,23 @@ describe("AppComponent", () => {
 
   // Nothing else asks for these two: ThemeService applies the saved theme, and
   // PwaInstallService must catch the one-shot `beforeinstallprompt`.
+  it("drops the half of a double tap that its first half left astray", () => {
+    mockAppPlugin.addListener.mockResolvedValue({ remove: () => {} })
+    const fixture = TestBed.createComponent(AppComponent)
+    fixture.detectChanges()
+    const [button, behind] = ["button", "a"].map((name) =>
+      fixture.nativeElement.appendChild(document.createElement(name)),
+    )
+    const clicked = vi.fn()
+    behind.addEventListener("click", clicked)
+    for (const target of [button, behind]) {
+      target.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, detail: 1 }),
+      )
+    }
+    expect(clicked).not.toHaveBeenCalled()
+  })
+
   it("creates the theme and install services at startup", () => {
     const savedTheme = vi
       .spyOn(PreferencesService.prototype, "getTheme")
@@ -350,7 +367,7 @@ describe("AppComponent", () => {
 
     expect(routerSpy.navigateByUrl).toHaveBeenCalledWith(
       "/book/gn/1?query=test#hash",
-      { replaceUrl: false },
+      { replaceUrl: false, info: "opened-link" },
     )
   })
 
@@ -389,12 +406,14 @@ describe("AppComponent", () => {
       answerAfterHeldLink()
       expect(routerSpy.navigateByUrl).toHaveBeenCalledWith("/indice/amor", {
         replaceUrl: true,
+        info: "opened-link",
       })
 
       // The same link again, from a running app, is a page of its own.
       ngZone.run(() => openUrl({ url: link }))
       expect(routerSpy.navigateByUrl).toHaveBeenLastCalledWith("/indice/amor", {
         replaceUrl: false,
+        info: "opened-link",
       })
     })
 
@@ -407,6 +426,7 @@ describe("AppComponent", () => {
       ngZone.run(() => openUrl({ url: link }))
       expect(routerSpy.navigateByUrl).toHaveBeenCalledWith("/indice/amor", {
         replaceUrl: false,
+        info: "opened-link",
       })
     })
   })
@@ -451,6 +471,7 @@ describe("AppComponent", () => {
       )
       expect(routerSpy.navigateByUrl).toHaveBeenCalledWith("/mc/7", {
         replaceUrl: true,
+        info: "opened-link",
       })
     })
   })
@@ -668,6 +689,7 @@ describe("AppComponent", () => {
       )
       expect(routerSpy.navigateByUrl).toHaveBeenCalledWith("/mc/7", {
         replaceUrl: false,
+        info: "opened-link",
       })
       expect(routerSpy.navigate).not.toHaveBeenCalled()
     })
@@ -676,6 +698,7 @@ describe("AppComponent", () => {
       openUrl("https://biblia.capuchinhos.org/?ref=x")
       expect(routerSpy.navigateByUrl).toHaveBeenCalledWith("/?ref=x", {
         replaceUrl: false,
+        info: "opened-link",
       })
     })
   })

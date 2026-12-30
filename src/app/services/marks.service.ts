@@ -81,6 +81,9 @@ export const MARK_COLORS: readonly {
 
 /** The longest note kept: a longer one is cut when written. */
 export const MAX_NOTE = 20_000
+/** Said by the editors once a note is that long: the field takes no more. */
+export const NOTE_FULL =
+  "Chegou ao limite de 20\u00a0000 caracteres: não cabe mais texto nesta nota."
 /** The longest title kept: a longer one is cut when written. */
 export const MAX_TITLE = 120
 
@@ -223,6 +226,64 @@ export function restoreMarks(
   return mergeMarks(mine, back)
 }
 
+/** Whether `text` has `part` in it as whole words: «café» does not hold «fé». */
+function holds(text: string, part: string): boolean {
+  const word = String.raw`\p{L}\p{N}\p{M}`
+  const literal = part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return (
+    !part ||
+    new RegExp(`(?:^|[^${word}])${literal}(?![${word}])`, "u").test(text)
+  )
+}
+
+/**
+ * A newer note in a copy would replace the one here without a word: both are
+ * kept, the newer first, or the one that holds the other. A different title
+ * here goes above its text; the same text with a new title is only renamed.
+ * Whatever keeps something the copy's note lacks is stamped past it, so a sync
+ * of that note doesn't take it away and restoring the same copy again changes
+ * nothing. Too long for one note, the one here stays, and the verse is added
+ * to `leftOut`.
+ */
+function keepBothNotes(
+  here: ReadonlyMap<string, Mark>,
+  copy: readonly Mark[],
+  at: number,
+  leftOut?: Set<string>,
+): Mark[] {
+  return copy.map((theirs) => {
+    const mine = here.get(markKey(theirs))?.note
+    const note = theirs.note
+    if (!mine || !note || note.updated <= mine.updated) return theirs
+    const title = note.title ?? mine.title
+    const renamed = note.text === mine.text
+    const own =
+      mine.title && mine.title !== title && !renamed
+        ? `${mine.title}\n${mine.text}`
+        : mine.text
+    const text = holds(note.text, own)
+      ? note.text
+      : holds(mine.text, note.text)
+        ? own
+        : `${note.text}\n\n${own}`
+    // Both start at the same verse: the range is the one that reaches further.
+    const wider =
+      (mine.to ?? theirs.verse) > (note.to ?? theirs.verse) ? mine : note
+    if (text === note.text && title === note.title && wider === note) {
+      return theirs
+    }
+    if (text.length > MAX_NOTE) {
+      leftOut?.add(markKey(theirs))
+      return { ...theirs, note: undefined }
+    }
+    const updated = Math.max(at, note.updated + 1)
+    return {
+      ...theirs,
+      note: { ...wider, ...(title && { title }), text, updated },
+    }
+  })
+}
+
 /** localStorage keys of the departure journal: one per page and verse. */
 const DRAFT_PREFIX = "offline-bible-note-draft:"
 
@@ -231,6 +292,7 @@ const DRAFT_PREFIX = "offline-bible-note-draft:"
  * needs the page alive for a turn of the event loop, which a reload or a
  * closing tab does not give: this is written synchronously instead, and
  * applied on the next load (MarksService.applyDrafts). A journal, not a store.
+ * An empty text is a deletion still to be done.
  */
 interface Draft {
   bookId: string
@@ -253,7 +315,6 @@ function parseDraft(raw: string | null): Draft | null {
       Number.isInteger(d.chapter) &&
       Number.isInteger(d.verse) &&
       typeof d.text === "string" &&
-      d.text.trim() &&
       d.text.length <= MAX_NOTE &&
       typeof d.typed === "number" &&
       typeof d.cite?.label === "string" &&
@@ -447,8 +508,10 @@ export class MarksService {
         done()
         continue
       }
+      // Unread marks would take the deletion for «nothing there»: next time.
+      if (!text.trim() && !this.isLoaded()) continue
       const from = { bookId, chapterNumber: chapter, number: verse } as Verse
-      this.setNote(from, text, cite, to, title).then(done, () => {})
+      this.setNote(from, text, cite, to, title, typed).then(done, () => {})
     }
   }
 
@@ -655,6 +718,8 @@ export class MarksService {
     cite: Citation,
     to?: number,
     title?: string,
+    /** When a draft being replayed was typed: a note since then stays. */
+    replayed?: number,
   ): Promise<boolean> {
     const k = key(from.bookId, from.chapterNumber, from.number)
     const body = text.slice(0, MAX_NOTE)
@@ -664,40 +729,47 @@ export class MarksService {
     else if (!this.isLoaded() && !this.typed.has(k)) {
       return Promise.resolve(true)
     }
-    const draft: Draft | undefined =
-      body.trim() && !this.app
-        ? {
-            bookId: from.bookId,
-            chapter: from.chapterNumber,
-            verse: from.number,
-            ...(to !== undefined && to !== from.number ? { to } : {}),
-            cite,
-            // "" too: a title removed must stay removed.
-            ...(title === undefined
-              ? {}
-              : { title: title.trim().slice(0, MAX_TITLE) }),
-            text: body,
-            typed: Date.now(),
-          }
-        : undefined
+    const before = this.unconfirmed.get(k)
+    const draft: Draft | undefined = !this.app
+      ? {
+          bookId: from.bookId,
+          chapter: from.chapterNumber,
+          verse: from.number,
+          ...(to !== undefined && to !== from.number ? { to } : {}),
+          cite,
+          // "" too: a title removed must stay removed.
+          ...(title === undefined
+            ? {}
+            : { title: title.trim().slice(0, MAX_TITLE) }),
+          text: body,
+          // After the note it replaces or takes away, as the write itself will be.
+          typed: replayed ?? later(noteTime(this.byVerse().get(k))),
+        }
+      : undefined
     if (draft) {
       // Until the write is confirmed, a draft stands in for it if the page goes.
       this.unconfirmed.set(k, draft)
       if (this.leaving) this.journal(k, draft)
     }
-    // This text's own, or the one of the note being taken away.
     const waiting = this.unconfirmed.get(k)
-    const written = this.write(from, body, cite, to, title, k)
+    const written = this.write(from, body, cite, to, title, k, false, replayed)
     void written.then(
       (kept) => {
         // Stored, or taken away: its draft must not bring it back. One typed
         // since stays, and a refused write rejects and leaves the draft too.
-        if ((kept || !draft) && this.unconfirmed.get(k) === waiting) {
+        if ((kept || !body.trim()) && this.unconfirmed.get(k) === waiting) {
           this.unconfirmed.delete(k)
           this.unjournal(k)
         }
       },
-      () => {},
+      () => {
+        // A refused deletion is off: what stood before it stands again.
+        if (body.trim() || this.unconfirmed.get(k) !== waiting) return
+        if (before) this.unconfirmed.set(k, before)
+        else this.unconfirmed.delete(k)
+        this.unjournal(k)
+        if (before && this.leaving) this.journal(k, before)
+      },
     )
     return written
   }
@@ -725,6 +797,7 @@ export class MarksService {
     title: string | undefined,
     k: string,
     onlyIfNone = false,
+    replayed?: number,
   ): Promise<boolean> {
     return this.save((marks) => {
       // Counted by the save that stores it (countNotes). Not Desfazer's return.
@@ -741,6 +814,8 @@ export class MarksService {
       const range = to !== undefined && to !== from.number ? to : undefined
       const had = current.note
       if (had && onlyIfNone) return marks
+      // Checked here too: another tab may have written since the list was read.
+      if (replayed !== undefined && noteTime(current) >= replayed) return marks
       if (
         had &&
         had.text === body &&
@@ -750,7 +825,8 @@ export class MarksService {
       ) {
         return marks
       }
-      const updated = later(noteTime(current))
+      // A replayed draft keeps its own time, or a later draft would look older.
+      const updated = replayed ?? later(noteTime(current))
       const note: Note | undefined = body.trim()
         ? {
             text: body,
@@ -809,13 +885,16 @@ export class MarksService {
    * A copy's marks back into these (Restaurar), deleted ones too
    * (restoreMarks). Resolves to how many verses changed.
    */
-  restore(copy: readonly Mark[]): Promise<number> {
+  restore(copy: readonly Mark[], leftOut?: Set<string>): Promise<number> {
     const at = Date.now()
     return this.take(copy, (mine, theirs) => {
-      const next = restoreMarks(mine, theirs)
+      const here = new Map(mine.map((m) => [markKey(m), m]))
+      // One mark a verse first: two of a file's notes, each joined to the one
+      // here, would be stamped alike, and the older could stay.
+      const copy = restoreMarks([], theirs)
+      const next = restoreMarks(mine, keepBothNotes(here, copy, at, leftOut))
       // Only what the copy brought: an older one leaves what is here, which a
       // deletion elsewhere may still take.
-      const here = new Map(mine.map((m) => [markKey(m), m]))
       for (const mark of next) {
         const k = markKey(mark)
         const had = here.get(k)

@@ -49,9 +49,9 @@ function menuEntry(text: string): HTMLElement | undefined {
   ).find((item) => item.textContent?.includes(text))
 }
 
-/** «Texto e tema» from the open menu. */
+/** «Texto e aparência» from the open menu. */
 function openSheet(): void {
-  menuEntry("Texto e tema")?.click()
+  menuEntry("Texto e aparência")?.click()
 }
 
 describe("ReaderMenuComponent", () => {
@@ -99,7 +99,7 @@ describe("ReaderMenuComponent", () => {
       expect(entry()?.textContent).toContain("Voltar ao modo de leitura")
       openSheet()
       expect(sheet()?.textContent).not.toContain("Texto contínuo")
-      expect(sheet()?.textContent).toContain("Alinhamento")
+      expect(sheet()?.textContent).toContain("Justificado")
     })
 
     // Asked for, and its chunk never came: the page is still the reader's.
@@ -171,7 +171,7 @@ describe("ReaderMenuComponent", () => {
   }
 
   const alignGroup = () =>
-    sheet()?.querySelector('[aria-labelledby="align-label"]') ?? null
+    sheet()?.querySelector('[aria-label="Alinhamento"]') ?? null
 
   it("offers the text alignment with a view mode, or when asked for", () => {
     open("scrolling", null)
@@ -366,7 +366,7 @@ describe("ReaderMenuComponent", () => {
     expect(items).not.toContain("Copiar ligação")
   })
 
-  describe("«Texto e tema»", () => {
+  describe("«Texto e aparência»", () => {
     function openMenu(setUp: (host: HostComponent) => void = () => {}) {
       const fixture = TestBed.createComponent(HostComponent)
       setUp(fixture.componentInstance)
@@ -410,10 +410,31 @@ describe("ReaderMenuComponent", () => {
       })
 
       expect(items()[0]).toMatch(
-        /^Texto e tema (Automático|Claro|Escuro) · Texto contínuo · 100%$/,
+        /^Texto e aparência (Automático|Claro|Escuro) · Texto contínuo · 100%$/,
       )
       // The old row of icon toggles is gone.
       expect(document.querySelector(".menu-controls")).toBeNull()
+    })
+
+    it("says a theme chosen in another tab", async () => {
+      openMenu()
+      const before = localStorage.getItem("theme")
+      try {
+        for (const [mode, label] of [
+          ["light", "Claro"],
+          ["dark", "Escuro"],
+        ]) {
+          localStorage.setItem("theme", mode)
+          window.dispatchEvent(new StorageEvent("storage", { key: "theme" }))
+          // Nothing but the event: no click, no detectChanges.
+          await vi.waitFor(() => expect(items()[0]).toContain(label))
+        }
+      } finally {
+        if (before === null) localStorage.removeItem("theme")
+        else localStorage.setItem("theme", before)
+        window.dispatchEvent(new StorageEvent("storage", { key: "theme" }))
+        document.documentElement.classList.remove("dark-theme")
+      }
     })
 
     it("opens a sheet of labelled single-choice groups, as the page offers them", () => {
@@ -434,10 +455,12 @@ describe("ReaderMenuComponent", () => {
         "radiogroup",
       ])
       expect(sheet()?.textContent).toMatch(
-        /Tema.*Automático.*Claro.*Escuro.*Vista.*Texto contínuo.*Página a página.*Alinhamento.*Justificado.*À esquerda.*Tipo de letra.*Literata.*Atkinson.*OpenDyslexic.*Espaçamento.*Normal.*Amplo.*Muito amplo.*Tamanho do texto.*A−.*120%.*A\+/s,
+        /A−.*120%.*A\+.*Literata.*Atkinson.*OpenDyslexic.*Normal.*Amplo.*Muito amplo.*Justificado.*À esquerda.*Automático.*Claro.*Escuro.*Página a página.*Texto contínuo/s,
       )
       expect(sheet()?.querySelector('[role="radio"]')).not.toBeNull()
-      expect(sheet()?.querySelector("h2")?.textContent).toBe("Texto e tema")
+      expect(sheet()?.querySelector("h2")?.textContent).toBe(
+        "Texto e aparência",
+      )
     })
 
     it("applies a choice at once, with the sheet staying open", () => {
@@ -475,7 +498,7 @@ describe("ReaderMenuComponent", () => {
         fixture.nativeElement.querySelector("button"),
       )
 
-      menuEntry("Texto e tema")
+      menuEntry("Texto e aparência")
       fixture.debugElement
         .query(By.directive(MatMenuTrigger))
         .injector.get(MatMenuTrigger)
@@ -502,7 +525,7 @@ describe("ReaderMenuComponent", () => {
         .join("~")
         .replace(/\s+Referências.*?texto/, "")
       expect(names).toMatch(
-        /^Texto e tema[^~]*~Marcadores~As minhas notas~Modo de estudo[^~]*~Mostrar deslocamento automático~\|~Partilhar~(Instalar a app~)?\|~Como usar a app~(.*~)?Sobre a Bíblia~(Reportar erro~)?Política de Privacidade/,
+        /^Texto e aparência[^~]*~Marcadores~As minhas notas~Modo de estudo[^~]*~Mostrar deslocamento automático~\|~Partilhar~(Instalar a app~)?\|~Como usar a app~(.*~)?Sobre a Bíblia~(Reportar erro~)?Política de Privacidade/,
       )
     })
   })

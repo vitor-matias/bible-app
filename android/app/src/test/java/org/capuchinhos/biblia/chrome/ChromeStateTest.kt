@@ -1007,16 +1007,8 @@ class NavigationBarBandTest {
     }
 }
 
-/** The text sheet, made compact where it would hide the page it changes. */
+/** The text sheet's buttons. */
 class TextSheetTest {
-    @Test
-    fun compactOnShortScreens() {
-        assertTrue(compactTextSheet(640f)) // Moto G5 Plus, 360 × 640
-        assertTrue(compactTextSheet(411f)) // a phone on its side
-        assertFalse(compactTextSheet(851f)) // Pixel 4a
-        assertFalse(compactTextSheet(915f)) // Pixel 9
-    }
-
     // The label, the icon with its gap, and the padding on either side.
     @Test
     fun putsTheIconBesideOnlyWhereTheLabelFits() {

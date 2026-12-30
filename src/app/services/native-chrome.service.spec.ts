@@ -15,6 +15,7 @@ import {
 } from "./native-chrome.service"
 import type {
   NativeChromeAction,
+  NotesSheetState,
   ReaderChrome,
   SearchChrome,
 } from "./native-chrome.types"
@@ -698,7 +699,21 @@ describe("NativeChromeService", () => {
       expect(plugin.showToast).toHaveBeenCalledWith({
         message: "Voltar para Gn 1,3",
         button: true,
+        seq: expect.any(Number),
         symbol: "arrow.uturn.backward",
+      })
+    })
+
+    it("sends what an undo is of, for the button beside it", () => {
+      service.toast("Nota apagada. Toque para desfazer.", {
+        undone: "Nota apagada",
+        onTap: vi.fn(),
+      })
+      expect(plugin.showToast).toHaveBeenLastCalledWith({
+        message: "Nota apagada. Toque para desfazer.",
+        button: true,
+        seq: expect.any(Number),
+        undone: "Nota apagada",
       })
     })
 
@@ -711,6 +726,42 @@ describe("NativeChromeService", () => {
 
       expect(goBack).toHaveBeenCalledTimes(1)
       expect(actions).toEqual([])
+    })
+
+    it("says when its ✕ closed it, but not for a toast it replaced", () => {
+      const onClose = vi.fn()
+      const seq = () => lastCall(plugin.showToast)[0].seq as number
+      service.toast("Voltar para Gn 1,3", { onTap: vi.fn(), onClose })
+      const first = seq()
+      listener("action")({ id: "toast-closed", seq: first })
+      listener("action")({ id: "toast-closed", seq: first })
+      expect(onClose).toHaveBeenCalledTimes(1)
+
+      // The first one's close, late: not the second's.
+      service.toast("Voltar para Gn 1,4", { onTap: vi.fn(), onClose })
+      listener("action")({ id: "toast-closed", seq: first })
+      expect(onClose).toHaveBeenCalledTimes(1)
+      listener("action")({ id: "toast-closed", seq: seq() })
+      expect(onClose).toHaveBeenCalledTimes(2)
+
+      // iOS raises a Desfazer again as the notes sheet closes, unnumbered.
+      service.toast("Voltar para Gn 1,5", { onTap: vi.fn(), onClose })
+      listener("action")({ id: "toast-closed" })
+      expect(onClose).toHaveBeenCalledTimes(3)
+    })
+
+    it("waits for the notes sheet to close before saying so", async () => {
+      const after = vi.fn()
+      service.afterNotes().subscribe(after)
+      expect(after).toHaveBeenCalledTimes(1)
+
+      plugin.showNotes.mockResolvedValue({ presented: true })
+      await service.showNotes({} as NotesSheetState)
+      service.afterNotes().subscribe(after)
+      expect(after).toHaveBeenCalledTimes(1)
+      listener("action")({ id: "notes-closed" })
+
+      expect(after).toHaveBeenCalledTimes(2)
     })
 
     it("forgets the action once another toast replaces it", () => {
@@ -1605,7 +1656,9 @@ describe("NativeChromeService", () => {
     }
 
     it("goes once the reader has read on a screen's height", () => {
+      const onReadOn = vi.fn()
       service.toast("Voltar para Mateus 5,3", {
+        onReadOn,
         onTap: () => {},
         returnToPage: true,
       })
@@ -1616,6 +1669,8 @@ describe("NativeChromeService", () => {
       expect(plugin.hideToast).not.toHaveBeenCalled()
       scrollTo(100 + window.innerHeight)
       expect(plugin.hideToast).toHaveBeenCalledTimes(1)
+      // Said, so a short toast over it doesn't bring it back.
+      expect(onReadOn).toHaveBeenCalled()
     })
 
     // On a slow connection the chapter arrives long after the toast showed.
@@ -1683,7 +1738,6 @@ describe("NativeChromeService", () => {
       "--cap-brown",
       "--mat-form-field-focus-color",
       "--mat-form-field-filled-focus-active-indicator-color",
-      "--mat-button-filled-container-color",
     ]
     let host: HTMLElement
 
@@ -1715,6 +1769,19 @@ describe("NativeChromeService", () => {
           getComputedStyle(host).getPropertyValue("--text-color").trim(),
         )
       }
+    })
+
+    it("fill the iOS app's main buttons with the accent, not black", () => {
+      document.body.classList.add("native-chrome", "platform-ios")
+      const value = (token: string) =>
+        getComputedStyle(host).getPropertyValue(token).trim()
+
+      expect(value("--mat-button-filled-container-color")).toBe(
+        value("--accent"),
+      )
+      expect(value("--mat-button-filled-label-text-color")).toBe(
+        value("--on-accent"),
+      )
     })
 
     // Its Material bars are the website's brown too.

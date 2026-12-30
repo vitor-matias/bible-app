@@ -2,11 +2,14 @@ import { signal, type WritableSignal } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import {
   MAT_BOTTOM_SHEET_DATA,
+  MatBottomSheet,
   MatBottomSheetRef,
 } from "@angular/material/bottom-sheet"
 import { page } from "vitest/browser"
+import type { TextSize } from "../../directives/unified-gesture.directive"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { TextAlignService } from "../../services/text-align.service"
+import { forceColors, systemColor } from "../../testing/forced-colors"
 import { cssColor, expectSelected, inLook } from "../../testing/selected-state"
 import {
   TextThemeSheetComponent,
@@ -56,7 +59,7 @@ describe("TextThemeSheetComponent", () => {
     const host = create(false, align)
     const chosen = () =>
       host.querySelector(
-        '[aria-labelledby="align-label"] .mat-button-toggle-checked',
+        '[aria-label="Alinhamento"] .mat-button-toggle-checked',
       )?.textContent
     expect(chosen()).toContain("Justificado")
 
@@ -85,6 +88,26 @@ describe("TextThemeSheetComponent", () => {
     button.focus({ focusVisible: true } as FocusOptions)
     expect(getComputedStyle(button).outlineColor).toBe("rgb(250, 235, 215)")
     expect(getComputedStyle(button).outlineOffset).toBe("-3px")
+  })
+
+  // Material's mark, a thick border, was cut to a grey wedge by the corners.
+  it("fills the chosen choice with the system's selection in forced colours", async () => {
+    const chosen = create().querySelector(
+      ".mat-button-toggle-checked",
+    ) as HTMLElement
+    const style = (selector: string) =>
+      getComputedStyle(chosen.querySelector(selector) as Element)
+    await forceColors(true)
+    try {
+      const button = style(".mat-button-toggle-button")
+      expect(button.backgroundColor).toBe(systemColor("Highlight"))
+      expect(style(".mat-button-toggle-label-content").color).toBe(
+        systemColor("HighlightText"),
+      )
+      expect(style(".mat-button-toggle-focus-overlay").display).toBe("none")
+    } finally {
+      await forceColors(false)
+    }
   })
 
   it("keeps the apps' brown label on their own fill", () => {
@@ -137,13 +160,13 @@ describe("TextThemeSheetComponent", () => {
     }
   })
 
-  it("sets the typeface and the spacing, and says who the typeface is for", async () => {
+  it("sets the typeface and the spacing", () => {
     const root = document.documentElement
     const host = create()
     const style = TestBed.inject(ReadingStyleService)
     const choose = (name: string) =>
       Array.from(host.querySelectorAll<HTMLElement>("mat-button-toggle button"))
-        .find((b) => b.textContent?.trim() === name)
+        .find((b) => b.textContent?.trim().endsWith(name))
         ?.click()
     try {
       choose("OpenDyslexic")
@@ -152,14 +175,100 @@ describe("TextThemeSheetComponent", () => {
       expect(style.font()).toBe("opendyslexic")
       expect(style.spacing()).toBe("wide")
       expect(root.classList).toContain("font-opendyslexic")
-      await vi.waitFor(() =>
-        expect(host.querySelector("#font-note")?.textContent).toContain(
-          "dislexia",
-        ),
-      )
     } finally {
       style.setFont("literata")
       style.setSpacing("normal")
+    }
+  })
+
+  // As the apps' menus have them.
+  it("offers the choices in the apps' order, an icon to each", () => {
+    const host = create()
+    ;(
+      TestBed.inject<TextThemeSheetData>(MAT_BOTTOM_SHEET_DATA)
+        .textSize as WritableSignal<TextSize | null>
+    ).set({ percent: 100, min: 50, max: 200 } as TextSize)
+    TestBed.tick()
+    const texts = (selector: string) =>
+      Array.from(host.querySelectorAll(selector), (e) => e.textContent?.trim())
+
+    expect(
+      Array.from(host.querySelectorAll(".choice > [aria-label]"), (e) =>
+        e.getAttribute("aria-label"),
+      ),
+    ).toEqual([
+      "Tamanho do texto",
+      "Tipo de letra",
+      "Espaçamento",
+      "Alinhamento",
+      "Tema",
+      "Leitura",
+    ])
+    expect(texts('[aria-label="Leitura"] mat-button-toggle')).toEqual([
+      expect.stringContaining("Página a página"),
+      expect.stringContaining("Texto contínuo"),
+    ])
+    // Every choice has its icon, or its typeface's "Aa".
+    expect(
+      host.querySelectorAll("mat-button-toggle :is(mat-icon, .sample)").length,
+    ).toBe(host.querySelectorAll("mat-button-toggle").length)
+    const family = (name: string) =>
+      getComputedStyle(host.querySelector(`.in-${name}`) as Element).fontFamily
+    expect(family("literata")).toContain("Literata")
+    expect(family("atkinson")).toContain("Atkinson")
+    expect(family("opendyslexic")).toContain("OpenDyslexic")
+  })
+
+  // The sheet hid the text whose size it changes.
+  it("leaves a phone's text in view above it", async () => {
+    await page.viewport(375, 812)
+    try {
+      const host = create()
+      ;(
+        TestBed.inject<TextThemeSheetData>(MAT_BOTTOM_SHEET_DATA)
+          .textSize as WritableSignal<TextSize | null>
+      ).set({ percent: 100, min: 50, max: 200, canReset: false })
+      TestBed.tick()
+
+      expect(host.querySelector(".size-row")).not.toBeNull()
+      expect((host.firstElementChild as HTMLElement).offsetHeight).toBeLessThan(
+        812 * 0.6,
+      )
+    } finally {
+      await page.viewport(800, 600)
+    }
+  })
+
+  // The whole sheet scrolled: its bar ran into the round corner, and the ✕ left.
+  it("scrolls the choices, not the title, in a short window", async () => {
+    await page.viewport(800, 400)
+    create()
+    const sheet = TestBed.inject(MatBottomSheet)
+    try {
+      sheet.open(TextThemeSheetComponent, {
+        data: {
+          ...TestBed.inject<TextThemeSheetData>(MAT_BOTTOM_SHEET_DATA),
+          textSize: signal({
+            percent: 100,
+            min: 50,
+            max: 200,
+            canReset: false,
+          }),
+        },
+      })
+      TestBed.tick()
+
+      const container = document.querySelector(
+        ".mat-bottom-sheet-container",
+      ) as HTMLElement
+      expect(container.scrollHeight).toBe(container.clientHeight)
+      expect(container.offsetHeight).toBeLessThanOrEqual(400 - 56)
+      const choices = container.querySelector(".choices") as HTMLElement
+      expect(choices.scrollHeight).toBeGreaterThan(choices.clientHeight)
+      expect(choices.querySelector("h2, .close-button")).toBeNull()
+    } finally {
+      sheet.dismiss()
+      await page.viewport(800, 600)
     }
   })
 
@@ -176,7 +285,7 @@ describe("TextThemeSheetComponent", () => {
         const pressed = () =>
           host
             .querySelector(
-              '[aria-labelledby="align-label"] [aria-pressed="true"], [aria-labelledby="align-label"] [aria-checked="true"]',
+              '[aria-label="Alinhamento"] [aria-pressed="true"], [aria-label="Alinhamento"] [aria-checked="true"]',
             )
             ?.textContent?.trim()
         const data = TestBed.inject<TextThemeSheetData>(MAT_BOTTOM_SHEET_DATA)
@@ -184,13 +293,13 @@ describe("TextThemeSheetComponent", () => {
           document.body.append(pages)
           ;(data.viewMode as WritableSignal<"scrolling" | "paged">).set("paged")
         })
-        await vi.waitFor(() => expect(pressed()).toBe("Justificado"))
+        await vi.waitFor(() => expect(pressed()).toContain("Justificado"))
 
         Array.from(host.querySelectorAll<HTMLElement>("button"))
           .find((b) => b.textContent?.includes("Página a página"))
           ?.click()
 
-        await vi.waitFor(() => expect(pressed()).toBe("À esquerda"))
+        await vi.waitFor(() => expect(pressed()).toContain("À esquerda"))
       } finally {
         pages.remove()
         await page.viewport(800, 600)

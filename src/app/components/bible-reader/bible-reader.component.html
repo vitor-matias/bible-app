@@ -17,6 +17,10 @@
     }
     }
   </header>
+  <!-- The header is not printed: the page still names its chapter. -->
+  @if (book && !indexPage) {
+  <p class="print-title">{{ printTitle }}</p>
+  }
   @if (studyModeActive) {
   <!-- Study mode: the drawer becomes a rail and the edition's apparatus a column
        beside the text. The layout is a chunk of its own, fetched only for a
@@ -99,8 +103,9 @@
       <div class="books-unavailable chapter-unavailable" role="alert">
         <mat-icon class="books-unavailable-icon" aria-hidden="true">cloud_off</mat-icon>
         <h2 class="books-unavailable-title">Não foi possível carregar a Bíblia</h2>
-        <p>Verifique a ligação à internet. Na primeira utilização, a Bíblia é descarregada para depois poder ser lida sem
-          ligação.</p>
+        <p>Verifique a ligação à internet. {{ installedApp
+          ? "Na primeira utilização, a Bíblia é descarregada para depois poder ser lida sem ligação."
+          : "Para ler sem ligação, instale a Bíblia neste dispositivo." }}</p>
         <button type="button" mat-flat-button (click)="retryBooks()" [disabled]="retryingBooks">
           {{ retryingBooks ? "A tentar…" : "Tentar novamente" }}
         </button>

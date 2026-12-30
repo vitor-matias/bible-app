@@ -48,7 +48,8 @@
 }
 
 /* The reader's other typefaces (ReadingStyleService), set as Literata is; a
-   browser fetches only the one in use. OpenDyslexic is drawn large: at 87 %
+   browser fetches only the one in use, and the others once «Texto e
+   aparência» shows a sample of each. OpenDyslexic is drawn large: at 87 %
    its small letters are about as tall as Literata's, and its text no taller
    than the line, where highlighted lines would overlap. */
 @font-face {
@@ -188,6 +189,12 @@
   -webkit-hyphenate-limit-after: 4;
 }
 
+/* A chapter's title on a narrow screen: a word wider than the line broke
+   anywhere («Montanh/a», «PREPARAÇ/ÃO»). Never under the text's size. */
+.bookBlock verse h3 {
+  font-size: min(125%, max(100%, 11vw / var(--text-zoom, 1)));
+}
+
 /* outlined.css only styles .material-symbols-outlined, but Angular Material
    tags icons with `material-icons`; both must resolve to the Symbols font. */
 .material-symbols-outlined, .material-icons {
@@ -235,7 +242,7 @@ body {
      its text, a hair under (verse.component.css). */
   --band-above: 0.355em;
   --band-below: 0.18em;
-  --band-line: 1.48em;
+  --band-line: 1.48;
   /* Bottom system inset (Android navigation bar, iOS home indicator). The app
      draws edge-to-edge, so anything pinned to the bottom must clear it. One
      variable keeps every use consistent and lets specs simulate an inset. */
@@ -535,6 +542,20 @@ html:not(.dark-theme):not(:has(> body:is(.native-chrome, .platform-ios, .platfor
 /* The website's one selected state and quiet lists. Here, not in the
    components, whose style budget it would pass; the id in :not() outranks
    their own rules. The apps keep what the components draw. */
+/* The browser's own were thick and grey, in a track that cut a sheet's corner. */
+html:not(:has(> body:is(.native-chrome, .platform-ios, .platform-android))) {
+  scrollbar-color: var(--control-border) transparent;
+}
+
+body:not(.native-chrome, .platform-ios, .platform-android) .mat-bottom-sheet-container {
+  scrollbar-width: thin;
+}
+
+/* It scrolls its own choices (text-theme-sheet.component.css). */
+.mat-bottom-sheet-container:has(> text-theme-sheet) {
+  max-height: none !important;
+}
+
 body:not(.native-chrome, .platform-ios, .platform-android, #_) {
   text-theme-sheet {
     --mat-button-toggle-selected-state-background-color: var(--accent);
@@ -560,6 +581,21 @@ body:not(.native-chrome, .platform-ios, .platform-android, #_) {
     &:not(.highlight):hover {
       background-color: var(--tint-color);
     }
+  }
+
+  /* The rail's second pinned row, under its head (46px). */
+  study-sidebar .sidebar-section .chapters-head {
+    position: sticky;
+    top: 46px;
+    z-index: 1;
+    /* The whole row, or what scrolls under shows beside the name. */
+    margin: 0;
+    padding: 4px 0 10px 6px;
+    background-color: var(--study-surface);
+  }
+
+  study-sidebar .chapter-cell {
+    scroll-margin-top: 34px;
   }
 
   :is(
@@ -972,6 +1008,71 @@ bible-reader .floating-nav-button.next-chapter {
   }
 }
 
+/* A heading alone at the foot of a page goes on to its text's: a line of its
+   own, as tall as what was left of the column (PagedNavigationDirective). */
+@media screen {
+  .paged-view [style*="--page-rest"]::before {
+    content: "";
+    display: inline-block;
+    width: 100%;
+    height: var(--page-rest);
+    vertical-align: top;
+  }
+}
+
+/* A short window (a page zoomed to 400%, 320x256) had no room for both: the
+   notice and the arrows lay over the text. The notice goes between the arrows,
+   as at the end of a scrolling chapter, and the page takes what it leaves. */
+@media (max-width: 767px) and (max-height: 320px) {
+  body:not(.native-chrome) bible-reader {
+    :has(> .paged-view-container) {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .paged-view-container {
+      flex: 1 1 0;
+      min-height: 0;
+      height: auto;
+      margin-top: 4px;
+    }
+
+    .paged-view {
+      height: 100%;
+      padding-bottom: 0;
+    }
+
+    .copyright-footer.fixed-footer {
+      position: static;
+      display: flex;
+      flex-direction: column;
+      flex: none;
+      justify-content: center;
+      min-height: 48px;
+      margin: 2px 72px 4px;
+      padding: 0;
+      font-size: 14px;
+      line-height: 1.25;
+
+      > span:first-child {
+        height: auto;
+        padding: 0;
+      }
+    }
+
+    .copyright-details {
+      font-size: 11px;
+    }
+  }
+
+  /* No stronger than it: the selection bar's own rule (below) wins. */
+  body:where(:not(.native-chrome))
+    bible-reader
+    button.floating-nav-button:is(.prev-chapter, .next-chapter) {
+    bottom: calc(4px + var(--app-inset-bottom));
+  }
+}
+
 /* On a small tablet the text makes room for them: they lay over its ends. */
 @media (min-width: 600px) and (max-width: 767px) {
   body:not(.native-chrome, .platform-ios, .platform-android) bible-reader {
@@ -1102,6 +1203,23 @@ body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
   }
 }
 
+/* Nor over the text beside the selection bar: there they stood well up the
+   page. They come back with the pick let go, or on focus, and a swipe still
+   turns the page. A toast has their place. */
+@media (max-width: 599px) {
+  body:has(.verse-selection-bar)
+    .floating-nav-button:is(.prev-chapter, .next-chapter):not(:focus-visible) {
+    opacity: 0 !important;
+    pointer-events: none;
+  }
+
+  body:not(.native-chrome, #_):has(.verse-selection-bar):not(:has(.auto-scroll-controls))
+    .cdk-overlay-pane
+    .mat-mdc-snack-bar-container {
+    margin-bottom: calc(var(--selection-bar-height) + 8px + var(--app-inset-bottom));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   bible-reader a.floating-nav-button:is(.prev-chapter, .next-chapter) {
     transition: none;
@@ -1221,6 +1339,21 @@ body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
   margin-bottom: 72px;
 }
 
+/* And clear of the bar for verses chosen, with those controls or without. */
+body:has(.verse-selection-bar)
+  .text-container.study-active
+  .study-pane
+  .study-text {
+  margin-bottom: calc(var(--selection-bar-height) + 24px);
+}
+
+body:has(.verse-selection-bar)
+  .text-container.study-active
+  .study-pane:has(.auto-scroll-controls)
+  .study-text {
+  margin-bottom: calc(var(--selection-bar-height) + 72px);
+}
+
 /* Study mode's dark-theme feedback: a lit wash for a press, a hover or a
    focus. Here for study-layout.component.css's 6 kB budget. */
 .dark-theme .study-quiet-button:hover,
@@ -1271,7 +1404,7 @@ body:not(.native-chrome):has(.verse-selection-bar):has(.auto-scroll-controls)
 /* Forced colours drop the tint: a highlighted verse a link opens has only its
    underline to show for it. Here for verse.component.css's 6 kB budget. */
 @media (forced-colors: active) {
-  .verse-highlight[data-mark]:not(.verse-selected) .verseRun:not(.verseText) {
+  .verse-highlight[data-mark] .verseRun:not(.verseText) {
     text-decoration: underline 0.08em;
     text-decoration-style: var(--mark-style, solid);
     text-underline-offset: 0.25em;
@@ -1455,6 +1588,89 @@ html:has(bible-reader .index-page > .mat-drawer-opened) {
   scrollbar-gutter: stable;
 }
 
+.print-title {
+  display: none;
+}
+
+/* A printed chapter is its whole text and the copyright notice, in either view
+   or study mode, black on white from the dark theme too. On screen it scrolls
+   in a box, or sideways in columns, and only what showed was printed. */
+@media print {
+  html:has(bible-reader) {
+    color-scheme: light;
+    --background-color: #fff !important;
+    --text-color: #000 !important;
+    --text-secondary: #8b3a2e !important;
+    --text-marker: #8b3a2e !important;
+  }
+
+  html:has(bible-reader) .cdk-overlay-container,
+  bible-reader
+    :is(
+      .reader-header,
+      .mat-drawer,
+      .mat-drawer-backdrop,
+      .chapter-card,
+      .floating-nav-button,
+      app-auto-scroll-controls,
+      verse-selection-bar,
+      .study-rail,
+      .study-aside,
+      .study-resizer,
+      study-beside
+    ),
+  /* What keeps the last page whole (PagedNavigationDirective), far to the right. */
+  bible-reader .paged-view-container > :not(.paged-view) {
+    display: none !important;
+  }
+
+  bible-reader
+    :is(
+      .text-container,
+      .bookSelectorContainer,
+      .mat-drawer-content,
+      .paged-view-container,
+      .bookBlock,
+      .study-layout,
+      .study-column,
+      .study-pane
+    ) {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    columns: auto !important;
+    overflow: visible !important;
+  }
+
+  bible-reader .print-title {
+    display: block;
+    margin: 0 var(--reader-side-margin) 8px;
+    font-weight: 700;
+  }
+
+  /* Where poetry's verse numbers hang. */
+  bible-reader .bookBlock > .chapterBlock {
+    padding-inline: var(--reader-side-margin) !important;
+  }
+
+  /* A card of the dark theme under black text. */
+  bible-reader .intro-sidebar {
+    background: #fff !important;
+  }
+
+  bible-reader :is(.copyright-footer, .study-footer) {
+    position: static !important;
+    visibility: visible !important;
+    width: auto !important;
+    margin: 16px 0 0 !important;
+    background: none !important;
+    color: #000 !important;
+  }
+}
+
 /* A printed index is its themes alone. */
 @media print {
   bible-reader .text-container:has(> .index-page) > .reader-header,
@@ -1529,8 +1745,8 @@ body .mat-mdc-form-field {
 }
 
 /* The iOS app has no accent colour (ChromeViewController.selectionFill): the
-   web controls it still shows follow the same rule. Main buttons are the text
-   colour inverted, focus marks the text colour, highlights a neutral tint.
+   web controls it still shows follow the same rule. Main buttons are the
+   brand's cream (brown in the dark theme) with a ring, focus marks the text colour, highlights a neutral tint.
    Redeclared here, not through --cap-brown: :root resolves these once. The
    Android app's Material bars are the website's brown, so it keeps the brown. */
 .platform-ios.native-chrome {
@@ -1540,8 +1756,8 @@ body .mat-mdc-form-field {
   --mat-form-field-focus-color: var(--text-color);
   --mat-select-focused-arrow-color: var(--text-color);
   --mat-option-selected-state-label-text-color: var(--text-color);
-  --mat-button-filled-container-color: var(--text-color);
-  --mat-button-filled-label-text-color: var(--background-color);
+  --mat-button-filled-container-color: var(--accent);
+  --mat-button-filled-label-text-color: var(--on-accent);
   --mdc-dialog-subhead-color: var(--text-color);
   --mat-dialog-title-text-color: var(--text-color);
 
@@ -1561,6 +1777,10 @@ body .mat-mdc-form-field {
   --mat-option-hover-state-layer-color: color-mix(in srgb, var(--text-color) 6%, transparent);
   --mat-option-focus-state-layer-color: color-mix(in srgb, var(--text-color) 10%, transparent);
   --mat-snack-bar-button-color: var(--background-color);
+}
+
+.platform-ios.native-chrome bible-reader [mat-flat-button]:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
 }
 
 /* The iOS app draws its bars natively (NativeChromeService): Liquid Glass
@@ -1666,19 +1886,19 @@ html.dark-theme .platform-ios.native-chrome:has(app-search, pastoral-index) {
   flex-direction: column;
 }
 
-/* A chapter shorter than the screen: the copyright still ends the page, in
-   the arrows' row. */
-.platform-android.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
+/* A chapter shorter than the screen: the copyright still ends the page, at the
+   foot of it (both apps; Android's in the arrows' row). */
+.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) {
   display: flex;
   flex-direction: column;
 }
 
 /* The text scrolls: its blocks keep their size rather than shrink to fit. */
-.platform-android.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) > * {
+.native-chrome bible-reader .mat-drawer-content:has(> .copyright-footer:not(.fixed-footer)) > * {
   flex-shrink: 0;
 }
 
-.platform-android.native-chrome bible-reader .mat-drawer-content > .copyright-footer:not(.fixed-footer) {
+.native-chrome bible-reader .mat-drawer-content > .copyright-footer:not(.fixed-footer) {
   margin-top: auto;
 }
 
@@ -1730,6 +1950,27 @@ html.dark-theme .platform-ios.native-chrome:has(app-search, pastoral-index) {
   }
 }
 
+/* Under 360px the pages' notice between the arrows was a column of ten lines,
+   40% of the page at the largest text: the reservation goes above the arrows,
+   a screen wide, and only the publisher stays between them. */
+@media (max-width: 359px) {
+  .platform-android.native-chrome bible-reader .copyright-footer.fixed-footer {
+    margin-inline: calc(var(--app-inset-left) + 8px) calc(var(--app-inset-right) + 8px);
+
+    > .copyright-details {
+      order: -1;
+    }
+
+    > span:first-child {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 56px;
+      padding-inline: 80px;
+    }
+  }
+}
+
 /* The text's default alignment, one rule for the chapters, the book
    introductions and the pastoral index; TextAlignService reads it back.
    Justified lines of a few words open rivers: on a phone, and on the website
@@ -1758,14 +1999,14 @@ html.font-atkinson {
   --font-reading: "Atkinson Hyperlegible Next Variable", Roboto, sans-serif;
   --band-above: 0.317em;
   --band-below: 0.183em;
-  --band-line: 1.295em;
+  --band-line: 1.295;
 }
 
 html.font-opendyslexic {
   --font-reading: "OpenDyslexic", Roboto, sans-serif;
   --band-above: 0.346em;
   --band-below: 0.21em;
-  --band-line: 1.578em;
+  --band-line: 1.578;
 }
 
 .bookBlock,
@@ -1794,7 +2035,8 @@ pastoral-index :is(.index-intro, .entry),
    as do the reader's own for tablets and the paged view. */
 .bookBlock {
   font-family: var(--font-reading);
-  line-height: calc(1.6 * var(--reading-leading, 1));
+  --reading-line: calc(1.6 * var(--reading-leading, 1));
+  line-height: var(--reading-line);
   text-align: var(--reading-align, justify);
   text-justify: inter-word;
   hyphens: auto;
@@ -1807,6 +2049,12 @@ pastoral-index :is(.index-intro, .entry),
   overflow-wrap: anywhere;
 }
 
+/* A page's copyright notice stays in the site's own type: in OpenDyslexic it
+   ran to six lines on a small phone, up over the text and under the arrows. */
+html.font-opendyslexic .copyright-footer.fixed-footer {
+  font-family: Roboto, sans-serif;
+}
+
 /* Safari 16 has no size-adjust, so OpenDyslexic comes 1/0.87 larger there:
    its lines, bands and number's room are that much larger too. Both came to
    Safari in 17. e2e/opendyslexic-safari16.webkit.spec.ts. */
@@ -1815,15 +2063,15 @@ pastoral-index :is(.index-intro, .entry),
   html.font-opendyslexic {
     --band-above: 0.38em;
     --band-below: 0.224em;
-    --band-line: 1.815em;
+    --band-line: 1.815;
   }
 
   html.font-opendyslexic .bookBlock {
-    line-height: calc(1.84 * var(--reading-leading, 1));
+    --reading-line: calc(1.84 * var(--reading-leading, 1));
   }
 
   html.font-opendyslexic .quoteLineWrapper {
-    --number-room: max(1em, 2.2em - var(--reader-side-margin, 0px));
+    --number-room: max(1em, 2.2em * var(--text-zoom, 1) - var(--reader-side-margin, 0px));
   }
 }
 
@@ -1862,6 +2110,16 @@ html.ragged-text .bookBlock {
   text-align: start;
   hyphens: manual;
   text-wrap: pretty;
+}
+
+/* Except at the largest sizes, where long words break for want of room: with a
+   hyphen, not without one («Multiplicaçã/o»). Those alone, as in a heading. */
+html.ragged-text .search-container.large-text .verse-text,
+html.ragged-text .text-container.large-text .bookBlock {
+  hyphens: auto;
+  hyphenate-limit-chars: 10;
+  -webkit-hyphenate-limit-before: 5;
+  -webkit-hyphenate-limit-after: 4;
 }
 
 /* An explicit choice wins over the largest sizes' ragged default too. */
@@ -2176,4 +2434,29 @@ verse:has(> .chapterAlone)
   > :is(.allCaps, .italic):first-child {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
+}
+
+/* Room for the verse number hanging left of a line of poetry: with the side
+   margin, three digits and the note marker's space (1.9em). The side margin
+   doesn't grow with the text, so at large sizes 1em alone cut the number; nor
+   do em lengths under Android's text zoom (--text-zoom: NativeShellService).
+   :where(), so the typefaces' own rules win. */
+:where(.quoteLineWrapper) {
+  --number-room: max(
+    1em,
+    1.9em * var(--text-zoom, 1) - var(--reader-side-margin, 0px)
+  );
+}
+
+/* A line of poetry with no indent too, once the text is large: «105» showed as
+   «05». Nothing at the standard size, where the side margin holds the number.
+   Here, not in verse.component.css, which is at its size budget. */
+.bookBlock .quoteLineWrapper:not(.indent, .indent2) {
+  margin-left: max(0px, 1.9em * var(--text-zoom, 1) - var(--reader-side-margin, 0px) - 16px);
+}
+
+/* Android's text zoom grew the glyph, not its 24px box: the icons of search's
+   one-tap offer showed as slivers. Held at the box's size. */
+app-search .passage-suggestion mat-icon {
+  font-size: calc(24px / var(--text-zoom, 1));
 }

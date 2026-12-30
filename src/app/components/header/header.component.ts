@@ -66,11 +66,16 @@ import {
   PICKER_HINT_DELAY_MS,
 } from "../../services/passage-picker-hint.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
+import {
+  REOPEN_SEARCH,
+  SearchMemoryService,
+} from "../../services/search-memory.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { type ThemeMode, ThemeService } from "../../services/theme.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import {
+  pageHeading,
   passageLabel,
   passageShortLabels,
   passageSpokenLabel,
@@ -119,6 +124,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   readonly analyticsService = inject(AnalyticsService)
   private readonly onboardingService = inject(OnboardingService)
   private readonly pickerHint = inject(PassagePickerHintService)
+  private readonly searchMemory = inject(SearchMemoryService)
+  protected readonly reopenSearch = REOPEN_SEARCH
 
   readonly book = input.required<Book>()
   readonly chapterNumber = input.required<number>()
@@ -142,6 +149,13 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   labelFading = false
 
   /** The Índice Bíblico-Pastoral, or a theme of it: no chapters, no view mode. */
+  /** The website's search button goes back to the last search, if any. */
+  protected get lastSearch(): { q: string } | null {
+    const { last: kept, list } = this.searchMemory
+    if (list) return { q: list }
+    return kept && !kept.cleared ? { q: kept.term } : null
+  }
+
   get isIndex(): boolean {
     return isIndexBookmark(this.book().id)
   }
@@ -150,13 +164,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   get headingLabel(): string {
     const book = this.book()
     if (!book) return ""
-    if (book.id === "about" || this.isIndex) return book.name
-    // A standalone introduction is already named after itself.
-    if (book.introSlug) return book.name
-    const chapterNumber = this.chapterNumber()
-    return chapterNumber === 0
-      ? `${book.name} Introdução`
-      : `${book.name} ${chapterNumber}`
+    if (this.isIndex) return book.name
+    return pageHeading(book, this.chapterNumber())
   }
   /** Book button label; on the home page it cycles with a prompt. */
   get bookLabel(): string {

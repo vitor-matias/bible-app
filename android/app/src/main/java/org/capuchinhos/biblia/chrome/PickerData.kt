@@ -64,6 +64,22 @@ fun pickerRows(data: PassagePickerData, filter: String): List<PickerRow> {
 }
 
 /**
+ * Where the list was as a filter began (its first row in view, and how far
+ * into it), to put back once the filter is cleared: left alone, it stayed at the
+ * first book found.
+ */
+class PlaceBeforeFilter {
+    private var place: Pair<Int, Int>? = null
+
+    /** The place to go back to, when going from the filter [old] to [new] clears it. */
+    fun change(old: String, new: String, current: Pair<Int, Int>): Pair<Int, Int>? {
+        if (new.isEmpty()) return place.also { place = null }
+        if (old.isEmpty()) place = current
+        return null
+    }
+}
+
+/**
  * How the picker shows the books: a list with each book's abbreviation and
  * chapters, or tiles as in the iOS app, big with the names or small with the
  * abbreviations.

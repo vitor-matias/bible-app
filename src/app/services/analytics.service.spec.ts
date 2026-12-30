@@ -276,7 +276,7 @@ describe("AnalyticsService", () => {
       history.replaceState(
         null,
         "",
-        "/jo/3?verseStart=2&utm=x&verseEnd=4&ref=mail#v2",
+        "/jo/3?verseStart=2&utm=x&verseEnd=4&verses=2.4&ref=mail#v2",
       )
       try {
         await service.trackDelivered("report_problem", { topic: "typo" })
@@ -286,7 +286,7 @@ describe("AnalyticsService", () => {
 
       const body = JSON.parse(lastCall(vi.mocked(fetchSpy))[1].body)
       expect(body.payload.url).toBe(
-        `${location.origin}/jo/3?verseStart=2&verseEnd=4`,
+        `${location.origin}/jo/3?verseStart=2&verseEnd=4&verses=2.4`,
       )
     })
 

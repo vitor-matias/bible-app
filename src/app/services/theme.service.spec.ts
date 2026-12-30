@@ -69,6 +69,20 @@ describe("ThemeService", () => {
     expect(classListToggleSpy).toHaveBeenCalledWith("dark-theme", false)
   })
 
+  // The tab left open kept the old one, and toggling from it overwrote the new.
+  it("follows the theme chosen in another tab, without saving it again", () => {
+    prefsSpy.getTheme.mockReturnValue("light")
+    service = createService()
+
+    prefsSpy.getTheme.mockReturnValue("dark")
+    window.dispatchEvent(new StorageEvent("storage", { key: "book" }))
+    expect(service.currentMode).toBe("light")
+    window.dispatchEvent(new StorageEvent("storage", { key: "theme" }))
+    expect(service.currentMode).toBe("dark")
+    expect(classListToggleSpy).toHaveBeenLastCalledWith("dark-theme", true)
+    expect(prefsSpy.setTheme).not.toHaveBeenCalled()
+  })
+
   it("should cycle through themes on toggleTheme", () => {
     prefsSpy.getTheme.mockReturnValue("light")
     service = createService()

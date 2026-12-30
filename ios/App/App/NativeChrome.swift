@@ -136,9 +136,11 @@ struct ChromeState: Equatable {
     var showsSearchField: Bool { mode == .search || (mode == .reader && filterOpen) }
 
     /// The field takes the keyboard as it shows, and on the way into search
-    /// from a filter, the field shown all along.
+    /// from a filter, the field shown all along. Not on coming back to a
+    /// search already made, whose results the keyboard would cover.
     static func focusesSearchField(from previous: ChromeState, to next: ChromeState) -> Bool {
         next.showsSearchField
+            && !(next.mode == .search && !next.query.isEmpty)
             && (!previous.showsSearchField || (next.mode == .search && previous.mode != .search))
     }
 
@@ -363,9 +365,10 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
         let message = call.getString("message", "")
         let button = call.getBool("button", false)
         let symbol = call.getString("symbol")
+        let seq = call.getInt("seq")
         DispatchQueue.main.async {
             if !message.isEmpty {
-                self.chrome?.showToast(message, button: button, symbol: symbol)
+                self.chrome?.showToast(message, button: button, symbol: symbol, seq: seq)
             }
             call.resolve()
         }

@@ -1,3 +1,4 @@
+import { signal } from "@angular/core"
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import {
   MAT_BOTTOM_SHEET_DATA,
@@ -83,6 +84,14 @@ describe("NoteSheetComponent", () => {
     expect(
       getComputedStyle(close).getPropertyValue("--mat-icon-button-icon-color"),
     ).toBe(getComputedStyle(close).getPropertyValue("--text-color"))
+  })
+
+  it("shows the verse being written about", () => {
+    create({ quote: "Felizes os pobres" })
+
+    expect(host().querySelector(".quote")?.textContent).toBe(
+      "Felizes os pobres",
+    )
   })
 
   describe("with the verse's footnotes", () => {
@@ -223,6 +232,16 @@ describe("NoteSheetComponent", () => {
     expect(field().maxLength).toBe(MAX_NOTE)
   })
 
+  // It stopped taking letters and still said only that the note was saved.
+  it("says so when the note is as long as one can be", () => {
+    create({ text: "a".repeat(MAX_NOTE - 1) })
+    expect(status()).not.toContain("limite")
+
+    type("a".repeat(MAX_NOTE))
+    fixture.detectChanges()
+    expect(status()).toContain("Chegou ao limite de 20\u00a0000 caracteres")
+  })
+
   it("shows the passage and the note so far", () => {
     create({ text: "Antes" })
 
@@ -271,6 +290,137 @@ describe("NoteSheetComponent", () => {
     expect(save).not.toHaveBeenCalled()
     dismissed.next()
     expect(save).toHaveBeenCalledExactlyOnceWith("Antes")
+  })
+
+  // Back through the back/forward cache, the sheet is still up.
+  it("does not blame another tab for what it erased as the page went", async () => {
+    const stored = signal<string | undefined>("Paz")
+    create({ text: "Paz", stored, remove: () => stored.set(undefined) })
+    await settle()
+    type("")
+
+    window.dispatchEvent(new Event("pagehide"))
+    await settle()
+
+    expect(document.body.textContent).not.toContain("noutro separador")
+  })
+
+  // Two tabs on one note: the last to save silently replaced the other's text.
+  it("takes what another tab wrote, unless something is being typed", async () => {
+    const stored = signal<string | undefined>("Paz")
+    create({ text: "Paz", stored })
+    stored.set("Paz e bem")
+    await settle()
+    expect(field().value).toBe("Paz e bem")
+
+    type("Paz e bem!")
+    stored.set("Outra")
+    await settle()
+    expect(field().value).toBe("Paz e bem!")
+
+    // Its own save, not yet in the store: the older text stays out.
+    let finish = (_kept: boolean) => {}
+    save.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        finish = resolve
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+    expect(save).toHaveBeenLastCalledWith("Paz e bem!")
+    stored.set("Paz")
+    await settle()
+    expect(field().value).toBe("Paz e bem!")
+    finish(true)
+    stored.set("Paz e bem!")
+    await settle()
+    stored.set("De outro separador")
+    await settle()
+    expect(field().value).toBe("De outro separador")
+
+    // Deleted there: what is here is not lost with it.
+    stored.set(undefined)
+    await settle()
+    expect(field().value).toBe("De outro separador")
+    // Said, or typing on brought the note back without a word.
+    expect(status()).toContain("Esta nota foi apagada noutro separador.")
+    // Desfazer there.
+    stored.set("De outro separador")
+    await settle()
+    expect(status()).toBe("Nota guardada neste navegador.")
+  })
+
+  it("says nothing of a deletion for a new note, or its own «Apagar nota»", async () => {
+    const stored = signal<string | undefined>(undefined)
+    create({ stored })
+    await settle()
+    expect(status()).toBe("A nota guarda-se sozinha.")
+    fixture.destroy()
+    TestBed.resetTestingModule()
+
+    stored.set("Antes")
+    create({ text: "Antes", stored })
+    button("Apagar nota")?.click()
+    stored.set(undefined)
+    await settle()
+    expect(status()).toBe("A nota guarda-se sozinha.")
+  })
+
+  it("says of a deletion elsewhere after its own erase was undone there", async () => {
+    const stored = signal<string | undefined>("Antes")
+    create({ text: "Antes", stored })
+    await settle()
+    type("")
+    window.dispatchEvent(new Event("pagehide"))
+    stored.set(undefined)
+    await settle()
+    expect(status()).not.toContain("noutro separador")
+
+    stored.set("Antes")
+    await settle()
+    stored.set(undefined)
+    await settle()
+    expect(status()).toContain("Esta nota foi apagada noutro separador.")
+  })
+
+  it("erases again as it closes what was refused as the page went", async () => {
+    remove.mockImplementationOnce((_: string, failed: () => void) => failed())
+    create({ text: "Antes", stored: signal<string | undefined>("Antes") })
+    await settle()
+    type("")
+    window.dispatchEvent(new Event("pagehide"))
+    dismissed.next()
+    expect(remove).toHaveBeenCalledTimes(2)
+  })
+
+  // A title or range changed elsewhere leaves the text, and only the time, to tell.
+  it("retries a refused erase only on the note it was for", async () => {
+    remove.mockImplementationOnce((_: string, failed: () => void) => failed())
+    let version = 4
+    create({
+      text: "Antes",
+      stored: signal<string | undefined>("Antes"),
+      version: () => version,
+    })
+    await settle()
+    type("")
+    window.dispatchEvent(new Event("pagehide"))
+    version = 9
+    dismissed.next()
+    expect(remove).toHaveBeenLastCalledWith("", expect.any(Function), 5)
+  })
+
+  it("keeps what another tab wrote since the erase was refused", async () => {
+    const stored = signal<string | undefined>("Antes")
+    remove.mockImplementationOnce((_: string, failed: () => void) => failed())
+    create({ text: "Antes", stored })
+    await settle()
+    type("")
+    window.dispatchEvent(new Event("pagehide"))
+    stored.set("De outro separador")
+    await settle()
+    expect(field().value).toBe("De outro separador")
+    dismissed.next()
+    expect(remove).toHaveBeenCalledTimes(1)
   })
 
   it("saves nothing when it closes as it opened", () => {
@@ -408,6 +558,32 @@ describe("NoteSheetComponent", () => {
     type("")
     fixture.detectChanges()
     expect(button("Apagar nota")).toBeTruthy()
+  })
+
+  // Erased, the note went at the next pause without the undo «Apagar nota» has.
+  it("deletes a note whose text was erased as it closes, not while typing pauses", async () => {
+    create({ text: "Antes", stored: () => "Antes" })
+    type("")
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+    fixture.detectChanges()
+    expect(status()).toBe("Sem texto, a nota é apagada ao fechar.")
+    expect(remove).not.toHaveBeenCalled()
+
+    dismissed.next()
+    fixture.destroy()
+    expect(remove).toHaveBeenCalledExactlyOnceWith("", expect.any(Function))
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it("keeps a note erased and written again", async () => {
+    create({ text: "Antes", stored: () => "Antes" })
+    type("")
+    await vi.advanceTimersByTimeAsync(NOTE_SAVE_MS)
+    type("Depois")
+    dismissed.next()
+
+    expect(save).toHaveBeenCalledExactlyOnceWith("Depois")
+    expect(remove).not.toHaveBeenCalled()
   })
 
   it("draws «Apagar nota» as a delete button: the bin, in red", () => {

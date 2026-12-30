@@ -267,6 +267,7 @@ export class BookService {
       this.findBookByAbrv(text, books) ||
       this.findBookByUrlAbrv(text, books) ||
       this.findBookByName(text, books) ||
+      this.findOnlyName(text) ||
       (fullName
         ? (this.findByFullName(text, books) ?? this.findOtherName(text))
         : undefined) ||
@@ -305,7 +306,8 @@ export class BookService {
 
   /**
    * What other Portuguese Bibles, and people, call the books: "/sal/23",
-   * "Atos 2". Only before a chapter: on its own, "sal" is a word to search.
+   * "Atos 2". Only before a chapter: on its own, "sal" is a word to search
+   * (findOnlyName).
    */
   private static readonly OTHER_NAMES: Readonly<Record<string, Book["id"]>> = {
     sal: "psa",
@@ -314,6 +316,7 @@ export class BookService {
     tobias: "tob",
     cant: "sng",
     canticos: "sng",
+    cantares: "sng",
     coelet: "ecc",
     qohelet: "ecc",
     eclesiastico: "sir",
@@ -325,11 +328,31 @@ export class BookService {
     eclo: "sir",
     jt: "jdt",
     ab: "oba",
+    obadias: "oba",
+    habacuque: "hab",
+    baruque: "bar",
     fm: "phm",
+    filemom: "phm",
     "1pd": "1pe",
     "2pd": "2pe",
     "1mc": "1ma",
     "2mc": "2ma",
+  }
+
+  /** The other names of a book, for a list that filters by them. */
+  static otherNamesOf(id: Book["id"]): string[] {
+    return Object.keys(BookService.OTHER_NAMES).filter(
+      (name) => BookService.OTHER_NAMES[name] === id,
+    )
+  }
+
+  /** Of those, the ones that are a book's name and nothing else, alone too. */
+  private findOnlyName(name: string): Book | undefined {
+    return /^\s*(eclesi[aá]stico|sir[aá]cida|co[eé]let|qohelet|cantares|filemom|obadias|habacuque|baruque)\s*$/i.test(
+      name.normalize("NFC"),
+    )
+      ? this.findOtherName(name)
+      : undefined
   }
 
   /** The book that goes by another name, "Atos" or "Eclesiástico"; see OTHER_NAMES. */

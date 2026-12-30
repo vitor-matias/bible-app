@@ -95,6 +95,8 @@
   background: none;
   color: var(--text-color);
   font: inherit;
+  /* Under 16px iOS zooms the page to the field on focus. */
+  font-size: max(16px, var(--study-type-ui, 16px));
 }
 
 .book-filter-input:focus-visible {

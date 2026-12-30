@@ -36,7 +36,7 @@ describe("VerseSelectionService", () => {
   const linked = (text: string, query: string) =>
     expect.stringMatching(
       new RegExp(
-        `^${text.replace(/[().]/g, "\\$&")}\nContinue a ler na Bíblia Sagrada: https?://\\S+/sl/23\\?${query}$`,
+        `^${text.replace(/[().[\]]/g, "\\$&")}\nContinue a ler na Bíblia Sagrada: https?://\\S+/sl/23\\?${query}$`,
       ),
     )
   const book = { id: "psa", shortName: "Salmos", abrv: "Sl" } as Book
@@ -204,6 +204,17 @@ describe("VerseSelectionService", () => {
       })
     })
 
+    it("waits for a toast that is up, such as «Continua em»", async () => {
+      Object.assign(toast, { showing: true })
+      selection.offerHint()
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+      expect(toast.show).not.toHaveBeenCalled()
+
+      Object.assign(toast, { showing: false })
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+      expect(toast.show).toHaveBeenCalledTimes(1)
+    })
+
     it("stays quiet once seen, or under the picker's own hint", async () => {
       preferences.getVerseHintSeen.mockReturnValue(true)
       selection.offerHint()
@@ -236,6 +247,23 @@ describe("VerseSelectionService", () => {
 
       expect(toast.show).not.toHaveBeenCalled()
       expect(preferences.setVerseHintSeen).toHaveBeenCalled()
+    })
+
+    // It landed on top of the menu or the sheet opened meanwhile.
+    it("waits for an open menu or sheet to close", async () => {
+      let open = true
+      TestBed.inject(BackButtonService).register(
+        () => false,
+        () => open,
+      )
+      selection.offerHint()
+      await vi.advanceTimersByTimeAsync(2 * VERSE_HINT_DELAY_MS)
+      expect(toast.show).not.toHaveBeenCalled()
+      expect(preferences.setVerseHintSeen).not.toHaveBeenCalled()
+
+      open = false
+      await vi.advanceTimersByTimeAsync(VERSE_HINT_DELAY_MS)
+      expect(toast.show).toHaveBeenCalledTimes(1)
     })
 
     // Leaving the reader within the delay: the hint showed over the next
@@ -293,7 +321,10 @@ describe("VerseSelectionService", () => {
     selection.tap(verses[3])
 
     expect(selection.text()).toEqual(
-      linked("v1 v2 v4\n— Salmo 23 (22),1-2.4", "verseStart=1&verseEnd=4"),
+      linked(
+        "v1 v2 […] v4\n— Salmo 23 (22),1-2.4",
+        "verseStart=1&verseEnd=4&verses=1-2.4",
+      ),
     )
   })
 

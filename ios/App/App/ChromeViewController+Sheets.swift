@@ -189,11 +189,23 @@ extension ChromeViewController {
             self?.plugin.send(action, extra)
         }, onClose: { [weak self] in
             self?.plugin.send("notes-closed")
+            // Closed with a Desfazer still offered: the page offers it on.
+            if let undo = self?.notesSheet?.toast.activeButton {
+                self?.notesSheet = nil
+                self?.showToast(undo.message, button: true, symbol: undo.symbol, seq: self?.undoSeq)
+                self?.undoFromNotes = true
+            }
         })
         let sheet = UINavigationController(rootViewController: notes)
         sheet.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
         presentSheet(sheet) { [weak self] presented in
-            if presented { self?.notesSheet = notes }
+            if let self, presented {
+                self.notesSheet = notes
+                // Back from «Editar nota» with a Desfazer still offered: over the list, not under it.
+                if self.undoFromNotes, let undo = self.toast.activeButton {
+                    self.showToast(undo.message, button: true, symbol: undo.symbol, seq: self.undoSeq)
+                }
+            }
             done(presented)
         }
     }

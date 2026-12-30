@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from "@angular/common"
-import { Injectable, inject, PLATFORM_ID } from "@angular/core"
+import { DestroyRef, Injectable, inject, PLATFORM_ID } from "@angular/core"
 import { BehaviorSubject } from "rxjs"
 import { AnalyticsService } from "./analytics.service"
 import { NativeShellService } from "./native-shell.service"
@@ -46,6 +46,20 @@ export class ThemeService {
       this.nightModeQuery.addEventListener("change", handler)
     } else {
       this.nightModeQuery?.addListener(handler)
+    }
+
+    // Chosen in another tab: this one follows, or its menu would show, and the
+    // next choice start from, a theme no longer the reader's.
+    if (isPlatformBrowser(this.platformId)) {
+      const onStorage = ({ key }: StorageEvent) => {
+        if (key !== "theme" && key !== null) return
+        this.themeMode.next(this.preferencesService.getTheme() ?? "system")
+        this.applyTheme(this.themeMode.value)
+      }
+      window.addEventListener("storage", onStorage)
+      inject(DestroyRef).onDestroy(() =>
+        window.removeEventListener("storage", onStorage),
+      )
     }
   }
 

@@ -1,4 +1,4 @@
-import { Location } from "@angular/common"
+import { Location, NgTemplateOutlet } from "@angular/common"
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -41,10 +41,15 @@ import { NativeChromeService } from "../../services/native-chrome.service"
 import type { SearchFilter } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
-import { SearchMemoryService } from "../../services/search-memory.service"
+import {
+  NEXT_OF_LIST,
+  REOPEN_SEARCH,
+  RETURN_TO_SEARCH,
+  SearchMemoryService,
+} from "../../services/search-memory.service"
 import { SeoService } from "../../services/seo.service"
 import { ThemeService } from "../../services/theme.service"
-import { ToastService } from "../../services/toast.service"
+import { type NextPassage, ToastService } from "../../services/toast.service"
 import { pageReloaded } from "../../utils/page-reloaded"
 import { passageLabel } from "../../utils/passage-label"
 import { leftToTheBrowser } from "../../utils/platform"
@@ -160,6 +165,8 @@ interface PassageTarget {
   verseStart?: number
   /** The last verse of a range or list ("Lc 15,1-3.11-32"). */
   verseEnd?: number
+  /** The verses of a list, or a passage into another chapter: "9-10.16", "23-9,6". */
+  verses?: string
   /** One verse or range as cited, with its parts: "5-9a" ("Is 50,5-9a"). */
   citedVerses?: string
   /** Cited with both numbers ("Sl 94 (95)"), so not to be asked which. */
@@ -183,6 +190,8 @@ export interface PsalmOption {
   verseStart?: number
   /** The end of a range asked for ("Sl 94,6-7"). */
   verseEnd?: number
+  /** The verses of a list ("Sl 94,1-2.6"). */
+  verses?: string
   label: string
   /** Which numbering names it so: "nesta Bíblia" or "como na Missa". */
   note: string
@@ -192,13 +201,27 @@ export interface PsalmOption {
   title: string
 }
 
+/** A psalm typed with both its numbers, and what was typed for it. */
+interface PairedPsalm {
+  psalm: number
+  verse?: number
+  own: string
+  /** Which of the query's references it is. */
+  at: number
+}
+
 @Component({
   selector: "app-search",
   templateUrl: "./search.component.html",
   styleUrl: "./search.component.css",
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SearchBarComponent, UnifiedGesturesDirective, MatIconModule],
+  imports: [
+    NgTemplateOutlet,
+    SearchBarComponent,
+    UnifiedGesturesDirective,
+    MatIconModule,
+  ],
 })
 export class SearchComponent {
   private apiService = inject(BibleApiService)
@@ -264,6 +287,9 @@ export class SearchComponent {
   psalmChoice: PsalmOption[] | null = null
   /** For screen readers, which no longer get the count from a toast. */
   statusMessage = ""
+  /** The scope takeOffer chose, said over the status until something changes:
+   *  kept apart, so that the count there comes back. */
+  private scopeSaid = ""
   /** No connection: the hints say what search can still do. */
   offline = false
   /**
@@ -281,6 +307,8 @@ export class SearchComponent {
    * as if nothing had been typed.
    */
   noSuchPassage = false
+  /** The search the address had before the notice took it. */
+  private urlBeforeNotice?: { query: string; books: string }
   /** What the status region said before the notice replaced it. */
   private statusBeforeNoSuchPassage = ""
   /** Advanced by each edit of the field: a late 404 may have been edited away. */
@@ -373,10 +401,44 @@ export class SearchComponent {
   private cameBack =
     inject(Router).currentNavigation()?.trigger === "popstate" ||
     (!inject(Router).navigated && pageReloaded())
+  /** Read as cameBack is: by ngOnInit the navigation may be over. */
+  private reopened =
+    inject(Router).currentNavigation()?.extras?.info === REOPEN_SEARCH
+  /**
+   * The psalm «A seguir» came to ask about: no new search, the list stays. Back
+   * to the question has no navigation info, so its history entry names the list.
+   */
+  private nextOfList = this.listQuestion()
+  /** The book part of the page search was opened from: "gn" of /gn/3. */
+  private cameFrom = this.originBook()
+  /** Past the address the page opened with: a `q` from now on is another. */
+  private opened = false
   /** The native apps draw the search field and Back, not search-bar. */
   readonly native = this.nativeChrome.enabled
   /** Each keystroke, with the submit it followed (searchGeneration). */
   private readonly typed = new Subject<{ text: string; generation: number }>()
+
+  /**
+   * Back and a reload read it off the history entry, and "Voltar à pesquisa",
+   * a new entry, off the memory: there the page just left is a result's.
+   */
+  private originBook(): string {
+    if (this.cameBack) {
+      const entry = inject(Location).getState() as { from?: string } | null
+      return entry?.from ?? ""
+    }
+    const navigation = inject(Router).currentNavigation()
+    // A share or a link for the same words is opened from where it is.
+    if (navigation?.extras?.info === RETURN_TO_SEARCH) {
+      const q = inject(ActivatedRoute).snapshot.queryParamMap.get("q")
+      const kept = inject(SearchMemoryService).origin
+      return kept && kept.term === q ? kept.from : ""
+    }
+    const previous = navigation?.previousNavigation?.finalUrl
+    const [, book = "", chapter] = previous?.toString().split(/[/?#]/) ?? []
+    // Kept for originOffer: an alias names no book over an introduction.
+    return chapter === "intro" ? `${book}/intro` : book
+  }
 
   ngOnInit(): void {
     this.seoService.updateForSearch()
@@ -429,6 +491,17 @@ export class SearchComponent {
         })
     }
 
+    // On the entry as the page opens: a passage typed and opened writes no
+    // address, and Back or a reload must still offer the book (originBook).
+    if (!this.cameBack && this.cameFrom) {
+      const q = this.route.snapshot.queryParamMap.get("q")
+      this.location.replaceState(
+        "/search",
+        q ? `q=${encodeURIComponent(q)}` : "",
+        { from: this.cameFrom },
+      )
+    }
+
     // Share-target launches arrive as /search?q=, and so does Back from a
     // result (showResults keeps the query in the URL). Subscribe, not
     // snapshot: Angular reuses this component between /search URLs.
@@ -440,19 +513,51 @@ export class SearchComponent {
         this.cameBack = false
         // Forget the last one once `q` goes away, so sharing it again re-runs.
         if (!sharedQuery) this.lastSharedQuery = null
+        const popped = this.router.currentNavigation()?.trigger === "popstate"
+        const entry = popped
+          ? (this.location.getState() as {
+              books?: string
+              from?: string
+            } | null)
+          : null
+        // Shared into the open page: opened from no book. Back or Forward
+        // within it: the book of that entry, with a query or without one.
+        if (this.opened && (popped || sharedQuery)) {
+          // «Voltar à pesquisa» is no share: the book kept for its words,
+          // or else the one already here.
+          const navigation = this.router.currentNavigation()
+          if (navigation?.extras?.info === RETURN_TO_SEARCH) {
+            const kept = this.memory.origin
+            if (kept?.term === sharedQuery) this.cameFrom = kept.from
+          } else {
+            this.cameFrom = entry?.from ?? ""
+          }
+          if (!sharedQuery) {
+            this.syncNativeChrome(this.chromeQuery)
+            this.cdr.markForCheck()
+          }
+        }
         if (!sharedQuery || sharedQuery === this.lastSharedQuery) return
         this.lastSharedQuery = sharedQuery
         this.urlQuery = sharedQuery
         // A query shared into an open page is a new search: no old filter.
         // Back or Forward within the open page: the filter of that entry.
-        const popped = this.router.currentNavigation()?.trigger === "popstate"
-        const entry = popped
-          ? (this.location.getState() as { books?: string } | null)
-          : null
-        this.books = back ? this.entryBooks : (entry?.books ?? "")
+        // The search button's: the last search, as Back would find it.
+        const reopened = this.reopened
+        this.reopened = false
+        this.books = back
+          ? this.entryBooks
+          : reopened
+            ? ((sharedQuery === this.memory.list
+                ? this.memory.listBooks
+                : this.memory.last?.books) ?? "")
+            : (entry?.books ?? "")
         this.urlBooks = this.books
-        if (back && this.restore(sharedQuery)) return
-        if (back) this.fieldValue = sharedQuery
+        const restored = (back || reopened) && this.restore(sharedQuery)
+        // A list reopened too: a reload finds its book filter there.
+        if (reopened) this.keepQueryInUrl(sharedQuery, this.books)
+        if (restored) return
+        if (back || reopened) this.fieldValue = sharedQuery
         // In the native field from the start: Android raises the keyboard
         // over an empty one, and this search may wait for the book list.
         this.syncNativeChrome(sharedQuery)
@@ -466,7 +571,10 @@ export class SearchComponent {
               generation === this.searchGeneration &&
               sharedQuery === this.lastSharedQuery
             ) {
-              if (back && this.suggestPassages(sharedQuery, []).length > 1) {
+              if (
+                (back || reopened) &&
+                this.suggestPassages(sharedQuery, []).length > 1
+              ) {
                 this.offerAgain(sharedQuery)
               } else {
                 // What was typed before a share is no list of its passages.
@@ -477,6 +585,7 @@ export class SearchComponent {
           })
       },
     )
+    this.opened = true
     // A query in the URL has shown the native field already.
     if (!this.lastSharedQuery) this.syncNativeChrome()
   }
@@ -500,6 +609,20 @@ export class SearchComponent {
    * still under way, nor the psalm choice or a failure: those search again.
    */
   private remember(): void {
+    // The field emptied: nothing for the header to reopen, but the list is
+    // still there to open a result from, and come Back to.
+    const cleared = !this.fieldText && this.inputRevision > 0
+    if (cleared && this.memory.last) this.memory.last.cleared = true
+    // Another search since, or the field emptied: the list is let go. Not by a
+    // page left untouched.
+    if (
+      cleared ||
+      (this.fieldText &&
+        this.passageList !== this.memory.list &&
+        this.fieldText !== this.nextOfList)
+    ) {
+      this.memory.list = ""
+    }
     if (
       !this.hasSearched ||
       this.searching ||
@@ -519,6 +642,7 @@ export class SearchComponent {
       storedMatches: this.storedMatches,
       scrollTop: this.scrolledTo,
       pageScrollTop: this.pageScrolledTo,
+      cleared,
     }
   }
 
@@ -570,6 +694,7 @@ export class SearchComponent {
    * The router isn't asked, so the page isn't counted as a visit again.
    */
   private keepQueryInUrl(text: string, books = this.searchedBooks): void {
+    this.urlBeforeNotice = undefined
     this.urlQuery = text
     this.urlBooks = books
     this.writeUrl()
@@ -590,11 +715,30 @@ export class SearchComponent {
       window.addEventListener("popstate", write, { once: true })
       return
     }
+    this.memory.origin = { term: this.urlQuery, from: this.cameFrom }
+    const state = {
+      ...(this.urlBooks && { books: this.urlBooks }),
+      ...(this.cameFrom && { from: this.cameFrom }),
+      ...(this.urlQuery === this.nextOfList &&
+        this.memory.list && { list: this.memory.list }),
+    }
     this.location.replaceState(
       "/search",
-      `q=${encodeURIComponent(this.urlQuery)}`,
-      ...(this.urlBooks ? [{ books: this.urlBooks }] : []),
+      this.urlQuery ? `q=${encodeURIComponent(this.urlQuery)}` : "",
+      ...(Object.keys(state).length ? [state] : []),
     )
+  }
+
+  private listQuestion(): string | undefined {
+    const router = inject(Router)
+    const location = inject(Location)
+    const route = inject(ActivatedRoute)
+    const memory = inject(SearchMemoryService)
+    const entry = location.getState() as { list?: string } | null
+    return router.currentNavigation()?.extras?.info === NEXT_OF_LIST ||
+      (entry?.list && entry.list === memory.list)
+      ? route.snapshot.queryParamMap.get("q")?.trim()
+      : undefined
   }
 
   /** The sheet gone, writes the address held. */
@@ -609,6 +753,7 @@ export class SearchComponent {
    */
   private offerAgain(list: string): void {
     const generation = this.searchGeneration
+    this.passageList = list
     void this.onTyping(list).then(() => {
       if (
         this.passageSuggestions.length === 0 &&
@@ -630,11 +775,18 @@ export class SearchComponent {
     // for the eye or for the status region (which returns to what it said).
     this.inputRevision++
     this.fieldText = query
+    this.scopeSaid = ""
     if (this.noSuchPassage) this.statusMessage = this.statusBeforeNoSuchPassage
     this.noSuchPassage = false
+    // The earlier list is back, and Back from a result must find it.
+    if (this.urlBeforeNotice) {
+      const { query, books } = this.urlBeforeNotice
+      this.keepQueryInUrl(query, books)
+    }
     // Typing a reference submits nothing: the question would stay under it.
     if (this.psalmChoice && query !== this.searchTerm.trim()) {
       this.dropPsalmChoice()
+      this.keepQueryInUrl("")
     }
     this.unread = []
     this.passageSuggestions = query
@@ -699,20 +851,30 @@ export class SearchComponent {
    * ("1Cor 13,4; 4,1" offers "1Cor 4,1").
    */
   private suggestPassages(query: string, unread: string[]): Offer[] {
-    const { text, target, references } = this.resolvePassage(query, unread)
+    const { text, target, references, paired } = this.resolvePassage(
+      query,
+      unread,
+    )
     const first = target && this.suggestPassage(target, query)
     // Return opens the first: no other offer when it can't be opened.
     if (!first) return []
     const offers = [first]
+    // A psalm typed with both numbers has its own words.
+    const pairOf = (ref: BibleReference, i: number) =>
+      this.bookService.findTypedBook(ref.book, { fullName: true })?.id ===
+      PSALMS_BOOK_ID
+        ? paired.find(({ at, psalm }) => at === i && psalm === ref.chapter)?.own
+        : undefined
     for (const [i, ref] of references.entries()) {
       if (i === 0) continue
       if (offers.length === MAX_PASSAGES) break
       const words = text
         .slice(ref.index, references[i + 1]?.index)
         .replace(/[\s;,.]+$/, "")
-      const own = ref.match.startsWith(ref.book)
-        ? words
-        : `${ref.book} ${words}`
+      // A psalm cited with both numbers keeps them, or it would be asked which.
+      const own =
+        pairOf(ref, i) ??
+        (ref.match.startsWith(ref.book) ? words : `${ref.book} ${words}`)
       const next = this.resolvePassage(own).target
       const offer = next && this.suggestPassage(next, own)
       if (offer && !offers.some(({ label }) => label === offer.label)) {
@@ -720,6 +882,80 @@ export class SearchComponent {
       }
     }
     return offers
+  }
+
+  /** Whether the chapter opened has the verse named; throws as the API does. */
+  private async passageExists({
+    book,
+    chapter,
+    verseStart,
+  }: PassageTarget): Promise<boolean> {
+    // Not stored under that number (offline, a 404): it may still be printed.
+    let missing = false
+    const probe = await firstValueFrom(
+      this.apiService.getVerse(book.id, chapter, verseStart || 1),
+    ).catch((err) => {
+      if (!verseStart || httpStatus(err) !== 404) throw err
+      missing = true
+      return undefined
+    })
+    // The probe finds a verse by the number it is stored under. Where a
+    // chapter numbers some verses apart (Ester, Ben Sira) that verse prints
+    // another, and the reader opens the printed one: ask the chapter whether
+    // it has it, or "Sir 1,35" would open nothing.
+    if (
+      !missing &&
+      (!verseStart ||
+        probe?.numberLabel === undefined ||
+        printedNumber(probe) === verseStart)
+    ) {
+      return true
+    }
+    // Its own failure: offline or the server's, the verse is not known missing.
+    const { verses = [] } = await firstValueFrom(
+      this.apiService.getChapter(book.id, chapter),
+    )
+    // A number the chapter lacks resolves to itself: it must be a verse's.
+    const key = resolveVerseKey(verses, { number: verseStart ?? 1 })
+    return verses.some(({ number }) => number === key)
+  }
+
+  /** The passages of the typed list after the one `query` opened. */
+  private passagesAfter(query: string): NextPassage[] {
+    const offers = this.suggestPassages(this.passageList || query, [])
+    const opened = offers.findIndex((o) => o.query.trim() === query.trim())
+    if (opened < 0) return []
+    return offers.slice(opened + 1).flatMap(({ query: own, label }) => {
+      const { target } = this.resolvePassage(own)
+      if (!target) return []
+      const { book, chapter } = target
+      return {
+        label: label.replace(/^(Abrir|Escolher o) /, ""),
+        book,
+        chapter,
+        ...(target.verses && { range: { book, verses: target.verses } }),
+        // Which of the two psalms: the search asks.
+        ...(isAmbiguousPsalm(target)
+          ? {
+              commands: ["/search"],
+              extras: { queryParams: { q: own }, info: NEXT_OF_LIST },
+              otherChapter: psalmOfLiturgicalVerse(
+                chapter,
+                target.verseStart ?? 1,
+              )?.psalm,
+            }
+          : {
+              commands: ["/", book.id, chapter],
+              extras: verseExtras(target),
+              // Offline and not saved: the reader says so itself.
+              exists: () =>
+                this.passageExists(target).catch((err) => {
+                  const status = httpStatus(err)
+                  return status !== 404 && status !== 400
+                }),
+            }),
+      }
+    })
   }
 
   /**
@@ -736,6 +972,7 @@ export class SearchComponent {
     // The reader opens whole verses; the label keeps "9a" as typed.
     const verses =
       target.citedVerses ??
+      target.verses ??
       (verseEnd && verseEnd !== verseStart
         ? `${verseStart}-${verseEnd}`
         : verseStart)
@@ -786,7 +1023,7 @@ export class SearchComponent {
   private async psalmsWithVerse(
     target: PassageTarget,
   ): Promise<PassageTarget[]> {
-    const { chapter, verseStart = 1, verseEnd, citedVerses } = target
+    const { chapter, verseStart = 1, verseEnd, verses, citedVerses } = target
     const here = { ...target, pairedPsalm: true }
     const liturgical = psalmOfLiturgicalVerse(chapter, verseStart)
     const psalms = [here]
@@ -795,14 +1032,9 @@ export class SearchComponent {
       psalms.push({
         ...here,
         chapter: psalm,
-        verseStart: verseStart - shift,
-        ...(verseEnd ? { verseEnd: verseEnd - shift } : {}),
+        ...inPsalm({ verseStart, verseEnd, verses }, liturgical),
         ...(citedVerses
-          ? {
-              citedVerses: citedVerses.replace(/\d+/g, (n) =>
-                String(Number(n) - shift),
-              ),
-            }
+          ? { citedVerses: shiftVerses(citedVerses, shift) }
           : {}),
       })
     }
@@ -852,26 +1084,85 @@ export class SearchComponent {
     text: string
     target: PassageTarget | null
     references: BibleReference[]
+    paired: PairedPsalm[]
   } {
-    // "Sl 94 (95), 1-2": with both numbers, a leaflet names one psalm.
-    const pair = parsePsalmPair(query)
-    const pairBook = pair
-      ? this.bookService.findTypedBook(pair.book, { fullName: true })
-      : null
-    const pairedPsalm = !!pair && pairBook?.id === PSALMS_BOOK_ID
-    const text = this.referenceService.asTyped(
-      pair && pairedPsalm && pairBook
-        ? pairedReference(pair, pairBook.abrv)
-        : query,
-      unread,
-    )
+    // "Sl 94 (95), 1-2": with both numbers, a leaflet names one psalm, wherever
+    // in its list: each is read from between its semicolons.
+    const paired: PairedPsalm[] = []
+    // Each segment as it will be read, so that the ones after count the same.
+    const rewritten: string[] = []
+    // Where the last pair stands in it.
+    let since = 0
+    const segments = this.entriesOf(query)
+    const list = segments.filter((segment) => segment.trim()).length > 1
+    for (const [i, segment] of segments.entries()) {
+      const pair = parsePsalmPair(segment)
+      const book = pair
+        ? this.bookService.findTypedBook(pair.book, { fullName: true })
+        : null
+      if (!pair || book?.id !== PSALMS_BOOK_ID) {
+        rewritten.push(segment)
+        continue
+      }
+      // Another reference after only a space or a comma stays apart.
+      const rest = pair.rest.replace(/^[,:.]\s*/, "")
+      const after = this.referenceService.asTyped(rest)
+      const numbered = /^[1-3]\s*\.?\s*[ªº]?\s*\p{L}/u.test(rest)
+      const next =
+        (numbered || /^\p{L}/u.test(rest)) &&
+        this.referenceService
+          .extract(after)
+          .some(
+            (r) =>
+              (!numbered || r.index === 0) &&
+              this.bookService.findTypedBook(r.book, { fullName: true }),
+          )
+      // In a list, words after the pair are a piece of their own, or they are
+      // glued to its number ("Sl 23e 24").
+      const apart = next || (list && /^\p{L}/u.test(rest))
+      // Counted from the pair before, or a long list is parsed again at every
+      // pair. With the pair itself: a lone unknown piece before it is only
+      // dropped when there is another to read.
+      const before = paired.at(-1)
+      const upTo = this.referenceService.asTyped(
+        [
+          ...rewritten.slice(since),
+          ` ${pairedReference({ ...pair, rest: "" }, book.abrv)}`,
+        ]
+          .join(";")
+          .trim(),
+        [],
+      )
+      paired.push({
+        psalm: pair.psalm,
+        verse: pair.verse,
+        own: apart
+          ? segment.slice(0, segment.indexOf(")") + 1).trim()
+          : segment.trim(),
+        at: (before?.at ?? 0) + this.referenceService.extract(upTo).length - 1,
+      })
+      since = rewritten.length
+      const named = apart
+        ? `${pairedReference({ ...pair, rest: "" }, book.abrv)}; ${rest}`
+        : pairedReference(pair, book.abrv)
+      rewritten.push((i ? " " : "") + named)
+    }
+    const unpaired = rewritten.join(";")
+    const text = this.referenceService.asTyped(unpaired, unread)
     const references = this.referenceService.extract(text)
 
     let target: PassageTarget | null = null
     if (references.length > 0) {
       // A well-formed Bible reference jumps straight into the reader instead
       // of going through the broader full-text search results flow.
-      target = this.passageTarget(references[0], pairedPsalm)
+      target = this.passageTarget(references[0], false)
+      // Only a psalm: "Jr 23; Sl 23 (22)" shares the number, not the pair.
+      if (target?.book.id === PSALMS_BOOK_ID) {
+        const { chapter } = target
+        target.pairedPsalm = paired.some(
+          ({ psalm, at }) => at === 0 && psalm === chapter,
+        )
+      }
     } else {
       // The query is a book's name or abbreviation, or an introduction's
       // ("Pentateuco"), though a book comes first: "Joao" is João.
@@ -879,20 +1170,46 @@ export class SearchComponent {
       const book =
         this.bookService.findTypedBook(name) ?? this.bookService.findBook(name)
       if (book && book.id !== "about") {
-        target = { book, chapter: 1, pairedPsalm, bookOnly: true }
+        target = { book, chapter: 1, pairedPsalm: false, bookOnly: true }
       }
     }
 
     // "Sl 115 (116B)" names the second half of this edition's 116.
-    if (
-      target &&
-      pairedPsalm &&
-      pair?.verse &&
-      target.verseStart === undefined
-    ) {
-      target.verseStart = pair.verse
+    const half = target?.pairedPsalm && paired.find(({ at }) => at === 0)?.verse
+    if (target && half && target.verseStart === undefined) {
+      target.verseStart = half
     }
-    return { text, target, references }
+    return { text, target, references, paired }
+  }
+
+  /**
+   * A list's entries: what ";" parts, and what stands before a psalm typed
+   * with both numbers ("Jo 3,1 Sl 98 (97)", "Refrão: Sl 33 (32)"). A label
+   * there is dropped, having no number to be a reference.
+   */
+  private entriesOf(query: string): string[] {
+    const pairStart =
+      /(^|[^\p{L}\d])(?:Livro\s+dos\s+)?\p{L}+\.?\s*\d{1,3}(?:\s*-\s*\d{1,3})?\s*[A-Za-z]?\s*\(\s*\d/giu
+    return this.referenceService
+      .tidyTyped(query)
+      .split(";")
+      .flatMap((segment) => {
+        const cuts = [...segment.matchAll(pairStart)]
+          .map((match) => match.index + match[1].length)
+          .filter((at) => {
+            const pair = parsePsalmPair(segment.slice(at))
+            return (
+              !!pair &&
+              this.bookService.findTypedBook(pair.book, { fullName: true })
+                ?.id === PSALMS_BOOK_ID
+            )
+          })
+        if (!cuts.length) return [segment]
+        const entries = [0, ...cuts].map((at, i) => segment.slice(at, cuts[i]))
+        // Before the first pair: a label, a bullet or "1.", unless numbered.
+        const before = entries[0].replace(/^\s*\d+[.)]/, "")
+        return /\d/.test(before) ? entries : entries.slice(1)
+      })
   }
 
   /** Where a reference opens in the reader; null for a book it doesn't know. */
@@ -944,7 +1261,11 @@ export class SearchComponent {
   get announcement(): string {
     if (this.pendingSearch) return "A procurar…"
     if (this.noSuchPassage) return this.statusMessage
-    return this.unreadNote || (this.referenceTyped ? "" : this.statusMessage)
+    return (
+      this.unreadNote ||
+      this.scopeSaid ||
+      (this.referenceTyped ? "" : this.statusMessage)
+    )
   }
 
   /** Shows the native search field, holding the current query. */
@@ -966,6 +1287,8 @@ export class SearchComponent {
       value: this.books,
       label: filterLabel(this.books, sections),
       sections,
+      // Android's recent searches cover the page's row, and show this one.
+      ...(this.originOffer && { offer: this.originOffer }),
     }
   }
 
@@ -1084,6 +1407,7 @@ export class SearchComponent {
   ): Promise<void> {
     // Nothing typed: nothing to look for, and no "no results for « »".
     if (!query.trim()) return
+    this.scopeSaid = ""
     const generation = ++this.searchGeneration
     const isStale = () => generation !== this.searchGeneration
     const revision = this.inputRevision
@@ -1155,6 +1479,7 @@ export class SearchComponent {
         target.chapter,
         target.verseStart,
         target.verseEnd,
+        target.verses,
       )
       return
     }
@@ -1168,51 +1493,21 @@ export class SearchComponent {
     }
 
     if (target) {
-      const {
-        book: targetBook,
-        chapter: targetChapter,
-        verseStart: targetVerseStart,
-        verseEnd: targetVerseEnd,
-      } = target
+      const { book: targetBook, chapter: targetChapter } = target
       // A standalone introduction has no chapters: nothing to probe, and its
       // only page is /intro.
       const isIntro = !!targetBook.introSlug
       let noSuchPassage = false
       this.opening = true
       try {
-        if (!isIntro) {
-          const probe = await firstValueFrom(
-            this.apiService.getVerse(
-              targetBook.id,
-              targetChapter,
-              targetVerseStart || 1,
-            ),
-          )
-          // The probe finds a verse by the number it is stored under. Where a
-          // chapter numbers some verses apart (Ester, Ben Sira) that verse
-          // prints another, and the reader opens the printed one: ask the
-          // chapter whether it has it, or "Sir 1,35" would open nothing.
-          if (
-            targetVerseStart &&
-            probe?.numberLabel !== undefined &&
-            printedNumber(probe) !== targetVerseStart
-          ) {
-            const chapter = await firstValueFrom(
-              this.apiService.getChapter(targetBook.id, targetChapter),
-            )
-            if (
-              resolveVerseKey(chapter.verses ?? [], {
-                number: targetVerseStart,
-              }) === undefined
-            ) {
-              throw Object.assign(new Error("No such verse"), { status: 404 })
-            }
-          }
+        if (!isIntro && !(await this.passageExists(target))) {
+          throw Object.assign(new Error("No such verse"), { status: 404 })
         }
         if (isStale()) return
         // Edited meanwhile: not opened over the newer text.
         const wanted = revision === this.inputRevision
-        if (wanted) this.keepWayBack(this.passageList)
+        const wayBack =
+          wanted && this.keepWayBack(this.passageList, this.fieldText)
         const navigated =
           wanted &&
           (await this.router.navigate(
@@ -1221,15 +1516,20 @@ export class SearchComponent {
               targetBook.id,
               isIntro ? BookService.INTRO_URL_SEGMENT : targetChapter,
             ],
-            targetVerseStart !== undefined
-              ? {
-                  queryParams: {
-                    verseStart: targetVerseStart,
-                    ...(targetVerseEnd ? { verseEnd: targetVerseEnd } : {}),
-                  },
-                }
-              : {},
+            verseExtras(target),
           ))
+        if (navigated && !wayBack) {
+          // Reading on gets to the rest of a range, not to the next of a list.
+          const next = this.passagesAfter(query)
+          if (next.length) this.toast.showNext(target, next)
+          else {
+            this.toast.showContinuation(
+              target.book,
+              target.chapter,
+              target.verses,
+            )
+          }
+        }
         if (navigated || isStale()) return
       } catch (err) {
         if (isStale()) return
@@ -1340,8 +1640,10 @@ export class SearchComponent {
   }
 
   /** Narrows or widens the words searched: the list is found again. */
-  setBooks(books: string): void {
+  setBooks(books: string): boolean {
+    const before = this.books
     this.books = filterValue(chosenBooks(books))
+    if (this.books !== before) this.scopeSaid = ""
     this.syncNativeChrome(this.chromeQuery)
     // Back to the filter searched with, the pause may have nothing to search.
     if (this.pendingSearch) {
@@ -1357,12 +1659,14 @@ export class SearchComponent {
       // The filter has no bearing on which psalm is meant.
       !!this.psalmChoice
     const stale = this.books !== this.searchedBooks
-    if (stale && this.hasSearched && this.searchTerm && !busy) {
+    const searches = stale && this.hasSearched && !!this.searchTerm && !busy
+    if (searches) {
       // As words: they may read as a passage now that the books have loaded.
       void this.onSearchSubmit(this.searchTerm, { typed: true, words: true })
     }
     // The native field and menu mark nothing for checking (zoneless).
     this.cdr.markForCheck()
+    return searches
   }
 
   private takeServerResults(results: VersePage): void {
@@ -1461,6 +1765,14 @@ export class SearchComponent {
     }
     this.noSuchPassage = true
     this.statusMessage = NO_SUCH_PASSAGE
+    // Reloaded, the page found the search before this one again.
+    if (this.urlQuery === this.fieldText) return
+    const before = this.urlBeforeNotice ?? {
+      query: this.urlQuery,
+      books: this.urlBooks,
+    }
+    this.keepQueryInUrl(this.fieldText, this.books)
+    this.urlBeforeNotice = before
   }
 
   private abandonSearch(): void {
@@ -1602,6 +1914,7 @@ export class SearchComponent {
     psalm: number,
     verseStart: number | undefined,
     verseEnd: number | undefined,
+    verses: string | undefined,
   ): void {
     const liturgical = psalmFromLiturgical(psalm)
     if (!liturgical) return
@@ -1612,14 +1925,12 @@ export class SearchComponent {
     const option = (
       number: number,
       note: string,
-      verse: number | undefined,
-      shift = 0,
+      { verseStart: from = 1, verseEnd: to, verses: named }: CitedVerses,
     ) => ({
       psalm: number,
-      ...(verse !== undefined && (verse - shift > 1 || verseEnd)
-        ? { verseStart: verse - shift }
-        : {}),
-      ...(verseEnd ? { verseEnd: verseEnd - shift } : {}),
+      ...(from > 1 || to || named ? { verseStart: from } : {}),
+      ...(to ? { verseEnd: to } : {}),
+      ...(named ? { verses: named } : {}),
       label: passageLabel(psalms, number),
       note,
       title:
@@ -1633,12 +1944,13 @@ export class SearchComponent {
     this.searchedBooks = picked
     this.syncNativeChrome(this.chromeQuery)
     this.psalmChoice = [
-      option(psalm, "nesta Bíblia", verseStart),
+      option(psalm, "nesta Bíblia", { verseStart, verseEnd, verses }),
       option(
         cited?.psalm ?? liturgical.psalm,
         "como na Missa",
-        verseStart ?? liturgical.verse,
-        cited?.shift,
+        cited
+          ? inPsalm({ verseStart, verseEnd, verses }, cited)
+          : { verseStart: liturgical.verse },
       ),
     ]
     this.searchTerm = query
@@ -1648,6 +1960,7 @@ export class SearchComponent {
     this.hasSearched = true
     this.statusMessage = "Qual salmo procura?"
     this.syncNativeChrome()
+    this.keepQueryInUrl(this.passageList || query)
     this.cdr.detectChanges()
 
     const choice = this.psalmChoice
@@ -1696,6 +2009,62 @@ export class SearchComponent {
     )
   }
 
+  /**
+   * One tap to the book being read as search was opened, or back from any
+   * filter to the whole Bible. None over a search that found nothing.
+   */
+  get bookOffer(): SearchFilter["offer"] | null {
+    const foundNothing =
+      this.hasSearched &&
+      !this.isLoading &&
+      !this.searching &&
+      !this.pendingSearch &&
+      !this.psalmChoice &&
+      !this.searchFailed &&
+      !this.nothingStored &&
+      this.searchResults.length === 0
+    return foundNothing ? null : this.originOffer
+  }
+
+  private get originOffer(): SearchFilter["offer"] | null {
+    if (!this.cameFrom || !this.booksLoaded()) return null
+    const [segment, intro] = decodeURIComponent(this.cameFrom).split("/")
+    // The reader takes other names too (/sal/23); "joao/intro" is another book.
+    const book =
+      this.bookService.findBookByUrlAbrv(segment) ??
+      (intro ? undefined : this.bookService.findUrlBook(segment, 1))
+    // A book of the canon only, not the About page or an introduction.
+    if (!book || !filterValue([book.id])) return null
+    if (this.books) return { value: "", label: "Procurar em toda a Bíblia" }
+    // "1 Tessalonicenses" never breaks after its number.
+    const name = book.shortName.replace(/^(\d) /, "$1\u00a0")
+    return { value: book.id, label: `Procurar só em ${name}` }
+  }
+
+  /** Whether the results' list is what the page shows. */
+  get listShown(): boolean {
+    return (
+      !this.noSuchPassage &&
+      (this.hasSearched || this.pendingSearch) &&
+      !this.psalmChoice &&
+      !this.searchFailed &&
+      !this.nothingStored &&
+      // A reference being typed hides the list; the offer stays outside it.
+      !this.referenceTyped &&
+      this.searchResults.length > 0
+    )
+  }
+
+  takeOffer(books: string): void {
+    const searches = this.setBooks(books)
+    // With no search to say it, the new scope is said.
+    if (!searches) {
+      this.scopeSaid = this.books
+        ? `A procurar só em ${this.filter.label}`
+        : "A procurar em toda a Bíblia"
+    }
+  }
+
   bookName(bookId: string): string {
     return (
       (this.booksLoaded() && this.findBookById(bookId)?.shortName) || bookId
@@ -1719,8 +2088,11 @@ export class SearchComponent {
     chapter: number,
     verseStart?: string | number,
     verseEnd?: number,
+    verses?: string,
   ): string {
-    const end = verseStart && verseEnd ? `&verseEnd=${verseEnd}` : ""
+    const end =
+      (verseEnd ? `&verseEnd=${verseEnd}` : "") +
+      (verses ? `&verses=${verses}` : "")
     const query = verseStart ? `?verseStart=${verseStart}${end}` : ""
     return `/${this.passagePath(bookId, chapter).join("/")}${query}`
   }
@@ -1746,12 +2118,31 @@ export class SearchComponent {
    * the results on screen. The iPhone and iPad have no Back in the reader, so
    * they get a button for it.
    */
-  private keepWayBack(list: string): void {
-    if (list) this.keepQueryInUrl(list, this.books)
+  private keepWayBack(list: string, typed = ""): boolean {
+    if (list) {
+      this.keepQueryInUrl(list, this.books)
+      this.memory.list = list
+      this.memory.listBooks = this.books
+    }
+    // «Is», searched at a pause on the way to «Is 8,23», is no search to go
+    // back to.
+    const term = this.searchTerm.trim()
+    // Words with a reference typed after them were searched for themselves.
+    const [reference] = this.referenceService.extract(
+      this.referenceService.asTyped(typed),
+    )
+    const onTheWay =
+      typed !== term && typed.startsWith(term) && !reference?.index
     const query =
       list ||
-      (this.searchResults.length && !this.psalmChoice ? this.searchTerm : "")
-    if (query && this.nativeChrome.ios) this.toast.showReturnToSearch(query)
+      (this.searchResults.length && !this.psalmChoice && !onTheWay
+        ? this.searchTerm
+        : "")
+    // The way back returns to these words, which may not have answered yet.
+    if (query) this.memory.origin = { term: query, from: this.cameFrom }
+    const shown = !!query && this.nativeChrome.ios
+    if (shown) this.toast.showReturnToSearch(query)
+    return shown
   }
 
   /**
@@ -1764,17 +2155,30 @@ export class SearchComponent {
     chapter: number,
     verseStart?: string | number,
     verseEnd?: number,
+    verses?: string,
   ): void {
     if (leftToTheBrowser(event)) return
     event.preventDefault()
     // A psalm chosen for a typed list, or a word search's own result.
-    this.keepWayBack(this.psalmChoice ? this.passageList : "")
-    void this.router.navigate(
+    const list = this.psalmChoice ? this.passageList : ""
+    const wayBack = this.keepWayBack(list)
+    const next = list && !wayBack ? this.passagesAfter(this.fieldText) : []
+    const opening = this.router.navigate(
       ["/", ...this.passagePath(bookId, chapter)],
       verseStart
-        ? { queryParams: { verseStart, ...(verseEnd ? { verseEnd } : {}) } }
+        ? {
+            queryParams: {
+              verseStart,
+              ...(verseEnd ? { verseEnd } : {}),
+              ...(verses ? { verses } : {}),
+            },
+          }
         : {},
     )
+    if (!next.length) return
+    void opening.then((opened) => {
+      if (opened) this.toast.showNext({ book: { id: bookId }, chapter }, next)
+    })
   }
 }
 
@@ -1789,6 +2193,55 @@ function citedVerses(verses?: VerseReference[]): string | undefined {
   return verse.start === verse.end
     ? `${start}${endPart}`
     : `${start}-${verse.end}${endPart}`
+}
+
+type CitedVerses = Pick<PassageTarget, "verseStart" | "verseEnd" | "verses">
+
+/** The verses of a passage, as the reader's address has them. */
+function verseExtras({ verseStart, verseEnd, verses }: CitedVerses) {
+  return verseStart === undefined
+    ? {}
+    : {
+        queryParams: {
+          verseStart,
+          ...(verseEnd ? { verseEnd } : {}),
+          ...(verses ? { verses } : {}),
+        },
+      }
+}
+
+/** Verses the liturgy cites, by the numbers of this edition's `psalm`. */
+function inPsalm(
+  { verseStart = 1, verseEnd, verses }: CitedVerses,
+  { psalm, shift }: { psalm: number; shift: number },
+): CitedVerses {
+  const into = /-(\d+),(\d+)$/.exec(verses ?? "")
+  if (into) {
+    // "113,20-114,3" ends in a psalm numbered the liturgy's way too: 116,3.
+    const [endChapter, endVerse] = into.slice(1).map(Number)
+    const end = psalmOfLiturgicalVerse(endChapter, endVerse)
+    return {
+      verseEnd: undefined,
+      verses: undefined,
+      ...getVerseQueryParams(undefined, {
+        type: "crossChapterRange",
+        startChapter: psalm,
+        startVerse: verseStart - shift,
+        endChapter: end?.psalm ?? endChapter,
+        endVerse: endVerse - (end?.shift ?? 0),
+      }),
+    }
+  }
+  return {
+    verseStart: verseStart - shift,
+    verseEnd: verseEnd && verseEnd - shift,
+    verses: verses && shiftVerses(verses, shift),
+  }
+}
+
+/** A psalm's verses as another numbering has them. */
+function shiftVerses(verses: string, shift: number): string {
+  return verses.replace(/\d+/g, (n) => String(Number(n) - shift))
 }
 
 /** A psalm number that names one psalm here and another in the liturgy. */

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Aa" in OpenDyslexic, from its font file: what the choice looks like. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="31dp"
+    android:height="24dp"
+    android:viewportWidth="1240"
+    android:viewportHeight="960">
+    <path
+        android:fillColor="@android:color/black"
+        android:pathData="M12 801H126L158 698H438L462 801H582L338 160H257ZM183 599 296 264 412 599ZM1009 811C1070 811 1124 787 1153 738V800H1228L1185 388H1131L1133 431C1106 388 1064 371 1005 379C962 385 874 409 847 565C818 725 891 811 1009 811ZM1000 696C911 696 893 651 902 584C917 480 978 443 1021 443C1071 443 1127 460 1127 575C1127 612 1122 696 1000 696Z" />
+</vector>

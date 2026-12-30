@@ -1,7 +1,11 @@
 import { DOCUMENT } from "@angular/common"
-import { Injectable, inject } from "@angular/core"
+import { computed, Injectable, inject } from "@angular/core"
+import { toSignal } from "@angular/core/rxjs-interop"
+import { isIndexBookmark } from "../pastoral-index-bookmarks"
 import { AnalyticsService } from "./analytics.service"
 import { BookService } from "./book.service"
+import { BookmarkService } from "./bookmark.service"
+import { isRibbonColor } from "./bookmark-ribbons.service"
 import {
   type Citation,
   MARK_COLORS,
@@ -29,21 +33,34 @@ interface BackupFile {
   version: typeof BACKUP_VERSION
   saved: string
   marks: Mark[]
+  /** Absent in older copies; older apps pass over it. */
+  bookmarks?: Bookmark[]
 }
 
 /**
- * «Guardar uma cópia» and «Restaurar»: the notes and highlights as a file
+ * «Guardar uma cópia» and «Restaurar»: the notes, highlights and ribbons as a file
  * the reader keeps (Files, Drive, an e-mail to themselves), and back.
  * Restoring adds (MarksService.restore): nothing here is lost to a copy.
  */
 @Injectable({ providedIn: "root" })
 export class NotesBackupService {
   private readonly marks = inject(MarksService)
+  private readonly bookmarks = inject(BookmarkService)
   private readonly books = inject(BookService)
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly toast = inject(ToastService)
   private readonly document = inject(DOCUMENT)
   private readonly analytics = inject(AnalyticsService)
+
+  private readonly ribbons = toSignal(this.bookmarks.bookmarks$, {
+    initialValue: [] as Bookmark[],
+  })
+  /** Whether a copy would have anything in it: a note, a highlight or a ribbon. */
+  readonly canSave = computed(
+    () =>
+      this.ribbons().length > 0 ||
+      this.marks.all().some((mark) => mark.color || mark.note),
+  )
 
   /** The file's name, by the day: "biblia-notas-2026-12-15.json". */
   fileName(now = new Date()): string {
@@ -57,12 +74,14 @@ export class NotesBackupService {
       version: BACKUP_VERSION,
       saved: now.toISOString(),
       marks: [...this.marks.all()],
+      bookmarks: [...this.bookmarks.all()],
     }
     return JSON.stringify(file)
   }
 
   /** «Guardar uma cópia»: the share sheet in the apps, a download here. */
   async save(): Promise<void> {
+    await this.bookmarks.initialized
     const name = this.fileName()
     const text = this.serialize()
     if (this.nativeChrome.enabled) {
@@ -137,26 +156,73 @@ export class NotesBackupService {
       this.toast.show(NOT_A_COPY)
       return
     }
+    const file = JSON.parse(text) as { marks: unknown[]; bookmarks?: unknown }
+    const ribbons = this.ribbonsIn(file.bookmarks)
+    // Ribbons that didn't check out (an older colour, a clock far ahead).
+    let unread = Array.isArray(file.bookmarks)
+      ? file.bookmarks.length - ribbons.length
+      : 0
     // Every one left out (a newer app's, a clock far ahead): not «já tinha».
-    if (
-      !marks.length &&
-      (JSON.parse(text) as { marks: unknown[] }).marks.length
-    ) {
+    if (!marks.length && !ribbons.length && (file.marks.length || unread)) {
       this.toast.show("Não foi possível restaurar a cópia")
       return
     }
     try {
-      const changed = await this.marks.restore(marks)
+      // Left out as they didn't check out: said, not lost without a word.
+      const tooLong = new Set<string>()
+      const changed = await this.marks.restore(marks, tooLong)
+      const unreadNotes = file.marks.length - marks.length + tooLong.size
+      let added = 0
+      let skipped = 0
+      if (ribbons.length) {
+        try {
+          ;({ added, skipped } = await this.bookmarks.restore(ribbons))
+        } catch (error) {
+          // The notes are in already: said, with the ribbons as not.
+          console.error("Failed to restore the ribbons:", error)
+          unread += ribbons.length
+        }
+      }
+      const back = [
+        changed && `${changed} ${changed === 1 ? "versículo" : "versículos"}`,
+        added && `${added} ${added === 1 ? "marcador" : "marcadores"}`,
+      ].filter(Boolean)
       void this.analytics.track("notes_backup", { action: "restore" })
+      const said = [
+        back.length && `Cópia restaurada: ${back.join(" e ")}`,
+        skipped &&
+          `${skipped} ${skipped === 1 ? "marcador ficou" : "marcadores ficaram"} de fora: a cor ou o capítulo já estava em uso`,
+        unreadNotes &&
+          `${unreadNotes} ${unreadNotes === 1 ? "versículo não pôde ser restaurado" : "versículos não puderam ser restaurados"}`,
+        unread &&
+          `${unread} ${unread === 1 ? "marcador não pôde ser restaurado" : "marcadores não puderam ser restaurados"}`,
+      ].filter(Boolean)
       this.toast.show(
-        changed
-          ? `Cópia restaurada: ${changed} ${changed === 1 ? "versículo" : "versículos"}`
-          : "Nada a restaurar: já tinha tudo desta cópia",
+        said.join(". ") ||
+          "Nada a restaurar: o que está aqui é igual ou mais recente",
       )
     } catch (error) {
       console.error("Failed to restore the copy:", error)
       this.toast.show("Não foi possível restaurar a cópia")
     }
+  }
+
+  /** The ribbons in a copy, checked as its marks are; an older one has none. */
+  private ribbonsIn(raw: unknown): Bookmark[] {
+    if (!Array.isArray(raw)) return []
+    const books = new Map(this.books.getBooks().map((b) => [b.id, b]))
+    return raw.flatMap((v: unknown) => {
+      if (!isObject(v)) return []
+      const { bookId, chapter, color, timestamp } = v
+      return typeof bookId === "string" &&
+        (books.has(bookId) || isIndexBookmark(bookId)) &&
+        whole(chapter, books.get(bookId)?.chapterCount ?? 200) &&
+        typeof color === "string" &&
+        isRibbonColor(color) &&
+        time(timestamp)
+        ? [{ bookId, chapter, color, timestamp }]
+        : []
+    })
   }
 
   /**

@@ -15,7 +15,7 @@ import { LAYOUT_SETTLE_MS } from "../../services/bible-reader-animation.service"
  * How often the place is noted while the text scrolls. In the longest chapter
  * a slow phone takes some 10 ms over it: often enough to drop frames at 100.
  */
-const NOTE_MS = 300
+export const NOTE_MS = 300
 
 /** The character that opens the top line, and how far that line is from the view's top. */
 interface Place {
@@ -29,12 +29,18 @@ interface Place {
  * out anew: a folding phone, a rotation, Split View, a resized window. The
  * browser keeps the scroll distance, which is other text at another width, and
  * WebKit has no scroll anchoring. Goes on the text; its scroller is whatever
- * scrolls around it. Page view keeps its own place (PagedNavigationDirective).
+ * scrolls around it, or the page itself (`pageScrolls`). Page view keeps its own
+ * place (PagedNavigationDirective).
  */
 @Directive({ selector: "[appKeepPlace]" })
 export class KeepPlaceDirective implements OnDestroy {
   /** False in page view. */
   readonly enabled = input(true, { alias: "appKeepPlace" })
+  /**
+   * The page is what scrolls. Asked for: elsewhere it only moves on its own,
+   * under a keyboard. What covers its top is the text's scroll margin.
+   */
+  readonly pageScrolls = input(false)
   /**
    * Before the page scrolls with no reader scrolling it: moved here, or by the
    * browser as it keeps its own anchor through a pinch.
@@ -128,7 +134,11 @@ export class KeepPlaceDirective implements OnDestroy {
     }
   }
 
-  private onScroll({ target }: Event): void {
+  private onScroll(event: Event): void {
+    const target =
+      this.pageScrolls() && event.target === document
+        ? document.scrollingElement
+        : event.target
     if (!(target instanceof Element) || target === this.host) return
     if (!target.contains(this.host)) return
     this.scroller = target
@@ -202,7 +212,9 @@ export class KeepPlaceDirective implements OnDestroy {
     this.notedAt = this.scrolledTo = scroller.scrollTop
     this.notedHeight = scroller.scrollHeight
     this.place =
-      scroller.scrollTop <= 1 ? "top" : lineBelow(this.host, viewTop(scroller))
+      scroller.scrollTop <= 1
+        ? "top"
+        : lineBelow(this.host, this.viewTop(scroller))
   }
 
   private apply(): void {
@@ -225,7 +237,7 @@ export class KeepPlaceDirective implements OnDestroy {
       const top = place.top - since
       this.moveTo(
         scroller,
-        scroller.scrollTop + line.top - viewTop(scroller) - top,
+        scroller.scrollTop + line.top - this.viewTop(scroller) - top,
       )
       this.place = { ...place, top }
     }
@@ -234,16 +246,22 @@ export class KeepPlaceDirective implements OnDestroy {
     this.autoScroll.resync()
   }
 
+  /** Where the visible text starts: under the bars. */
+  private viewTop(scroller: Element): number {
+    // The page's own box moves as it scrolls.
+    const [box, cover] = this.pageScrolls()
+      ? [0, getComputedStyle(this.host).scrollMarginTop]
+      : [
+          scroller.getBoundingClientRect().top,
+          getComputedStyle(scroller).scrollPaddingTop,
+        ]
+    return box + (Number.parseFloat(cover) || 0)
+  }
+
   private moveTo(scroller: Element, top: number): void {
     if (Math.abs(scroller.scrollTop - top) >= 1) this.moves.emit()
     scroller.scrollTop = top
   }
-}
-
-/** Where the visible text starts: under the bars, the scroll padding. */
-function viewTop(scroller: Element): number {
-  const padding = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop)
-  return scroller.getBoundingClientRect().top + (padding || 0)
 }
 
 /** A line is in view while its middle is. */
@@ -269,6 +287,8 @@ function lineBelow(root: Node, y: number): Place | undefined {
       if (!Array.from(range.getClientRects()).some((r) => isBelow(r, y))) {
         continue
       }
+      // A closed panel keeps its lines, hidden, under the rows that follow.
+      if (getComputedStyle(node).visibility === "hidden") continue
       const place = lineBelow(node, y)
       if (place) return place
     }

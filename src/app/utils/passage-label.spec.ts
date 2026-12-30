@@ -42,6 +42,18 @@ describe("passage labels", () => {
     )
     expect(sharedPassage(luke, 5, "?verseStart=3")).toBe("Lucas 5,3")
     expect(sharedPassage(luke, 5, "?verseStart=3&verseEnd=3")).toBe("Lucas 5,3")
+    expect(
+      sharedPassage(luke, 5, "?verseStart=3&verseEnd=9&verses=3-5.9"),
+    ).toBe("Lucas 5,3-5.9")
+    expect(sharedPassage(luke, 5, "?verseStart=30&verses=30-6,2")).toBe(
+      "Lucas 5,30-6,2",
+    )
+    // The reader opens no verse without a start.
+    expect(sharedPassage(luke, 5, "?verses=3-5.9")).toBe("Lucas 5")
+    // An address anyone can write is not said as it comes.
+    expect(sharedPassage(luke, 5, "?verseStart=3&verses=olá")).toBe("Lucas 5,3")
+    // A list the reader would mark nothing of.
+    expect(sharedPassage(luke, 5, "?verseStart=9&verses=3.5")).toBe("Lucas 5,9")
     expect(sharedPassage(luke, 5, "")).toBe("Lucas 5")
     // An addition's letter is not printed.
     expect(sharedPassage(luke, 5, "?verseStart=A2&verseEnd=4")).toBe(

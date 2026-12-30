@@ -393,7 +393,12 @@ export class StudyPanelComponent implements OnChanges {
       .reduce((total, group) => total + group.entries.length, 0)
     return [
       `Versículo ${verse.numberLabel || verse.number}`,
-      references === 1 ? "1 referência" : `${references} referências`,
+      // Of the headings' only: its footnotes may cite passages all the same.
+      references === 0
+        ? "sem referências cruzadas"
+        : references === 1
+          ? "1 referência"
+          : `${references} referências`,
     ].join(" · ")
   }
 

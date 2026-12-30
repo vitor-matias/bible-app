@@ -44,7 +44,9 @@
    lines, if it wraps, are set ragged. Not beside the chapter number: an
    inline-block is as wide as the column allows, not what the number leaves,
    and a long heading would drop below it. */
-.section:not(.center):not(.besideChapterNumber) > [data-section-heading] {
+.section:not(.center):not(.besideChapterNumber) [data-section-heading],
+/* At the largest sizes it drops below the number, or «pastor» broke beside it. */
+:host-context(.large-text) .section:not(.center) [data-section-heading] {
   display: inline-block;
   text-align: start;
 }

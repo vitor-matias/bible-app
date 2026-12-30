@@ -10,8 +10,10 @@ import {
   inject,
   viewChild,
 } from "@angular/core"
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop"
 import { MatButtonModule } from "@angular/material/button"
 import { MatIconModule } from "@angular/material/icon"
+import { fromEvent, merge } from "rxjs"
 import { AnalyticsService } from "../../services/analytics.service"
 import { MARK_COLORS } from "../../services/marks.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
@@ -53,6 +55,28 @@ export class VerseSelectionBarComponent {
   private origin?: HTMLElement
 
   constructor() {
+    // Capture: the text scrolls in a box of its own, and scrolls don't bubble.
+    fromEvent(this.document, "scroll", { capture: true, passive: true })
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        // Not while a resize is being put right: its own scrolls come first.
+        if (this.resized === undefined) this.noteView()
+      })
+    // The reader moving on as a resize is put right wins over it.
+    merge(
+      ...["wheel", "pointerdown", "keydown"].map((type) =>
+        fromEvent(this.document, type, { capture: true, passive: true }),
+      ),
+    )
+      .pipe(takeUntilDestroyed())
+      .subscribe((event) => {
+        // Ctrl with the wheel zooms: that is the resize itself.
+        if (event.type === "wheel" && (event as WheelEvent).ctrlKey) return
+        if (this.resized === undefined) return
+        clearTimeout(this.resized)
+        this.resized = undefined
+        this.noteView()
+      })
     // The offsets that clear the bar (src/styles.css) read its height from
     // --selection-bar-height, whose CSS values are for the bar across the
     // page: in study mode's narrow column it wraps to more rows. Those values
@@ -82,6 +106,15 @@ export class VerseSelectionBarComponent {
       const verses = this.selection.verses()
       if (verses.length) {
         this.lastChosen = verses.at(-1)
+        const tapped = this.selection.tapped()
+        afterNextRender(
+          () => {
+            if (tapped && verses.includes(tapped)) this.uncover(tapped)
+            // Chosen with no tap (a study note), nothing else would look.
+            this.noteView()
+          },
+          { injector: this.injector },
+        )
         return
       }
       const was = this.lastChosen
@@ -136,6 +169,61 @@ export class VerseSelectionBarComponent {
     this.selection.cancel()
   }
 
+  private resized?: ReturnType<typeof setTimeout>
+  /** Whether the verse chosen was on screen: one scrolled away from stays so. */
+  private inView = false
+
+  private noteView(): void {
+    const [verse] = this.selection.verses()
+    const element =
+      verse &&
+      this.document.querySelector<HTMLElement>(`verse[id="${verse.number}"]`)
+    const rect = element?.getBoundingClientRect()
+    const scroller = element?.closest<HTMLElement>(
+      ".mat-drawer-content, .study-pane",
+    )
+    this.inView =
+      !!rect &&
+      rect.bottom >
+        Math.max(
+          scroller?.getBoundingClientRect().top ?? 0,
+          this.native ? this.inset("top") : 0,
+        ) &&
+      rect.top < (this.document.defaultView?.innerHeight ?? 0)
+  }
+
+  /** A rotation or a fold lays the text out anew: the verse chosen stays on screen. */
+  @HostListener("window:resize")
+  onResize(): void {
+    clearTimeout(this.resized)
+    // After the reader has put its own place back.
+    this.resized = setTimeout(() => {
+      this.resized = undefined
+      const [verse] = this.selection.verses()
+      if (verse && this.inView) this.reveal(verse)
+    }, 300)
+  }
+
+  private reveal(verse: Verse): void {
+    const element = this.document.querySelector<HTMLElement>(
+      `verse[id="${verse.number}"]`,
+    )
+    const scroller = element?.closest<HTMLElement>(
+      ".mat-drawer-content, .study-pane",
+    )
+    if (!element || !scroller) return
+    const { top, bottom } = element.getBoundingClientRect()
+    const ceiling = Math.max(
+      scroller.getBoundingClientRect().top,
+      this.native ? this.inset("top") : 0,
+    )
+    const floor = this.document.defaultView?.innerHeight ?? 0
+    if (bottom <= ceiling || top >= floor) {
+      scroller.scrollBy({ top: top - ceiling - 8 })
+    }
+    this.uncover(verse)
+  }
+
   @HostListener("document:copy", ["$event"])
   onCopy(event: ClipboardEvent): void {
     if (this.native || !this.selection.count() || !event.clipboardData) return
@@ -165,6 +253,50 @@ export class VerseSelectionBarComponent {
     if (!number) return
     event.preventDefault()
     number.focus()
+  }
+
+  /**
+   * The bar comes up over the verse just tapped near the foot of the screen:
+   * the text goes up past it, as far as the verse's start allows.
+   */
+  private uncover(verse: Verse): void {
+    const bar = this.native
+      ? this.nativeBar()
+      : this.bar()?.nativeElement.getBoundingClientRect()
+    const element = this.document.querySelector<HTMLElement>(
+      `verse[id="${verse.number}"]`,
+    )
+    const scroller = element?.closest<HTMLElement>(
+      ".mat-drawer-content, .study-pane",
+    )
+    if (!bar || !element || !scroller) return
+    const { top, bottom } = element.getBoundingClientRect()
+    // Below the screen: chosen from elsewhere, not covered.
+    if (top >= bar.bottom) return
+    // The apps' top bar lies over the scroller.
+    const ceiling = Math.max(
+      scroller.getBoundingClientRect().top,
+      this.native ? this.inset("top") : 0,
+    )
+    const room = top - ceiling - 8
+    const covered = Math.min(bottom - bar.top + 8, room)
+    if (covered > 0) scroller.scrollBy({ top: covered })
+  }
+
+  /** The apps' bar is the shell's: it covers the bottom inset. */
+  private nativeBar(): { top: number; bottom: number } | undefined {
+    const view = this.document.defaultView
+    if (!view) return
+    const bottom = view.innerHeight
+    return { top: bottom - this.inset("bottom"), bottom }
+  }
+
+  /** What the shell's bars cover (NativeChromeService.applyInsets). */
+  private inset(side: "top" | "bottom"): number {
+    const value = this.document.documentElement.style.getPropertyValue(
+      `--native-chrome-${side}`,
+    )
+    return Number.parseFloat(value) || 0
   }
 
   private numberOf(verse: Verse): HTMLElement | null {

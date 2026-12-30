@@ -71,10 +71,22 @@ export type NativeChromeAction =
   | { id: "bookmarks-closed" }
   /** «As minhas notas»: a row's key, «Guardar uma cópia», a file picked for «Restaurar», the sheet closed. */
   | { id: "notes-open"; key: string }
+  /** A row's long-press menu. «Editar nota» closes the sheet; the others leave it open. */
+  | {
+      id:
+        | "notes-copy"
+        | "notes-share"
+        | "notes-edit"
+        | "notes-delete"
+        | "notes-unmark"
+      key: string
+    }
   | { id: "notes-save-copy" }
   /** The text of the file picked; null when it was too big (BACKUP_MAX_BYTES) or couldn't be read. */
   | { id: "notes-restore"; text: string | null }
   | { id: "notes-closed" }
+  /** The ✕ of a button toast: `seq` is the one it was shown with. */
+  | { id: "toast-closed"; seq?: number }
   | { id: "footnote-link"; index: number }
   /** The note sheet's text, as it changes and when it closes; its delete. */
   | { id: "note-input" | "note-closed"; text: string }
@@ -172,6 +184,8 @@ export interface SearchFilter {
   /** What is chosen, in a few words: "Toda a Bíblia", "4 livros". */
   label: string
   sections: { title: string; options: { value: string; label: string }[] }[]
+  /** One tap from the book search was opened from, sent as its value. */
+  offer?: { value: string; label: string }
 }
 
 /** A plain page's bars (e.g. the book index): Back, its title and search. */
@@ -367,6 +381,8 @@ export interface NoteSheetState {
    * with footnotes; absent from the footnote marker (footnotes first).
    */
   noteFirst?: boolean
+  /** The verse's words, shown over the field: the sheet covers the text. */
+  quote?: string
 }
 
 /** A verse's footnotes as the note sheet shows them: those of FootnotesSheetState. */
@@ -391,11 +407,21 @@ export interface NativeToastOptions {
   /** An SF Symbol before the button's label. */
   symbol?: string
   /**
+   * What was done, for an undo («Nota apagada»): the Android app shows it
+   * with a «Desfazer» button of its own, the rest of the toast being none, as
+   * a tap meant for the text under it undid the change.
+   */
+  undone?: string
+  /**
    * The way back to where the reader was ("Voltar para …"): in the Android
    * app it also goes once they have read on a screen's height, as a snackbar
    * would stay over a line of the text otherwise.
    */
   returnToPage?: boolean
+  /** The way back went by itself, the reader reading on (Android). */
+  onReadOn?: () => void
+  /** The reader closed it with its ✕. */
+  onClose?: () => void
 }
 
 export interface SheetPresented {
@@ -473,6 +499,8 @@ export interface NativeChromePlugin {
     message: string
     button?: boolean
     symbol?: string
+    undone?: string
+    seq?: number
   }): Promise<void>
   /** Takes the toast down, if one is showing. */
   hideToast(): Promise<void>

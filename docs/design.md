@@ -102,7 +102,8 @@ heaviest thing on the page; play has the `--accent` fill.
   room, and wider they stand outside its column, clear of the verse numbers that hang there.
 - On a phone they stay hidden while the reader scrolls down, and return on a scroll up, at
   the chapter's end, or on focus (`arrow-scroll.ts`).
-- They stand above the selection bar, the auto-scroll controls and the copyright notice, and
+- On a phone they give way to the selection bar, and return once the verses are let go.
+- They stand above the selection bar (wider screens), the auto-scroll controls and the copyright notice, and
   toasts stand above them. A new thing at the foot of the page needs an offset beside those.
 
 ### Chosen or current item
@@ -110,6 +111,10 @@ heaviest thing on the page; play has the `--accent` fill.
 The current book, chapter or letter, and the option in use: `--accent` fill, `--on-accent`
 text, 1px `--accent-ring` inside. Add the selector to the website's list in `styles.css`
 rather than styling it in the component.
+
+### Scrollbars
+
+A `--control-border` thumb with no track, set once on `html`; thin in bottom sheets.
 
 ### Lists
 

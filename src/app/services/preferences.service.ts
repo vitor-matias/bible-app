@@ -216,7 +216,7 @@ export class PreferencesService {
     this.write(this.KEYS.CHAPTER_NUMBER, chapter.toString())
   }
 
-  /** The verse being read in the last chapter, by its element's id; null at its top. */
+  /** The verse (or introduction's paragraph) being read in the last chapter, by its element's id; null at its top. */
   getLastVerse(): number | null {
     const stored = this.read(this.KEYS.VERSE)
     const parsed = stored ? Number.parseInt(stored, 10) : null
