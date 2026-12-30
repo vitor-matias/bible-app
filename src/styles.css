@@ -1776,8 +1776,8 @@ body .mat-mdc-form-field {
 }
 
 /* The iOS app has no accent colour (ChromeViewController.selectionFill): the
-   web controls it still shows follow the same rule. Main buttons are the
-   brand's cream (brown in the dark theme) with a ring, focus marks the text colour, highlights a neutral tint.
+   web controls it still shows follow the same rule. Main buttons are the text
+   colour inverted, focus marks the text colour, highlights a neutral tint.
    Redeclared here, not through --cap-brown: :root resolves these once. The
    Android app's Material bars are the website's brown, so it keeps the brown. */
 .platform-ios.native-chrome {
@@ -1810,8 +1810,16 @@ body .mat-mdc-form-field {
   --mat-snack-bar-button-color: var(--background-color);
 }
 
-.platform-ios.native-chrome bible-reader [mat-flat-button]:not(:disabled) {
-  box-shadow: inset 0 0 0 1px var(--accent-ring);
+/* The same values as ChromeViewController.selectionFill and onSelection. */
+.platform-ios.native-chrome {
+  --accent: rgb(26, 26, 26);
+  --on-accent: #fff;
+  --accent-ring: transparent;
+}
+
+.dark-theme .platform-ios.native-chrome {
+  --accent: rgb(245, 245, 245);
+  --on-accent: #000;
 }
 
 /* The iOS app draws its bars natively (NativeChromeService): Liquid Glass

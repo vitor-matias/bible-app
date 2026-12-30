@@ -956,22 +956,6 @@ describe("global styles", () => {
       document.documentElement.classList.toggle("dark-theme", wasDark)
     })
 
-    it("rings the reader's cream button in the iOS app, not a disabled one", () => {
-      document.body.classList.add("native-chrome", "platform-ios")
-      const reader = document.createElement("bible-reader")
-      reader.innerHTML =
-        "<button mat-flat-button>A</button><button mat-flat-button disabled>B</button>"
-      document.body.append(reader)
-      const [on, off] = Array.from(
-        reader.children,
-        (button) => getComputedStyle(button).boxShadow,
-      )
-      reader.remove()
-
-      expect(on).toContain("inset")
-      expect(off).not.toContain("inset")
-    })
-
     for (const ios of [false, true]) {
       for (const dark of [false, true]) {
         it(`fills with the accent and stays legible ${
@@ -998,8 +982,10 @@ describe("global styles", () => {
               button.querySelector(".mdc-button__label") as HTMLElement,
             ).color
 
-          // The accent on the website and in the iOS app alike.
-          expect(fill(retry)).toBe(accent(dark).fill)
+          // The accent on the website; near-black in the iOS app, white in its
+          // dark theme, as its native buttons.
+          const iosFill = dark ? "rgb(245, 245, 245)" : "rgb(26, 26, 26)"
+          expect(fill(retry)).toBe(ios ? iosFill : accent(dark).fill)
           expect(fill(retrying)).toBe(resolve("var(--border-color)"))
           for (const button of [retry, retrying]) {
             expect(
