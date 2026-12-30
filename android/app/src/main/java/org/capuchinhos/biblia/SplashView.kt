@@ -71,6 +71,29 @@ class SplashView private constructor(context: Context, scene: JSONObject) : View
         invalidate()
     }
 
+    /**
+     * Until the system hands its splash over, what that shows: it takes it down
+     * a moment before, and what is drawn here is seen between the two.
+     */
+    private val logo = context.getDrawable(R.drawable.splash_logo)
+    private var handedOver = false
+    private var waiting = false
+
+    private fun drawLogo(canvas: Canvas) {
+        val half = (ICON_DP * resources.displayMetrics.density / 2).toInt()
+        canvas.drawColor(context.getColor(R.color.splash_background))
+        logo?.setBounds(width / 2 - half, height / 2 - half, width / 2 + half, height / 2 + half)
+        logo?.draw(canvas)
+        // Android starts some launches without its splash, and then never hands one over.
+        if (!waiting) postDelayed(::handOver, HAND_OVER_MS)
+        waiting = true
+    }
+
+    private fun handOver() {
+        handedOver = true
+        invalidate()
+    }
+
     /** The part of the opening picture shown so far, and where its book is, while the logo opens out into it. */
     private class Opening(val frame: Path, val bookX: Float, val bookY: Float, val scale: Float)
 
@@ -161,6 +184,7 @@ class SplashView private constructor(context: Context, scene: JSONObject) : View
     private fun unit() = splashScale(width.toFloat(), height.toFloat())
 
     override fun onDraw(canvas: Canvas) {
+        if (!handedOver) return drawLogo(canvas)
         // The clock starts with the opening picture on the whole screen.
         if (start == 0L || system != null) start = drawingTime + BOOK_MS
         val early = start - drawingTime
@@ -322,6 +346,10 @@ class SplashView private constructor(context: Context, scene: JSONObject) : View
 
         /** How far it has opened when only the opening picture is left. */
         private const val LOGO_GONE = 0.4f
+
+        /** What the system draws an icon in. */
+        private const val ICON_DP = 288
+        private const val HAND_OVER_MS = 500L
         private const val OPEN_MS = 250L
         private const val FADE_MS = 200L
         private const val BOOK_MS = 750L
@@ -361,6 +389,7 @@ class SplashView private constructor(context: Context, scene: JSONObject) : View
             system.setOnExitAnimationListener { provider ->
                 splash.alpha = 0f
                 splash.system = provider
+                splash.handOver()
                 // Around the system's splash, which that padding insets too.
                 val before = window.background
                 val plain = ColorDrawable(activity.getColor(R.color.splash_background))
