@@ -1893,7 +1893,8 @@ final class NoteSheetWayBackTests: XCTestCase {
             .viewControllers.first as? NoteController)
         let sheet = try XCTUnwrap(note.navigationController)
         func wait(until done: () -> Bool) {
-            let deadline = Date().addingTimeInterval(10)
+            // Long, for a slow CI runner: 10 s were not enough there. It ends once done.
+            let deadline = Date().addingTimeInterval(60)
             while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         }
         // The capsule follows the sheet as it comes up, so its place counts only once it is up.
@@ -1919,7 +1920,8 @@ final class NoteSheetWayBackTests: XCTestCase {
             showKeyboard()
             return note.tableView.contentInset.bottom == 0
         }
-        XCTAssertEqual(note.tableView.contentInset.bottom, 0)
+        XCTAssertEqual(note.tableView.contentInset.bottom, 0,
+                       "button at \(button.convert(button.bounds, to: window)), opening: \(sheet.isBeingPresented)")
         // Told until it takes, too: on a CI runner a single one has not.
         wait {
             NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil,
