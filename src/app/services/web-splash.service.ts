@@ -60,10 +60,15 @@ export class WebSplashService {
       }
       return
     }
+    // With a page's text under it, the longest wait counts from when the
+    // splash appeared: the stylesheet's animation has the time.
+    const covers = this.document.querySelector("app-root[ng-server-context]")
+    const [stranded] = covers ? splash.getAnimations() : []
+    const waited = Number(stranded?.currentTime ?? 0)
     // From here the timers below see to it.
     splash.style.animation = "none"
     this.state.shown()
-    void this.run(splash)
+    void this.run(splash, SPLASH_MAX_MS - waited)
   }
 
   /** Once the page is ready: it is only for a later launch. */
@@ -86,8 +91,8 @@ export class WebSplashService {
     return false
   }
 
-  private async run(splash: HTMLElement): Promise<void> {
-    await this.pageReady()
+  private async run(splash: HTMLElement, longest: number): Promise<void> {
+    await this.pageReady(longest)
     // iOS's strip behind the clock turns to the header's colour with the page:
     // under a dialog that opens now, iOS would not read the header.
     const strip = splash.querySelector("i")
@@ -104,9 +109,9 @@ export class WebSplashService {
   }
 
   /** The same wait and caps as the native apps' splash (NativeShellService). */
-  private pageReady(): Promise<void> {
+  private pageReady(longest: number): Promise<void> {
     return new Promise((resolve) => {
-      setTimeout(resolve, SPLASH_MAX_MS)
+      setTimeout(resolve, longest)
       this.router.events
         .pipe(
           filter((event) => event instanceof NavigationEnd),

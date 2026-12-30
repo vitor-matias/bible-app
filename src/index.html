@@ -72,12 +72,14 @@
   <!-- The installed website's splash (WebSplashService), there from the first paint:
        the native apps' picture (SplashView.kt). -->
   <style>
+    /* When the splash goes by itself, if the app never starts: sooner (SPLASH_MAX_MS) with a page's text under it. */
+    body { --web-splash-max: 10s; }
+    body:has(> app-root[ng-server-context]) { --web-splash-max: 4s; }
     #web-splash { display: none; position: fixed; inset: 0; z-index: 10000; overflow: hidden; background: #aec9d8; }
     @media (display-mode: standalone) {
-      /* The animation: gone by itself if the app never starts. */
-      #web-splash { display: block; animation: web-splash-stranded 0s 10s forwards; }
+      #web-splash { display: block; animation: web-splash-stranded 0s var(--web-splash-max) forwards; }
       /* The strip behind the clock on iOS, until iOS reads it from the splash. As brief as the splash. */
-      body:has(> #web-splash:not(.leaving)) { animation: web-splash-sky 10s; }
+      body:has(> #web-splash:not(.leaving)) { animation: web-splash-sky var(--web-splash-max); }
     }
     @keyframes web-splash-sky { from, to { background-color: var(--web-splash-sky, #aec9d8); } }
     .dark-theme { --web-splash-sky: #1c2b36; }
