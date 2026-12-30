@@ -185,9 +185,18 @@ describe("WebSplashService", () => {
     expect(up()).toBe(false)
   })
 
-  it("doesn't play again after a reload", () => {
+  // index.html paints it on a reload too: taken out at once, it only flashed.
+  it("stays plain until the page is ready on a reload, with no scene", async () => {
     sessionStorage.setItem(SPLASH_SESSION_KEY, "1")
-    expect(start().showing).toBe(false)
+    localStorage.setItem(SPLASH_SCENE_KEY, scene)
+    expect(start().showing).toBe(true)
+    await import("../utils/web-splash-scene")
+    await wait(0)
+    expect(up()).toBe(true)
+    expect(document.querySelectorAll("#web-splash svg").length).toBe(1)
+
+    await ready()
+    await wait(SPLASH_FADE_MS)
     expect(up()).toBe(false)
   })
 

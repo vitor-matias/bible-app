@@ -17,7 +17,7 @@ export const SPLASH_STILL_MS = 750
 export const SPLASH_SCENE_MS = 2500
 export const SPLASH_FADE_MS = 200
 
-/** Set once the splash has played, so a reload doesn't play it again. */
+/** Set once the splash has played: a reload shows the opening picture alone. */
 export const SPLASH_SESSION_KEY = "webSplashShown"
 /** The next launch's scene, as fetched: it is on the device whatever the network. */
 export const SPLASH_SCENE_KEY = "webSplashScene"
@@ -49,12 +49,11 @@ export class WebSplashService {
     const { standalone } = navigator as { standalone?: boolean }
     if (standalone) splash.style.display = "block"
     const style = getComputedStyle(splash)
-    // A tab, an app, one the CSS has given up on, or a reload.
+    // A tab, an app, or one the CSS has given up on.
     if (
       Capacitor.isNativePlatform() ||
       style.display === "none" ||
-      style.visibility === "hidden" ||
-      this.played()
+      style.visibility === "hidden"
     ) {
       // A tab on an iPhone or iPad, from where it can be installed.
       if (
@@ -76,7 +75,7 @@ export class WebSplashService {
     // From here the timers below see to it.
     splash.style.animation = "none"
     this.state.shown()
-    void this.run(splash, SPLASH_MAX_MS - waited)
+    void this.run(splash, SPLASH_MAX_MS - waited, this.played())
   }
 
   /** Once the page is ready: it is only for a later launch. */
@@ -99,13 +98,21 @@ export class WebSplashService {
     return false
   }
 
-  private async run(splash: HTMLElement, longest: number): Promise<void> {
+  /**
+   * index.html paints the splash on a reload too, so then it stays as the plain
+   * picture until the page is ready, with no scene and no time of its own.
+   */
+  private async run(
+    splash: HTMLElement,
+    longest: number,
+    reloaded: boolean,
+  ): Promise<void> {
     const painted =
       performance.getEntriesByType("paint")[0]?.startTime ?? performance.now()
     const stillUntil = painted + SPLASH_STILL_MS
-    this.seen = delay(stillUntil - performance.now())
+    if (!reloaded) this.seen = delay(stillUntil - performance.now())
     const ready = this.pageReady(longest)
-    const scene = this.play(splash, stillUntil)
+    const scene = reloaded ? this.seen : this.play(splash, stillUntil)
     await ready
     // A scene still on its way when the page is ready is not waited for.
     await Promise.race([scene, this.seen])

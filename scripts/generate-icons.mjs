@@ -23,9 +23,10 @@ const kept = [
 ].map((file) => [file, readFileSync(file)])
 
 let output = ""
+// It writes here, and stops when there is nowhere to. Outside the try: one that
+// is there already is not ours to clear.
+mkdirSync(SPLASH)
 try {
-  // It writes here, and stops when there is nowhere to.
-  mkdirSync(SPLASH)
   writeFileSync(`${SPLASH}/Contents.json`, '{"images":[]}')
   const run = spawnSync(
     "npx",
