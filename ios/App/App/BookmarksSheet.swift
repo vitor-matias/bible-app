@@ -63,6 +63,13 @@ func ribbonColor(_ name: String) -> UIColor? {
     return UIColor { traits in traits.userInterfaceStyle == .dark ? tones.dark : tones.light }
 }
 
+/// On the current item, filled with the text colour inverted
+/// (`ChromeViewController.selectionFill`), the other theme's tone.
+func ribbonColorOnSelection(_ name: String) -> UIColor? {
+    guard let tones = ribbonTones[name] else { return nil }
+    return UIColor { traits in traits.userInterfaceStyle == .dark ? tones.light : tones.dark }
+}
+
 private let ribbonTones: [String: (light: UIColor, dark: UIColor)] = [
     "red": (rgb(0xC62828), rgb(0xEF7070)),
     "orange": (rgb(0xAD5700), rgb(0xFFA040)),
@@ -256,7 +263,6 @@ final class BookmarksController: UIViewController {
             if editingRibbons, #available(iOS 26.0, *) {
                 edit.style = .prominent
                 edit.tintColor = ChromeViewController.selectionFill
-                edit.setTitleTextAttributes([.foregroundColor: ChromeViewController.onSelection], for: .normal)
             }
             navigationItem.leftBarButtonItem = edit
         } else {
@@ -325,7 +331,7 @@ final class BookmarksController: UIViewController {
     private func tile(_ ribbon: BookmarksSheetState.Ribbon) -> UIView {
         let used = ribbon.label != nil
         var config = UIButton.Configuration.plain()
-        let color = ribbonColor(ribbon.color) ?? .label
+        let color = (ribbon.current ? ribbonColorOnSelection(ribbon.color) : ribbonColor(ribbon.color)) ?? .label
         config.image = UIImage(systemName: used ? "bookmark.fill" : "bookmark",
                                withConfiguration: UIImage.SymbolConfiguration(pointSize: 26, weight: .medium))?
             .withTintColor(color, renderingMode: .alwaysOriginal)
@@ -345,10 +351,6 @@ final class BookmarksController: UIViewController {
         config.baseForegroundColor = ribbon.current ? ChromeViewController.onSelection
             : (used ? .label : .secondaryLabel)
         config.background.backgroundColor = ribbon.current ? ChromeViewController.selectionFill : tileBackground
-        if ribbon.current {
-            config.background.strokeColor = ChromeViewController.selectionRing
-            config.background.strokeWidth = 1
-        }
         config.background.cornerRadius = 14
         let button = UIButton(configuration: config)
         button.titleLabel?.adjustsFontSizeToFitWidth = true

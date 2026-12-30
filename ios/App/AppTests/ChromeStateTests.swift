@@ -3260,7 +3260,7 @@ final class NotesSheetTests: XCTestCase {
         try XCTUnwrap(cell.list.configuration as? UIListContentConfiguration)
     }
 
-    func testARowShowsItsVerseThenTheNoteAndNamesItsColour() throws {
+    func testARowShowsItsVerseThenTheNoteWhichStandsOut() throws {
         let sheet = NotesController(state: state(loaded()), send: { _, _ in }, onClose: {})
         sheet.loadViewIfNeeded()
 
@@ -3273,7 +3273,11 @@ final class NotesSheetTests: XCTestCase {
                        "Mateus 5,3, nota, Bem-aventuranças, Os pobres em espírito, Felizes os pobres")
 
         let highlight = try row(sheet, 1)
-        XCTAssertEqual(try shownText(highlight).attributedText?.string, "João 3,16 · Azul")
+        XCTAssertEqual(try shownText(highlight).text, "João 3,16")
+        // The note over its verse; a verse alone is not dimmed.
+        XCTAssertEqual(note.noteLabel.textColor, .label)
+        XCTAssertEqual(try shownText(note).secondaryTextProperties.color, .secondaryLabel)
+        XCTAssertEqual(try shownText(highlight).secondaryTextProperties.color, .label)
         XCTAssertTrue(highlight.noteLabel.isHidden)
     }
 
@@ -3587,65 +3591,6 @@ final class NoteWithFootnotesTests: XCTestCase {
 
     private func textViews(_ view: UIView) -> [UITextView] {
         ((view as? UITextView).map { [$0] } ?? []) + view.subviews.flatMap(textViews)
-    }
-
-    func testReadsWhichPartComesFirst() {
-        XCTAssertTrue(state(["title": "Sl 119,1", "footnotes": footnotes, "noteFirst": true]).noteFirst)
-        // An older web app sends none: footnotes first.
-        XCTAssertFalse(state(["title": "Sl 119,1", "footnotes": footnotes]).noteFirst)
-        XCTAssertFalse(state(["title": "Sl 119,1", "noteFirst": true]).noteFirst)
-    }
-
-    // Testers who tapped the pencil saw only footnotes: the note looked lost.
-    func testFromThePencilTheNoteAndDeleteComeFirst() throws {
-        let note = sheet(["title": "Sl 119,1", "text": "A minha nota", "canDelete": true, "footnotes": footnotes, "noteFirst": true])
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        window.rootViewController = UINavigationController(rootViewController: note)
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true }
-        note.viewDidAppear(false)
-        let table = note.tableView!
-        XCTAssertEqual(table.numberOfSections, 3)
-        XCTAssertEqual(note.tableView(table, titleForHeaderInSection: 0), "Notas pessoais")
-        XCTAssertNil(note.tableView(table, titleForHeaderInSection: 1))
-        XCTAssertEqual(note.tableView(table, titleForHeaderInSection: 2), "Notas de rodapé")
-        XCTAssertEqual(textViews(note.tableView(table, cellForRowAt: IndexPath(row: 0, section: 0)).contentView).first, note.textView)
-        XCTAssertFalse(note.textView.isFirstResponder)
-    }
-
-    // The whole of a long note, up to a height that leaves the footnotes in sight.
-    func testFromThePencilALongNoteGrowsUpToAQuarterOfTheScreen() {
-        func fieldHeight(_ text: String) -> CGFloat {
-            let note = sheet(["title": "Sl 119,1", "text": text, "canDelete": true, "footnotes": footnotes, "noteFirst": true])
-            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-            window.rootViewController = UINavigationController(rootViewController: note)
-            window.makeKeyAndVisible()
-            defer { window.isHidden = true }
-            window.layoutIfNeeded()
-            note.viewDidAppear(false)
-            window.layoutIfNeeded()
-            return note.tableView.rectForRow(at: IndexPath(row: 0, section: 0)).height
-        }
-        XCTAssertEqual(fieldHeight("Curta"), 96, accuracy: 1)
-        XCTAssertEqual(fieldHeight(String(repeating: "Uma nota comprida. ", count: 200)), 211, accuracy: 1)
-    }
-
-    // A half-height sheet: a long note must not push «Notas de rodapé» out of sight.
-    func testFromThePencilALongNoteLeavesTheFootnotesInSightInAShortSheet() {
-        let note = sheet(["title": "Sl 119,1", "text": String(repeating: "Uma nota comprida. ", count: 200),
-                          "canDelete": true, "footnotes": footnotes, "noteFirst": true])
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        window.rootViewController = UINavigationController(rootViewController: note)
-        note.additionalSafeAreaInsets.bottom = 340
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true }
-        window.layoutIfNeeded()
-        note.viewDidAppear(false)
-        window.layoutIfNeeded()
-        let table = note.tableView!
-        let visible = table.bounds.height - table.adjustedContentInset.top - table.adjustedContentInset.bottom
-        XCTAssertLessThan(table.rectForHeader(inSection: 2).maxY, visible)
-        XCTAssertGreaterThanOrEqual(table.rectForRow(at: IndexPath(row: 0, section: 0)).height, 96)
     }
 
     func testFootnotesComeFirstAndTheKeyboardWaitsForATap() throws {

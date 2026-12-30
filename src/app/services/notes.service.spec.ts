@@ -249,25 +249,24 @@ describe("NotesService", () => {
         )
       })
 
-      const noteFirst = () => {
-        const [, config] = lastCall(bottomSheet.open) as [unknown, never]
-        return (config as { data: { noteFirst?: boolean } }).data.noteFirst
-      }
-
-      // Testers who tapped the pencil saw only footnotes: the note looked lost.
-      it("puts the note first from the pencil", () => {
-        existing = { text: "Antes", cite, updated: 1 }
-        notes.openAt(withNotes(3))
-
-        expect(noteFirst()).toBe(true)
-      })
-
-      it("keeps the footnotes first from their marker, though there is a note", () => {
+      // The symbols are too small to tell which was tapped.
+      it("opens the same sheet from the pencil as from the marker", () => {
         existing = { text: "Antes", cite, updated: 1 }
         const v = withNotes(3)
+        const sheet = () => {
+          const [, config] = lastCall(bottomSheet.open) as [unknown, never]
+          const { data, autoFocus, ariaLabel } = config as {
+            data: { footnotes: unknown }
+            autoFocus: string
+            ariaLabel: string
+          }
+          return { footnotes: data.footnotes, autoFocus, ariaLabel }
+        }
         notes.openForFootnotes(v, v.text.slice(1) as _Footnote[])
+        const fromMarker = sheet()
+        notes.openAt(v)
 
-        expect(noteFirst()).toBeFalsy()
+        expect(sheet()).toEqual(fromMarker)
       })
 
       it("keeps the plain editor, with the keyboard, for a verse with none", () => {
@@ -766,13 +765,10 @@ describe("NotesService", () => {
       } as Verse
 
       notes.openAt(v)
-      expect(lastCall(nativeChrome.showNote)[0]).toHaveProperty(
-        "noteFirst",
-        true,
-      )
+      const fromPencil = lastCall(nativeChrome.showNote)[0]
 
       notes.openForFootnotes(v, v.text as _Footnote[])
-      expect(lastCall(nativeChrome.showNote)[0]).not.toHaveProperty("noteFirst")
+      expect(lastCall(nativeChrome.showNote)[0]).toEqual(fromPencil)
     })
 
     it("sends the verse's words, which the sheet covers", async () => {

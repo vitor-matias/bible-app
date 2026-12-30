@@ -1,6 +1,7 @@
 import { DestroyRef } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { Subject } from "rxjs"
+import { BackButtonService } from "./back-button.service"
 import { MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import type { NativeChromeAction } from "./native-chrome.types"
@@ -78,6 +79,16 @@ describe("TextSelectionService", () => {
   }
   const changed = () => new Promise((done) => setTimeout(done, 20))
   const words = (n: number) => page.querySelectorAll(".t")[n - 1]
+
+  // Back left the chapter with the words still selected.
+  it("lets the words go on Back", async () => {
+    await select(words(2))
+    const back = TestBed.inject(BackButtonService)
+    expect(back.closeTopmost()).toBe(true)
+    expect(document.getSelection()?.isCollapsed ?? true).toBe(true)
+    await changed()
+    expect(back.closeTopmost()).toBe(false)
+  })
 
   // Both showed at once, with a Copiar each that copied something else.
   it("lets the chosen verses go as words are selected", async () => {

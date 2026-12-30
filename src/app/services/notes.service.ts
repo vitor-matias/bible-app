@@ -112,8 +112,8 @@ export class NotesService {
   openAt(verse: Verse): void {
     const note = this.marks.noteOf(verse)
     if (!note) return
-    // The verse's footnotes come in the same sheet, under the note: the pencil
-    // was tapped to read that.
+    // The verse's footnotes come in the same sheet, as from their marker: the
+    // two symbols are too small to tell which was meant.
     const footnotes = verse.text.filter(
       (part): part is _Footnote => part.type === "footnote",
     )
@@ -135,7 +135,7 @@ export class NotesService {
       this.studyMode.showInPanel("notes")
       return
     }
-    this.open(verse, note.cite, note.to, false, footnotes, true)
+    this.open(verse, note.cite, note.to, false, footnotes)
   }
 
   /**
@@ -145,7 +145,7 @@ export class NotesService {
    */
   edit(from: Verse, onClosed: () => void): void {
     const note = this.marks.noteOf(from)
-    if (note) this.open(from, note.cite, note.to, false, [], false, onClosed)
+    if (note) this.open(from, note.cite, note.to, false, [], onClosed)
   }
 
   /** `widened`: the range is new, to be saved though nothing is typed. */
@@ -155,10 +155,8 @@ export class NotesService {
     to?: number,
     widened = false,
     footnotes: _Footnote[] = [],
-    fromPencil = false,
     onClosed?: () => void,
   ): { dismiss: () => void } {
-    const noteFirst = fromPencil && footnotes.length > 0
     // What is being written about, which the sheet covers: the first verse's
     // words. None for a verse known by its number alone.
     const quote = (from.text && verseText(from)) || undefined
@@ -222,7 +220,6 @@ export class NotesService {
         footnotes.length
           ? this.nativeFootnotes.forNoteSheet(footnotes, from)
           : undefined,
-        noteFirst,
         onClosed,
         quote,
       )
@@ -252,12 +249,11 @@ export class NotesService {
           remove(typed, failed, undefined, unless),
         unsaved: widened,
         footnotes: footnotes.length ? { footnotes, verse: from } : undefined,
-        noteFirst,
         quote,
       },
       // Opened to read the edition's footnotes, it is not yet their note.
       ariaLabel:
-        footnotes.length && !text && !noteFirst
+        footnotes.length && !text
           ? `Notas de rodapé: ${cite.label}`
           : `A sua nota: ${cite.label}`,
       // Straight into the field, as the apps' sheets open; with footnotes to
@@ -331,7 +327,6 @@ export class NotesService {
     remove?: (typed: string) => void,
     widened = false,
     footnotes?: { block: NoteFootnotes; follow: (index: number) => void },
-    noteFirst = false,
     onClosed?: () => void,
     quote?: string,
   ): void {
@@ -452,7 +447,6 @@ export class NotesService {
         footnote: noteKept(this.nativeChrome),
         canDelete: !!remove,
         footnotes: footnotes?.block ?? null,
-        ...(noteFirst && { noteFirst }),
         ...(quote && { quote }),
       })
       .then((up) => {

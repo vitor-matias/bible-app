@@ -582,6 +582,31 @@ describe("MyNotesComponent", () => {
       expect(host().querySelector(".empty")).toBeNull()
     })
 
+    // The reader's own words stand out: only a verse with a note under it is dimmed.
+    it("dims the verse where the reader wrote a note, not the note", async () => {
+      create(false, [
+        {
+          bookId: "mat",
+          chapter: 5,
+          verse: 9,
+          color: "blue",
+          updated: 1,
+          note: { text: "Paz", cite: cite("Mateus 5,9", 9), updated: 2 },
+        },
+      ])
+      await fixture.whenStable()
+      fixture.detectChanges()
+
+      const [noted, highlighted] = [...host().querySelectorAll("li")]
+      const colorOf = (row: Element, selector: string) =>
+        getComputedStyle(row.querySelector(selector) as Element).color
+      // The text itself: styles.css colours spans, whatever their parent's.
+      expect(colorOf(noted, ".verses .text")).not.toBe(colorOf(noted, ".note"))
+      expect(colorOf(highlighted, ".verses .text")).toBe(
+        colorOf(noted, ".note"),
+      )
+    })
+
     // A note saved while the page is open shows without a reload.
     it("shows a note saved while it is open", () => {
       create(false)

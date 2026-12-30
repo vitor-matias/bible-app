@@ -133,7 +133,7 @@ describe("AboutComponent", () => {
     )
   })
 
-  // The apps' main buttons are the website's cream, not black.
+  // The iOS app has no accent: its main buttons are near-black, not cream.
   describe("in the iOS app", () => {
     beforeEach(() => document.body.classList.add("native-chrome"))
     afterEach(() => document.body.classList.remove("native-chrome"))
@@ -156,6 +156,27 @@ describe("AboutComponent", () => {
 
       expect(style.backgroundColor).toBe(themeColor("--accent"))
       expect(style.color).toBe(themeColor("--on-accent"))
+    })
+
+    it("shows it black with white, reversed in the dark theme, as the native buttons", () => {
+      const link = (fixture.nativeElement as HTMLElement).querySelector(
+        ".read-online a",
+      ) as HTMLElement
+      document.body.classList.add("platform-ios")
+      try {
+        for (const [dark, fill, text] of [
+          [false, "rgb(26, 26, 26)", "rgb(255, 255, 255)"],
+          [true, "rgb(245, 245, 245)", "rgb(0, 0, 0)"],
+        ] as const) {
+          inLook({ dark, native: true }, () => {
+            const style = getComputedStyle(link)
+            expect(style.backgroundColor).toBe(fill)
+            expect(style.color).toBe(text)
+          })
+        }
+      } finally {
+        document.body.classList.remove("platform-ios")
+      }
     })
   })
 })

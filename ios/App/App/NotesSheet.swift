@@ -63,7 +63,7 @@ final class NoteEntryCell: UITableViewCell {
         let stack = UIStackView(arrangedSubviews: [list, noteRow])
         stack.axis = .vertical
         noteLabel.adjustsFontForContentSizeCategory = true
-        noteLabel.textColor = .secondaryLabel
+        noteLabel.textColor = .label
         noteRow.addSubview(noteLabel)
         contentView.addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -99,14 +99,7 @@ final class NoteEntryCell: UITableViewCell {
             content.image = UIImage(systemName: "note.text")
         }
         content.textProperties.font = .preferredFont(forTextStyle: .headline)
-        let label = NSMutableAttributedString(string: entry.label)
-        if let color = entry.color {
-            label.append(NSAttributedString(string: " · \(color.name)", attributes: [
-                .font: UIFont.preferredFont(forTextStyle: .subheadline),
-                .foregroundColor: UIColor.secondaryLabel,
-            ]))
-        }
-        content.attributedText = label
+        content.text = entry.label
         // The note on one line of its own under the title, cut at two.
         let note = entry.note?.split(whereSeparator: \.isNewline).joined(separator: " ")
         let noted = [entry.title, note].compactMap { $0?.isEmpty == false ? $0 : nil }
@@ -117,7 +110,8 @@ final class NoteEntryCell: UITableViewCell {
         let verses = entry.text
         content.secondaryText = verses ?? below
         content.secondaryTextProperties.numberOfLines = verses == nil ? lines : 2 * scale
-        content.secondaryTextProperties.color = verses == nil ? .secondaryLabel : .label
+        // The reader's own words stand out; the verse does only when it is all there is.
+        content.secondaryTextProperties.color = verses != nil && below != nil ? .secondaryLabel : .label
         content.textToSecondaryTextVerticalPadding = 3
         noteRow.isHidden = verses == nil || below == nil
         noteLabel.isHidden = noteRow.isHidden

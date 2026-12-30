@@ -1,6 +1,7 @@
 import { DOCUMENT, isPlatformBrowser } from "@angular/common"
 import { type DestroyRef, Injectable, inject, PLATFORM_ID } from "@angular/core"
 import { versesInRange } from "../utils/text-selection"
+import { BackButtonService } from "./back-button.service"
 import { MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import { NotesService } from "./notes.service"
@@ -20,6 +21,7 @@ export class TextSelectionService {
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly marks = inject(MarksService)
   private readonly notes = inject(NotesService)
+  private readonly backButton = inject(BackButtonService)
   private readonly platformId = inject(PLATFORM_ID)
   /**
    * The verses the words selected last touched. Kept once they are let go:
@@ -45,11 +47,23 @@ export class TextSelectionService {
       if (id === "text-highlight") this.highlight()
       else if (id === "text-note") this.note()
     })
+    // Android's Back reaches the app, not the words' menu: it left the
+    // chapter with them still selected. Never "open", so the website's history
+    // gets no entry for a selection.
+    const unregister = this.backButton.register(
+      () => {
+        if (!this.nativeChrome.enabled || !this.told) return false
+        this.document.getSelection()?.removeAllRanges()
+        return true
+      },
+      () => false,
+    )
     const stop = () => {
       if (this.stop !== stop) return
       this.stop = undefined
       this.document.removeEventListener("selectionchange", onChange)
       actions.unsubscribe()
+      unregister()
       this.touched = []
       this.tell(0)
     }

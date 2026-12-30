@@ -502,8 +502,7 @@ final class RingedBarButton: UIView {
 
     /// Layers take a fixed colour: resolved again when the theme changes.
     private func updateColors() {
-        // The text's tone, not the fill's: cream would not show on the bar.
-        let color = ChromeViewController.onSelection.resolvedColor(with: traitCollection).cgColor
+        let color = ChromeViewController.selectionFill.resolvedColor(with: traitCollection).cgColor
         ring.layer.borderColor = color
         pulse.layer.borderColor = color
     }

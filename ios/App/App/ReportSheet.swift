@@ -81,8 +81,6 @@ final class ReportController: UITableViewController, UITextViewDelegate,
         })
         if #available(iOS 26.0, *) {
             sendItem.style = .prominent
-            sendItem.tintColor = ChromeViewController.selectionFill
-            sendItem.setTitleTextAttributes([.foregroundColor: ChromeViewController.onSelection], for: .normal)
         } else {
             sendItem.style = .done
         }
