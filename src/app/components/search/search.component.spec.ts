@@ -1788,6 +1788,18 @@ describe("SearchComponent", () => {
           expect(section().hasAttribute("aria-busy")).toBe(false)
         })
 
+        // «capítulo 3 v. 4» is searched as «capítulo 3,4»: dimmed for good.
+        it("clears them of words searched in a tidied form", async () => {
+          referenceService.tidyTyped.mockReturnValue("capítulo 3,4")
+
+          component.onTyping("capítulo 3 v. 4")
+          await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS)
+          fixture.detectChanges()
+
+          expect(component.searchTerm).toBe("capítulo 3,4")
+          expect(dimmed()).toBe(false)
+        })
+
         it("dims them under a reference typed over them", () => {
           referenceService.extract.mockReturnValue([
             {

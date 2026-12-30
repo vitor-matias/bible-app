@@ -367,16 +367,18 @@ export class SearchComponent {
    * under way (`searching`): if a reference or the psalm choice supersedes
    * that one, it goes back to this (abandonSearch).
    */
-  private beforeSearch: Pick<
-    SearchComponent,
-    | "searchTerm"
-    | "searchedBooks"
-    | "hasSearched"
-    | "storedMatches"
-    | "nothingStored"
-    | "searchFailed"
-    | "statusMessage"
-  > | null = null
+  private beforeSearch:
+    | (Pick<
+        SearchComponent,
+        | "searchTerm"
+        | "searchedBooks"
+        | "hasSearched"
+        | "storedMatches"
+        | "nothingStored"
+        | "searchFailed"
+        | "statusMessage"
+      > & { searchedWords: string })
+    | null = null
 
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly player = inject(PodcastPlayerService)
@@ -684,6 +686,7 @@ export class SearchComponent {
     this.fieldValue = kept.term
     this.typedQuery = null
     this.fieldText = kept.term.trim()
+    this.searchedWords = kept.term.trim()
     this.themes = themesNamed(kept.term)
     this.hasSearched = true
     this.searchResults = kept.results
@@ -1597,6 +1600,7 @@ export class SearchComponent {
         nothingStored: this.nothingStored,
         searchFailed: this.searchFailed,
         statusMessage: this.statusMessage,
+        searchedWords: this.searchedWords,
       }
     }
     // Set only for text searches: a failed reference lookup leaves the
@@ -1896,7 +1900,9 @@ export class SearchComponent {
   get resultsStale(): boolean {
     return (
       this.searching ||
-      (this.typedQuery !== null && this.typedQuery !== this.searchTerm.trim())
+      (this.typedQuery !== null &&
+        this.typedQuery !== this.searchedWords &&
+        this.typedQuery !== this.searchTerm.trim())
     )
   }
 
