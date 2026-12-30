@@ -58,6 +58,7 @@ import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
+import { SplashService } from "../../services/splash.service"
 import {
   STUDY_CHUNK,
   StudyModeService,
@@ -567,6 +568,38 @@ describe("BibleReaderComponent", () => {
       /** What a chapter's arrival does, once it has rendered. */
       const openPending = () =>
         (component as unknown as { openLinkedNotes(): void }).openLinkedNotes()
+
+      it("opens them only once the splash has gone", () => {
+        let gone = () => {}
+        const splash = TestBed.inject(SplashService)
+        const showing = vi.spyOn(splash, "showing", "get").mockReturnValue(true)
+        vi.spyOn(splash, "whenGone").mockImplementation((action) => {
+          gone = action
+        })
+        const { sheet } = follow("2")
+        openPending()
+        expect(sheet).not.toHaveBeenCalled()
+
+        showing.mockReturnValue(false)
+        gone()
+        expect(sheet).toHaveBeenCalledTimes(1)
+      })
+
+      it("doesn't open them over the page the reader left for under the splash", () => {
+        let gone = () => {}
+        const splash = TestBed.inject(SplashService)
+        const showing = vi.spyOn(splash, "showing", "get").mockReturnValue(true)
+        vi.spyOn(splash, "whenGone").mockImplementation((action) => {
+          gone = action
+        })
+        const { sheet } = follow("2")
+        openPending()
+        fixture.destroy()
+
+        showing.mockReturnValue(false)
+        gone()
+        expect(sheet).not.toHaveBeenCalled()
+      })
 
       it("opens that verse's notes", () => {
         const { sheet } = follow("2")
@@ -4511,7 +4544,10 @@ describe("BibleReaderComponent", () => {
     // from this one, took Gn 1's verse.
     it("keeps the verse to the chapter it was read with", async () => {
       apiServiceSpy.getChapter.mockReturnValueOnce(new Subject<Chapter>())
-      await open(RESUME_READING)
+      // The app isn't stable while Gn 1 is on its way: open() would wait for it.
+      await open(RESUME_READING, async () => {
+        vi.spyOn(TestBed.inject(PendingTasks), "add").mockReturnValue(() => {})
+      })
       preferencesServiceSpy.getLastChapterNumber.mockReturnValue(2)
       component.getChapter(2)
 
@@ -5271,11 +5307,15 @@ describe("BibleReaderComponent", () => {
       expect(endHold).toHaveBeenCalledTimes(1)
     })
 
-    // Client-rendered pages and the native apps have nothing to hold on to.
-    it("holds nothing without one", () => {
+    // The splash of an app reopened left before its chapter was read.
+    it("keeps the app unstable without one too", () => {
       fixture.detectChanges()
+      expect(TestBed.inject(PendingTasks).add).toHaveBeenCalledTimes(1)
+      expect(endHold).not.toHaveBeenCalled()
 
-      expect(TestBed.inject(PendingTasks).add).not.toHaveBeenCalled()
+      chapter$.next(mockChapter as unknown as Chapter)
+
+      expect(endHold).toHaveBeenCalledTimes(1)
     })
 
     it("leaves the text in place when the data arrives", () => {

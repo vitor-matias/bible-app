@@ -14,7 +14,7 @@ import {
   type MatSnackBarRef,
 } from "@angular/material/snack-bar"
 import { provideRouter, Router } from "@angular/router"
-import { of, Subject, take } from "rxjs"
+import { EMPTY, of, Subject, take } from "rxjs"
 import type { Mock } from "vitest"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
 import { createSpyObj, lastCall, type SpyObj } from "../testing/spy-obj"
@@ -26,6 +26,8 @@ import { CHAPTER_STEP, ToastService, UNDO_MS } from "./toast.service"
 
 @Component({ template: "" })
 class PassagePage {}
+
+import { SplashService } from "./splash.service"
 
 describe("ToastService", () => {
   let snackBar: SpyObj<MatSnackBar>
@@ -89,6 +91,71 @@ describe("ToastService", () => {
     })
     return TestBed.inject(ToastService)
   }
+
+  it("holds a message until the installed website's splash has gone", () => {
+    const toast = create(false)
+    const splash = TestBed.inject(SplashService)
+    let gone = () => {}
+    vi.spyOn(splash, "whenGone").mockImplementation((action) => {
+      gone = action
+    })
+    vi.spyOn(splash, "showing", "get").mockReturnValue(true)
+    toast.show("Copiado")
+    expect(snackBar.open).not.toHaveBeenCalled()
+    // For what waits for a free screen.
+    expect(toast.showing).toBe(true)
+
+    gone()
+    expect(snackBar.open).toHaveBeenCalledOnce()
+  })
+
+  describe("a passage's toast put up under the splash", () => {
+    const next = {
+      label: "1 Jo 2,3",
+      book: { id: "gen" },
+      chapter: 2,
+      commands: ["/", "gen", 2],
+      extras: {},
+    }
+    let toast: ToastService
+    let splash: SplashService
+
+    beforeEach(() => {
+      toast = create(false)
+      snackBar.open.mockReturnValue({
+        onAction: () => EMPTY,
+        afterDismissed: () => EMPTY,
+        dismiss: vi.fn(),
+      } as never)
+      splash = TestBed.inject(SplashService)
+      splash.shown()
+    })
+
+    it("waits for it to go", () => {
+      toast.showNext({ book: { id: "gen" }, chapter: 1 }, [next])
+      expect(snackBar.open).not.toHaveBeenCalled()
+
+      splash.gone()
+      expect(snackBar.open).toHaveBeenCalledExactlyOnceWith(
+        "A seguir: 1 Jo 2,3",
+        "Abrir",
+        { duration: UNDO_MS },
+      )
+    })
+
+    // The arrow keys turn chapters under the splash.
+    it("is dropped once the reader has left the chapter", async () => {
+      toast.showContinuation(
+        { id: "gen", shortName: "Gn", chapterCount: 50 },
+        1,
+        "1-2,6",
+      )
+      await TestBed.inject(Router).navigateByUrl("/gen/3")
+
+      splash.gone()
+      expect(snackBar.open).not.toHaveBeenCalled()
+    })
+  })
 
   it("opens a snackbar on the web, with Fechar for 3 s by default", () => {
     create(false).show("Copiado")

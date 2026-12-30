@@ -139,6 +139,17 @@ export class NativeChromeService {
     NATIVE_CHROME_PLATFORMS.includes(Capacitor.getPlatform()) &&
     Capacitor.isPluginAvailable("NativeChrome")
 
+  private markBarsPlaced = () => {}
+  /**
+   * The first page's bars are up and the page has made room for them; at once
+   * where the bars aren't native.
+   */
+  readonly barsPlaced = this.enabled
+    ? new Promise<void>((resolve) => {
+        this.markBarsPlaced = resolve
+      })
+    : Promise.resolve()
+
   /**
    * The Android app: Material's bars, which scroll away with the text, show
    * where in the chapter the reader is, and leave chapter cards in the text.
@@ -795,7 +806,10 @@ export class NativeChromeService {
     if (sent === this.lastSent) return
     this.lastSent = sent
     this.plugin.setState(state).then(
-      (insets) => this.applyInsets(insets),
+      (insets) => {
+        this.applyInsets(insets)
+        if (state.mode !== "none") this.markBarsPlaced()
+      },
       () => {
         // Not applied: the next push must not be skipped as a repeat.
         if (this.lastSent === sent) this.lastSent = undefined

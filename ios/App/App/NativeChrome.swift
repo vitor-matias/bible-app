@@ -264,6 +264,7 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "NativeChrome"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "setState", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "hideSplash", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showPicker", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showPassageHint", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showOnboarding", returnType: CAPPluginReturnPromise),
@@ -371,6 +372,14 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
                 self.chrome?.showToast(message, button: button, symbol: symbol, seq: seq)
             }
             call.resolve()
+        }
+    }
+
+    /// Fades out the splash SceneDelegate shows at launch; answers when it is gone.
+    @objc func hideSplash(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            SplashView.hide()
+            SplashView.whenGone { call.resolve() }
         }
     }
 
@@ -519,10 +528,12 @@ public class NativeChromePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["presented": false])
                 return
             }
-            chrome.presentOnboarding(steps, presented: { presented in
-                if !presented { call.resolve(["presented": false]) }
-            }) { completed, lastStep in
-                call.resolve(["presented": true, "completed": completed, "lastStep": lastStep])
+            SplashView.whenGone {
+                chrome.presentOnboarding(steps, presented: { presented in
+                    if !presented { call.resolve(["presented": false]) }
+                }) { completed, lastStep in
+                    call.resolve(["presented": true, "completed": completed, "lastStep": lastStep])
+                }
             }
         }
     }
