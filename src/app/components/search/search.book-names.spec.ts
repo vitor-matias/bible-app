@@ -15,6 +15,7 @@ const BOOKS = (
     ["ezk", "Livro do Profeta Ezequiel", "Ezequiel", "Ez", 48],
     ["mat", "Evangelho de São Mateus", "Mateus", "Mt", 28],
     ["gen", "Livro do Génesis", "Génesis", "Gn", 50],
+    ["job", "Livro de Job", "Job", "Jb", 42],
     ["psa", "Livro dos Salmos", "Salmos", "Sl", 150],
     ["isa", "Livro de Isaías", "Isaías", "Is", 66],
     ["luk", "Evangelho de São Lucas", "Lucas", "Lc", 24],
@@ -112,6 +113,10 @@ describe("SearchComponent: a book by its full name", () => {
     ["São João 3,16", "jhn/3"],
     ["Carta aos Hebreus 11,1", "heb/11"],
     ["Evangelho de Jo 3,16", "jhn/3"],
+    ["Leitura de Gen 3,1", "gen/3"],
+    ["Evangelho de Mat 5,3", "mat/5"],
+    ["Leitura da Rom 8,1", "rom/8"],
+    ["Leitura dos Act 2,1", "act/2"],
     ["Leitura da 1 Coríntios 13", "1co/13"],
     ["Leitura do 1 João 4", "1jn/4"],
     ["Evangelho de Mt 5,3", "mat/5"],
@@ -132,6 +137,7 @@ describe("SearchComponent: a book by its full name", () => {
   // A name not recognised is words to search, never the book it ends in.
   it.each([
     "Vida de São João 3",
+    "Paciência de Job 3",
     "Oração de Jeremias 5",
     "Revelação segundo João 4",
   ])("searches the words of %s", async (query) => {
