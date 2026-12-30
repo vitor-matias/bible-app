@@ -526,7 +526,8 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     if (!this.container || !block) return
 
     if (this.heldTurns !== undefined) {
-      this.releaseDrag()
+      // A swipe moved the page under the finger: back to where it was.
+      this.cancelDrag()
       this.heldTurns++
       return
     }
@@ -554,7 +555,8 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     if (!this.container || !block) return
 
     if (this.heldTurns !== undefined) {
-      this.releaseDrag()
+      // A swipe moved the page under the finger: back to where it was.
+      this.cancelDrag()
       this.heldTurns--
       return
     }

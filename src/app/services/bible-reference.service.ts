@@ -261,8 +261,12 @@ export class BibleReferenceService {
    */
   tidyTyped(typed: string): string {
     let tidy = typed
-      // "Carta de S. João": the dot would read as a list's.
-      .replace(/(^|[^\p{L}])S\.\s*(?=\p{Lu})/gu, "$1São ")
+      // "Carta de S. João", "s. mateus": the dot would read as a list's. Only
+      // before a saint: "3,16s." is "and following".
+      .replace(
+        /(^|[^\p{L}\d])s\.\s*(?=(?:jo[ãa]o|mateus|marcos|lucas|paulo|pedro|tiago|judas)(?!\p{L}))/giu,
+        "$1São ",
+      )
       .replace(/(\p{L}\.?\s*\d{1,3}|\))\s*,?\s*vv?\.\s*(?=\d)/giu, "$1,")
       .replace(
         /(\d?)(\p{L}+)\.(?=\s*\d)/gu,

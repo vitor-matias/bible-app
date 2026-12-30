@@ -617,6 +617,21 @@ describe("PagedNavigationDirective", () => {
       expect(hostComponent.directive.turnsHeld).toBe(false)
     })
 
+    it.each(["nextPage", "prevPage"] as const)(
+      "puts a swiped page back when %s is held",
+      (turn) => {
+        hostComponent.directive.dragBy(turn === "nextPage" ? -40 : 40)
+        vi.mocked(container.scrollTo).mockClear()
+
+        hostComponent.directive[turn]()
+
+        expect(container.scrollTo).toHaveBeenCalledWith({
+          left: 200,
+          behavior: "smooth",
+        })
+      },
+    )
+
     it("drops them when the chapter doesn't come", () => {
       hostComponent.directive.nextPage()
       hostComponent.directive.releaseTurns(false)
