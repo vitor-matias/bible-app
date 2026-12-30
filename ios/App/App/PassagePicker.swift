@@ -527,6 +527,9 @@ private final class TileCell: UICollectionViewCell {
         ribbon.backgroundColor = color
         ribbon.isHidden = color == nil
         ribbonRing.isHidden = color == nil
+        // The current tile's dot takes the other theme's tone: the ring takes
+        // the tile's fill, not the sheet's.
+        ribbonRing.backgroundColor = current ? ChromeViewController.selectionFill : sheetBackground
         self.accessibilityLabel = accessibilityLabel
         accessibilityTraits = current ? [.button, .selected] : .button
     }
