@@ -4,6 +4,7 @@ import { provideRouter, Router } from "@angular/router"
 import { of } from "rxjs"
 import { BibleApiService } from "../../services/bible-api.service"
 import { BookService } from "../../services/book.service"
+import { NetworkService } from "../../services/network.service"
 import { createSpyObj } from "../../testing/spy-obj"
 import { SearchComponent } from "./search.component"
 
@@ -64,6 +65,10 @@ describe("SearchComponent: a book by its full name", () => {
       providers: [
         provideRouter([]),
         { provide: BibleApiService, useValue: api },
+        {
+          provide: NetworkService,
+          useValue: { isOffline: false, isOffline$: of(false) },
+        },
       ],
     }).overrideComponent(SearchComponent, {
       set: { schemas: [NO_ERRORS_SCHEMA], imports: [], template: "" },
