@@ -114,6 +114,11 @@ describe("SearchComponent: a book by its full name", () => {
     ["São João 3,16", "jhn/3"],
     ["Carta aos Hebreus 11,1", "heb/11"],
     ["Evangelho de Jo 3,16", "jhn/3"],
+    ["Santo Evangelho segundo São João 3,16", "jhn/3"],
+    [
+      "Proclamação do Santo Evangelho de Jesus Cristo segundo São Lucas 1,26-38",
+      "luk/1",
+    ],
     ["Primeira Leitura: Leitura do Livro do Génesis 3,1", "gen/3"],
     ["Início do Evangelho de São Marcos 1,1", "mrk/1"],
     ["Leitura de Gen 3,1", "gen/3"],

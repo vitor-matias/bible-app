@@ -3884,7 +3884,7 @@ describe("SearchComponent", () => {
     it("promises no more than chapters read, with no Bible stored", async () => {
       fixture.detectChanges()
       expect(fixture.nativeElement.textContent).toContain(
-        "pode abrir capítulos que já leu nele",
+        "alguns capítulos que já leu podem ainda abrir",
       )
       expect(fixture.nativeElement.textContent).not.toContain(
         "procurar palavras",

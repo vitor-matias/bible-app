@@ -1918,7 +1918,7 @@ export class SearchComponent {
   get offlineHint(): string {
     return this.offlineData.isBibleDownloaded()
       ? "Sem ligação: pode abrir referências, como Jo 3,16, e procurar palavras no texto guardado neste dispositivo."
-      : "Sem ligação: a Bíblia não está guardada neste dispositivo; pode abrir capítulos que já leu nele."
+      : "Sem ligação: a Bíblia não está guardada neste dispositivo; alguns capítulos que já leu podem ainda abrir."
   }
 
   /** Why the results are a word search, under their heading. */

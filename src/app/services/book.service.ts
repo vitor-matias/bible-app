@@ -331,6 +331,7 @@ export class BookService {
         .replace(/\bsegund[ao](?= +(carta|livro)\b)/g, "2")
         .replace(/\bterceir[ao]\b/g, "3")
         // As the Mass sheets head a reading.
+        .replace(/\bsanto +(?=evangelho\b)/g, " ")
         .replace(/\b(de +)?(nosso +senhor +)?jesus +cristo\b/g, " ")
         .replace(/\b(do +apostolo +)?(de +)?((sao|s) +)?paulo\b/g, " ")
         .replace(
