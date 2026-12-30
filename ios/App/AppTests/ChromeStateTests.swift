@@ -1400,7 +1400,7 @@ final class NotesSheetTests: XCTestCase {
         try XCTUnwrap(cell.list.configuration as? UIListContentConfiguration)
     }
 
-    func testARowShowsItsVerseThenTheNoteAndNamesItsColour() throws {
+    func testARowShowsItsVerseThenTheNoteWhichStandsOut() throws {
         let sheet = NotesController(state: state(loaded()), send: { _, _ in }, onClose: {})
         sheet.loadViewIfNeeded()
 
@@ -1413,7 +1413,11 @@ final class NotesSheetTests: XCTestCase {
                        "Mateus 5,3, nota, Bem-aventuranças, Os pobres em espírito, Felizes os pobres")
 
         let highlight = try row(sheet, 1)
-        XCTAssertEqual(try shownText(highlight).attributedText?.string, "João 3,16 · Azul")
+        XCTAssertEqual(try shownText(highlight).text, "João 3,16")
+        // The note over its verse; a verse alone is not dimmed.
+        XCTAssertEqual(note.noteLabel.textColor, .label)
+        XCTAssertEqual(try shownText(note).secondaryTextProperties.color, .secondaryLabel)
+        XCTAssertEqual(try shownText(highlight).secondaryTextProperties.color, .label)
         XCTAssertTrue(highlight.noteLabel.isHidden)
     }
 

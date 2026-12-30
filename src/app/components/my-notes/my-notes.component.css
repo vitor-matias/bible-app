@@ -41,7 +41,6 @@
 /* A long note shows its start; the verse opens on a tap. */
 .note {
   font-size: 90%;
-  color: color-mix(in srgb, var(--text-color) 75%, transparent);
   white-space: pre-line;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -210,6 +209,12 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
+}
+
+/* The reader's own words stand out: the verse above them is the quieter. */
+.verses:has(~ .title),
+.verses:has(~ .note) {
+  color: color-mix(in srgb, var(--text-color) 75%, transparent);
 }
 
 .verses[data-mark] .text {
