@@ -299,8 +299,9 @@ describe("NativeFootnotesService", () => {
     expect(shown().title).toBe("Mateus 11")
   })
 
-  it("opens a tapped reference at its verses", () => {
+  it("opens a tapped reference at its verses", async () => {
     service.open([footnote], verse)
+    await new Promise((resolve) => setTimeout(resolve))
     actions.next({ id: "footnote-link", index: 1 })
 
     expect(router.navigate).toHaveBeenCalledWith(["/", "url-jhn", 1], {
@@ -309,8 +310,9 @@ describe("NativeFootnotesService", () => {
   })
 
   // Following a reference in a note left no way back to the verse.
-  it("offers the way back to the note's verse", () => {
+  it("offers the way back to the note's verse", async () => {
     service.open([footnote], verse)
+    await new Promise((resolve) => setTimeout(resolve))
     expect(toast.showReturn).not.toHaveBeenCalled()
 
     actions.next({ id: "footnote-link", index: 0 })
@@ -371,9 +373,23 @@ describe("NativeFootnotesService", () => {
     expect(releases[0]).toHaveBeenCalledWith()
     service.open([footnote], verse)
     service.open([footnote], verse)
+    await new Promise((resolve) => setTimeout(resolve))
     expect(releases[1]).toHaveBeenCalledWith()
     // The new hold before the last one goes: never none, which resumes.
     expect(order.indexOf("hold 2")).toBeLessThan(order.indexOf("release 1"))
+  })
+
+  // A second tap on the marker: the shell refuses a sheet over the first.
+  it("keeps the sheet up, and +365 paused, when a second is refused", async () => {
+    nativeChrome.showFootnotes.mockResolvedValueOnce(true)
+    nativeChrome.showFootnotes.mockResolvedValueOnce(false)
+    service.open([footnote], verse)
+    service.open([footnote], verse)
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(releases[0]).not.toHaveBeenCalled()
+    actions.next({ id: "footnote-link", index: 0 })
+
+    expect(router.navigate).toHaveBeenCalledTimes(1)
   })
 
   // Over another sheet none comes up, and no footnotes-closed would follow.
