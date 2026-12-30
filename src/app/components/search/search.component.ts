@@ -42,6 +42,7 @@ import type { SearchFilter } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
 import {
+  NEXT_OF_LIST,
   REOPEN_SEARCH,
   RETURN_TO_SEARCH,
   SearchMemoryService,
@@ -198,6 +199,15 @@ export interface PsalmOption {
   firstLine?: string
   /** The psalm's title, until (or unless) the first line loads. */
   title: string
+}
+
+/** A psalm typed with both its numbers, and what was typed for it. */
+interface PairedPsalm {
+  psalm: number
+  verse?: number
+  own: string
+  /** Which of the query's references it is. */
+  at: number
 }
 
 @Component({
@@ -394,6 +404,11 @@ export class SearchComponent {
   /** Read as cameBack is: by ngOnInit the navigation may be over. */
   private reopened =
     inject(Router).currentNavigation()?.extras?.info === REOPEN_SEARCH
+  /**
+   * The psalm «A seguir» came to ask about: no new search, the list stays. Back
+   * to the question has no navigation info, so its history entry names the list.
+   */
+  private nextOfList = this.listQuestion()
   /** The book part of the page search was opened from: "gn" of /gn/3. */
   private cameFrom = this.originBook()
   /** Past the address the page opened with: a `q` from now on is another. */
@@ -533,14 +548,16 @@ export class SearchComponent {
         this.books = back
           ? this.entryBooks
           : reopened
-            ? (this.memory.last?.books ?? "")
+            ? ((sharedQuery === this.memory.list
+                ? this.memory.listBooks
+                : this.memory.last?.books) ?? "")
             : (entry?.books ?? "")
         this.urlBooks = this.books
-        if ((back || reopened) && this.restore(sharedQuery)) {
-          if (reopened) this.keepQueryInUrl(sharedQuery, this.books)
-          return
-        }
-        if (back) this.fieldValue = sharedQuery
+        const restored = (back || reopened) && this.restore(sharedQuery)
+        // A list reopened too: a reload finds its book filter there.
+        if (reopened) this.keepQueryInUrl(sharedQuery, this.books)
+        if (restored) return
+        if (back || reopened) this.fieldValue = sharedQuery
         // In the native field from the start: Android raises the keyboard
         // over an empty one, and this search may wait for the book list.
         this.syncNativeChrome(sharedQuery)
@@ -554,7 +571,10 @@ export class SearchComponent {
               generation === this.searchGeneration &&
               sharedQuery === this.lastSharedQuery
             ) {
-              if (back && this.suggestPassages(sharedQuery, []).length > 1) {
+              if (
+                (back || reopened) &&
+                this.suggestPassages(sharedQuery, []).length > 1
+              ) {
                 this.offerAgain(sharedQuery)
               } else {
                 // What was typed before a share is no list of its passages.
@@ -593,6 +613,16 @@ export class SearchComponent {
     // still there to open a result from, and come Back to.
     const cleared = !this.fieldText && this.inputRevision > 0
     if (cleared && this.memory.last) this.memory.last.cleared = true
+    // Another search since, or the field emptied: the list is let go. Not by a
+    // page left untouched.
+    if (
+      cleared ||
+      (this.fieldText &&
+        this.passageList !== this.memory.list &&
+        this.fieldText !== this.nextOfList)
+    ) {
+      this.memory.list = ""
+    }
     if (
       !this.hasSearched ||
       this.searching ||
@@ -689,12 +719,26 @@ export class SearchComponent {
     const state = {
       ...(this.urlBooks && { books: this.urlBooks }),
       ...(this.cameFrom && { from: this.cameFrom }),
+      ...(this.urlQuery === this.nextOfList &&
+        this.memory.list && { list: this.memory.list }),
     }
     this.location.replaceState(
       "/search",
       this.urlQuery ? `q=${encodeURIComponent(this.urlQuery)}` : "",
       ...(Object.keys(state).length ? [state] : []),
     )
+  }
+
+  private listQuestion(): string | undefined {
+    const router = inject(Router)
+    const location = inject(Location)
+    const route = inject(ActivatedRoute)
+    const memory = inject(SearchMemoryService)
+    const entry = location.getState() as { list?: string } | null
+    return router.currentNavigation()?.extras?.info === NEXT_OF_LIST ||
+      (entry?.list && entry.list === memory.list)
+      ? route.snapshot.queryParamMap.get("q")?.trim()
+      : undefined
   }
 
   /** The sheet gone, writes the address held. */
@@ -709,6 +753,7 @@ export class SearchComponent {
    */
   private offerAgain(list: string): void {
     const generation = this.searchGeneration
+    this.passageList = list
     void this.onTyping(list).then(() => {
       if (
         this.passageSuggestions.length === 0 &&
@@ -806,20 +851,30 @@ export class SearchComponent {
    * ("1Cor 13,4; 4,1" offers "1Cor 4,1").
    */
   private suggestPassages(query: string, unread: string[]): Offer[] {
-    const { text, target, references } = this.resolvePassage(query, unread)
+    const { text, target, references, paired } = this.resolvePassage(
+      query,
+      unread,
+    )
     const first = target && this.suggestPassage(target, query)
     // Return opens the first: no other offer when it can't be opened.
     if (!first) return []
     const offers = [first]
+    // A psalm typed with both numbers has its own words.
+    const pairOf = (ref: BibleReference, i: number) =>
+      this.bookService.findTypedBook(ref.book, { fullName: true })?.id ===
+      PSALMS_BOOK_ID
+        ? paired.find(({ at, psalm }) => at === i && psalm === ref.chapter)?.own
+        : undefined
     for (const [i, ref] of references.entries()) {
       if (i === 0) continue
       if (offers.length === MAX_PASSAGES) break
       const words = text
         .slice(ref.index, references[i + 1]?.index)
         .replace(/[\s;,.]+$/, "")
-      const own = ref.match.startsWith(ref.book)
-        ? words
-        : `${ref.book} ${words}`
+      // A psalm cited with both numbers keeps them, or it would be asked which.
+      const own =
+        pairOf(ref, i) ??
+        (ref.match.startsWith(ref.book) ? words : `${ref.book} ${words}`)
       const next = this.resolvePassage(own).target
       const offer = next && this.suggestPassage(next, own)
       if (offer && !offers.some(({ label }) => label === offer.label)) {
@@ -883,7 +938,7 @@ export class SearchComponent {
         ...(isAmbiguousPsalm(target)
           ? {
               commands: ["/search"],
-              extras: { queryParams: { q: own } },
+              extras: { queryParams: { q: own }, info: NEXT_OF_LIST },
               otherChapter: psalmOfLiturgicalVerse(
                 chapter,
                 target.verseStart ?? 1,
@@ -1029,26 +1084,85 @@ export class SearchComponent {
     text: string
     target: PassageTarget | null
     references: BibleReference[]
+    paired: PairedPsalm[]
   } {
-    // "Sl 94 (95), 1-2": with both numbers, a leaflet names one psalm.
-    const pair = parsePsalmPair(query)
-    const pairBook = pair
-      ? this.bookService.findTypedBook(pair.book, { fullName: true })
-      : null
-    const pairedPsalm = !!pair && pairBook?.id === PSALMS_BOOK_ID
-    const text = this.referenceService.asTyped(
-      pair && pairedPsalm && pairBook
-        ? pairedReference(pair, pairBook.abrv)
-        : query,
-      unread,
-    )
+    // "Sl 94 (95), 1-2": with both numbers, a leaflet names one psalm, wherever
+    // in its list: each is read from between its semicolons.
+    const paired: PairedPsalm[] = []
+    // Each segment as it will be read, so that the ones after count the same.
+    const rewritten: string[] = []
+    // Where the last pair stands in it.
+    let since = 0
+    const segments = this.entriesOf(query)
+    const list = segments.filter((segment) => segment.trim()).length > 1
+    for (const [i, segment] of segments.entries()) {
+      const pair = parsePsalmPair(segment)
+      const book = pair
+        ? this.bookService.findTypedBook(pair.book, { fullName: true })
+        : null
+      if (!pair || book?.id !== PSALMS_BOOK_ID) {
+        rewritten.push(segment)
+        continue
+      }
+      // Another reference after only a space or a comma stays apart.
+      const rest = pair.rest.replace(/^[,:.]\s*/, "")
+      const after = this.referenceService.asTyped(rest)
+      const numbered = /^[1-3]\s*\.?\s*[ªº]?\s*\p{L}/u.test(rest)
+      const next =
+        (numbered || /^\p{L}/u.test(rest)) &&
+        this.referenceService
+          .extract(after)
+          .some(
+            (r) =>
+              (!numbered || r.index === 0) &&
+              this.bookService.findTypedBook(r.book, { fullName: true }),
+          )
+      // In a list, words after the pair are a piece of their own, or they are
+      // glued to its number ("Sl 23e 24").
+      const apart = next || (list && /^\p{L}/u.test(rest))
+      // Counted from the pair before, or a long list is parsed again at every
+      // pair. With the pair itself: a lone unknown piece before it is only
+      // dropped when there is another to read.
+      const before = paired.at(-1)
+      const upTo = this.referenceService.asTyped(
+        [
+          ...rewritten.slice(since),
+          ` ${pairedReference({ ...pair, rest: "" }, book.abrv)}`,
+        ]
+          .join(";")
+          .trim(),
+        [],
+      )
+      paired.push({
+        psalm: pair.psalm,
+        verse: pair.verse,
+        own: apart
+          ? segment.slice(0, segment.indexOf(")") + 1).trim()
+          : segment.trim(),
+        at: (before?.at ?? 0) + this.referenceService.extract(upTo).length - 1,
+      })
+      since = rewritten.length
+      const named = apart
+        ? `${pairedReference({ ...pair, rest: "" }, book.abrv)}; ${rest}`
+        : pairedReference(pair, book.abrv)
+      rewritten.push((i ? " " : "") + named)
+    }
+    const unpaired = rewritten.join(";")
+    const text = this.referenceService.asTyped(unpaired, unread)
     const references = this.referenceService.extract(text)
 
     let target: PassageTarget | null = null
     if (references.length > 0) {
       // A well-formed Bible reference jumps straight into the reader instead
       // of going through the broader full-text search results flow.
-      target = this.passageTarget(references[0], pairedPsalm)
+      target = this.passageTarget(references[0], false)
+      // Only a psalm: "Jr 23; Sl 23 (22)" shares the number, not the pair.
+      if (target?.book.id === PSALMS_BOOK_ID) {
+        const { chapter } = target
+        target.pairedPsalm = paired.some(
+          ({ psalm, at }) => at === 0 && psalm === chapter,
+        )
+      }
     } else {
       // The query is a book's name or abbreviation, or an introduction's
       // ("Pentateuco"), though a book comes first: "Joao" is João.
@@ -1056,20 +1170,46 @@ export class SearchComponent {
       const book =
         this.bookService.findTypedBook(name) ?? this.bookService.findBook(name)
       if (book && book.id !== "about") {
-        target = { book, chapter: 1, pairedPsalm, bookOnly: true }
+        target = { book, chapter: 1, pairedPsalm: false, bookOnly: true }
       }
     }
 
     // "Sl 115 (116B)" names the second half of this edition's 116.
-    if (
-      target &&
-      pairedPsalm &&
-      pair?.verse &&
-      target.verseStart === undefined
-    ) {
-      target.verseStart = pair.verse
+    const half = target?.pairedPsalm && paired.find(({ at }) => at === 0)?.verse
+    if (target && half && target.verseStart === undefined) {
+      target.verseStart = half
     }
-    return { text, target, references }
+    return { text, target, references, paired }
+  }
+
+  /**
+   * A list's entries: what ";" parts, and what stands before a psalm typed
+   * with both numbers ("Jo 3,1 Sl 98 (97)", "Refrão: Sl 33 (32)"). A label
+   * there is dropped, having no number to be a reference.
+   */
+  private entriesOf(query: string): string[] {
+    const pairStart =
+      /(^|[^\p{L}\d])(?:Livro\s+dos\s+)?\p{L}+\.?\s*\d{1,3}(?:\s*-\s*\d{1,3})?\s*[A-Za-z]?\s*\(\s*\d/giu
+    return this.referenceService
+      .tidyTyped(query)
+      .split(";")
+      .flatMap((segment) => {
+        const cuts = [...segment.matchAll(pairStart)]
+          .map((match) => match.index + match[1].length)
+          .filter((at) => {
+            const pair = parsePsalmPair(segment.slice(at))
+            return (
+              !!pair &&
+              this.bookService.findTypedBook(pair.book, { fullName: true })
+                ?.id === PSALMS_BOOK_ID
+            )
+          })
+        if (!cuts.length) return [segment]
+        const entries = [0, ...cuts].map((at, i) => segment.slice(at, cuts[i]))
+        // Before the first pair: a label, a bullet or "1.", unless numbered.
+        const before = entries[0].replace(/^\s*\d+[.)]/, "")
+        return /\d/.test(before) ? entries : entries.slice(1)
+      })
   }
 
   /** Where a reference opens in the reader; null for a book it doesn't know. */
@@ -1979,7 +2119,11 @@ export class SearchComponent {
    * they get a button for it.
    */
   private keepWayBack(list: string, typed = ""): boolean {
-    if (list) this.keepQueryInUrl(list, this.books)
+    if (list) {
+      this.keepQueryInUrl(list, this.books)
+      this.memory.list = list
+      this.memory.listBooks = this.books
+    }
     // «Is», searched at a pause on the way to «Is 8,23», is no search to go
     // back to.
     const term = this.searchTerm.trim()
