@@ -13,6 +13,10 @@ const BOOKS = (
     ["jer", "Livro do Profeta Jeremias", "Jeremias", "Jr", 52],
     ["ezk", "Livro do Profeta Ezequiel", "Ezequiel", "Ez", 48],
     ["mat", "Evangelho de São Mateus", "Mateus", "Mt", 28],
+    ["gen", "Livro do Génesis", "Génesis", "Gn", 50],
+    ["psa", "Livro dos Salmos", "Salmos", "Sl", 150],
+    ["isa", "Livro de Isaías", "Isaías", "Is", 66],
+    ["luk", "Evangelho de São Lucas", "Lucas", "Lc", 24],
     ["lam", "Livro das Lamentações", "Lamentações", "Lm", 5],
     ["sng", "Cântico dos Cânticos", "Cântico dos Cânticos", "Ct", 8],
     ["jhn", "Evangelho de São João", "João", "Jo", 21],
@@ -49,7 +53,7 @@ describe("SearchComponent: a book by its full name", () => {
     ])
     api.getAvailableBooks.mockReturnValue(of(BOOKS))
     api.getIntros.mockReturnValue(of([]))
-    api.getVerse.mockReturnValue(of({ number: 1 }))
+    api.getVerse.mockReturnValue(of({ number: 1, text: [] }))
     api.getChapter.mockReturnValue(of({ verses: [] }))
     search = api.search
     api.search.mockReturnValue(
@@ -102,8 +106,20 @@ describe("SearchComponent: a book by its full name", () => {
     ["Evangelho segundo São João 3,16", "jhn/3"],
     ["São João 3,16", "jhn/3"],
     ["Carta aos Hebreus 11,1", "heb/11"],
+    ["Evangelho de Jo 3,16", "jhn/3"],
+    ["Evangelho de Mt 5,3", "mat/5"],
+    ["Leitura de Is 40,1", "isa/40"],
+    ["Leitura de Is 40,1-5; Lc 1,26-38", "isa/40"],
+    ["Primeira Leitura do Livro do Génesis 3,1", "gen/3"],
+    ["Segunda Leitura da Carta aos Romanos 8", "rom/8"],
+    ["Segunda Leitura da Primeira Carta aos Coríntios 13", "1co/13"],
   ])("opens %s at %s", async (query, link) => {
     expect(await opened(query)).toBe(link)
+  })
+
+  it("does not search the words of a psalm named after de", async () => {
+    await opened("Leitura do Salmo 23")
+    expect(search).not.toHaveBeenCalled()
   })
 
   // A name not recognised is words to search, never the book it ends in.

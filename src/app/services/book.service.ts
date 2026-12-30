@@ -324,6 +324,8 @@ export class BookService {
         .replace(/[-.ªº]/g, " ")
         .replace(/\bepistola\b/g, "carta")
         .replace(/\bactos\b/g, "atos")
+        // "Primeira Leitura do Livro…": the reading's number, not the book's.
+        .replace(/^\s*(primeira|segunda|terceira|[1-3]) +leitura\b/, " ")
         .replace(/\bprimeir[ao]\b/g, "1")
         // "Segunda Carta", not "Evangelho segundo".
         .replace(/\bsegund[ao](?= +(carta|livro)\b)/g, "2")

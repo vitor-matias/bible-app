@@ -1154,7 +1154,7 @@ export class SearchComponent {
 
     let target: PassageTarget | null = null
     const [leading] = references
-    if (leading && !endsInsideName(text.slice(0, leading.index))) {
+    if (leading && !this.isEndOfName(leading, text)) {
       // A well-formed Bible reference jumps straight into the reader instead
       // of going through the broader full-text search results flow.
       target = this.passageTarget(leading, false)
@@ -1182,6 +1182,22 @@ export class SearchComponent {
       target.verseStart = half
     }
     return { text, target, references, paired }
+  }
+
+  /**
+   * Whether the reference's book is only the end of a longer name. An
+   * abbreviation or a psalm is not: "Evangelho de Jo 3", "Leitura do Salmo 23".
+   */
+  private isEndOfName(reference: BibleReference, text: string): boolean {
+    const book = this.bookService.findTypedBook(reference.book, {
+      fullName: true,
+    })
+    const compact = (name = "") => name.replace(/[.\s]/g, "").toLowerCase()
+    return (
+      book?.id !== PSALMS_BOOK_ID &&
+      compact(reference.book) !== compact(book?.abrv) &&
+      endsInsideName(text.slice(0, reference.index))
+    )
   }
 
   /**
