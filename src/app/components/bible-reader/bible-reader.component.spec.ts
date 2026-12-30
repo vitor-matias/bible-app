@@ -4528,7 +4528,10 @@ describe("BibleReaderComponent", () => {
     // from this one, took Gn 1's verse.
     it("keeps the verse to the chapter it was read with", async () => {
       apiServiceSpy.getChapter.mockReturnValueOnce(new Subject<Chapter>())
-      await open(RESUME_READING)
+      // The app isn't stable while Gn 1 is on its way: open() would wait for it.
+      await open(RESUME_READING, async () => {
+        vi.spyOn(TestBed.inject(PendingTasks), "add").mockReturnValue(() => {})
+      })
       preferencesServiceSpy.getLastChapterNumber.mockReturnValue(2)
       component.getChapter(2)
 
@@ -5288,11 +5291,15 @@ describe("BibleReaderComponent", () => {
       expect(endHold).toHaveBeenCalledTimes(1)
     })
 
-    // Client-rendered pages and the native apps have nothing to hold on to.
-    it("holds nothing without one", () => {
+    // The splash of an app reopened left before its chapter was read.
+    it("keeps the app unstable without one too", () => {
       fixture.detectChanges()
+      expect(TestBed.inject(PendingTasks).add).toHaveBeenCalledTimes(1)
+      expect(endHold).not.toHaveBeenCalled()
 
-      expect(TestBed.inject(PendingTasks).add).not.toHaveBeenCalled()
+      chapter$.next(mockChapter as unknown as Chapter)
+
+      expect(endHold).toHaveBeenCalledTimes(1)
     })
 
     it("leaves the text in place when the data arrives", () => {

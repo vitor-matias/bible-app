@@ -260,6 +260,23 @@ describe("AppComponent", () => {
     expect(offlineDataService.preloadAllBooksAndChapters).toHaveBeenCalledWith()
   })
 
+  // The splash waits for the requests under way: it stayed over the text.
+  it("preloads books only once the splash is gone", async () => {
+    mockAppPlugin.addListener.mockResolvedValue({
+      remove: async () => {},
+    } as unknown as PluginListenerHandle)
+    const splash = TestBed.inject(SplashService)
+    splash.shown()
+
+    TestBed.createComponent(AppComponent).detectChanges()
+    books$.next([])
+    const { preloadAllBooksAndChapters } = TestBed.inject(OfflineDataService)
+    expect(preloadAllBooksAndChapters).not.toHaveBeenCalled()
+
+    splash.gone()
+    expect(preloadAllBooksAndChapters).toHaveBeenCalledTimes(1)
+  })
+
   it("should route a title-only share to search with q", async () => {
     mockAppPlugin.addListener.mockResolvedValue({
       remove: async () => {},
