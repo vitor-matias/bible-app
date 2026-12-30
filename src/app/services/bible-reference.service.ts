@@ -117,6 +117,10 @@ const PLAIN_WORD_RE = /^(?:os?|na|número)$/
 const ONE_CHAPTER_RANGE_RE =
   /^\s*[-‐-―−]\s*(?<v2>\d+(?:[a-f]{1,4})?)(?!\d|[,:]\d)/
 
+/** What makes "0,75 m" or "327,4 gramas" a measurement, not a citation. */
+const UNIT_RE =
+  /^\s*(?:mm|cm|m|km|kg|g|l|metros?|litros?|gramas?|quilos?)(?![\p{L}\d])/u
+
 @Injectable({ providedIn: "root" })
 export class BibleReferenceService {
   private bookService = inject(BookService)
@@ -248,6 +252,12 @@ export class BibleReferenceService {
    */
   tidyTyped(typed: string): string {
     let tidy = typed
+      // "Carta de S. João", "s. mateus": the dot would read as a list's. Only
+      // before a saint: "3,16s." is "and following".
+      .replace(
+        /(^|[^\p{L}\d])s\.\s*(?=(?:jo[ãa]o|mateus|marcos|lucas|paulo|pedro|tiago|judas)(?!\p{L}))/giu,
+        "$1São ",
+      )
       .replace(/(\p{L}\.?\s*\d{1,3}|\))\s*,?\s*vv?\.\s*(?=\d)/giu, "$1,")
       .replace(
         /(\d?)(\p{L}+)\.(?=\s*\d)/gu,
@@ -489,6 +499,36 @@ export class BibleReferenceService {
   }
 
   /**
+   * `text` with each reference's book under the longest title that ends in it:
+   * "ver Carta de São João 4" is the letter's, not the Gospel's. Words that
+   * make no title change nothing.
+   */
+  withWholeTitles(text: string): string {
+    let whole = text
+    // From the last, so that the places of those before still hold.
+    const references = this.extract(text)
+    for (const [i, { index, book }] of [...references.entries()].reverse()) {
+      // "; 4,1" borrows the book of the reference before.
+      if (!text.startsWith(book, index)) continue
+      const end = index + book.length
+      // No title is longer: "Primeira Carta do Apóstolo São Paulo aos …".
+      // A number of the reference before is its verse, not this book's.
+      const before = references[i - 1]
+      const from = before ? before.index + before.match.length : 0
+      const words = [...text.slice(0, index).matchAll(/[\p{L}\d]+/gu)]
+        .filter((word) => word.index >= from)
+        .slice(-9)
+      for (const { index: start } of words) {
+        const named = this.bookService.findBookByTitle(text.slice(start, end))
+        if (!named) continue
+        whole = whole.slice(0, start) + named.abrv.trim() + whole.slice(end)
+        break
+      }
+    }
+    return whole
+  }
+
+  /**
    * Where a search should land, when what was typed names a place rather
    * than something to look for: a reference ("Mt 22,37"), or a book by name
    * or abbreviation. Null when it is words to search for.
@@ -537,7 +577,7 @@ export class BibleReferenceService {
   /**
    * The references in `text`. With `chapterRuns`, "Jb 38-39" is one reference
    * to a run of whole chapters (`endChapter`) rather than "Jb 38" and a stray
-   * "-39"; the reader's links and the search page leave it off.
+   * "-39"; the search page leaves it off.
    */
   extract(
     text: string,
@@ -711,6 +751,7 @@ export class BibleReferenceService {
       // "(v.24.32)" is verses 24 and 32 of this chapter (pass 4), not chapter
       // 24 of the book cited before it.
       if (/\bv\.?\s*$/i.test(text.slice(0, s))) continue
+      if (UNIT_RE.test(text.slice(e))) continue
 
       const book = bookAt(s)
       if (!book) continue // no context: skip

@@ -249,3 +249,9 @@ export function resolveVerseEndKey(
     .at(-1)
   return (exact ?? upTo.at(-1))?.number ?? ref.number
 }
+
+/** "2 Mac 8,23-29" as ["2 Mac 8,23", "-29"]: only the second part may wrap. */
+export function splitReference(match: string): [string, string] {
+  const head = /^[^,]*,\s*\d+[a-f]*/.exec(match)?.[0] ?? match
+  return [head, match.slice(head.length)]
+}

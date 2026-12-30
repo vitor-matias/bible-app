@@ -269,7 +269,9 @@ export class BookService {
       this.findBookByName(text, books) ||
       this.findOnlyName(text) ||
       (fullName
-        ? (this.findByFullName(text, books) ?? this.findOtherName(text))
+        ? (this.findByFullName(text, books) ??
+          this.findByTitle(text, books) ??
+          this.findOtherName(text))
         : undefined) ||
       (shortForm ? this.findByShortForm(text, books) : undefined)
     )
@@ -304,6 +306,69 @@ export class BookService {
     return found && books.find((book) => book.id === found.id)
   }
 
+  /** Titles said at Mass and by people that the edition's names don't cover. */
+  private static readonly OTHER_TITLES: Readonly<Record<string, Book["id"]>> = {
+    "apocalipse joao": "rev",
+    "carta joao": "1jn",
+    "lamentacoes jeremias": "lam",
+    "revelacao joao": "rev",
+    "sabedoria salomao": "wis",
+  }
+
+  /** A title without its filler words: "Carta de São João" is "carta joao". */
+  private static titleKey(title: string): string {
+    return (
+      title
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLocaleLowerCase()
+        .replace(/[.ªº]/g, " ")
+        // "Ben-Sirá", not the label's "1 - João".
+        .replace(/(\p{L})-(?=\p{L})/gu, "$1 ")
+        // "III Carta de João".
+        .replace(/\biii(?= +(carta|livro)\b)/g, "3")
+        .replace(/\bii(?= +(carta|livro)\b)/g, "2")
+        .replace(/\bi(?= +(carta|livro)\b)/g, "1")
+        .replace(/\bepistola\b/g, "carta")
+        .replace(/\bactos\b/g, "atos")
+        .replace(/\bprimeir[ao]\b/g, "1")
+        // "Segunda Carta", not "Evangelho segundo".
+        .replace(/\b(segunda(?= +carta\b)|segundo(?= +livro\b))/g, "2")
+        .replace(/\bterceir[ao]\b/g, "3")
+        .replace(/\b(do +apostolo +)?(de +)?((sao|s) +)?paulo\b/g, " ")
+        .replace(
+          /\b(livro|profeta|profecia|segundo|sao|s|de|do|da|dos|das|a|ao|aos)\b/g,
+          " ",
+        )
+        .replace(/\s+/g, " ")
+        .trim()
+    )
+  }
+
+  /**
+   * The book whose full title this is. No abbreviation or short name: among
+   * other words they are chance ones, "e Cl" or "1 - João".
+   */
+  findBookByTitle(title: string): Book | undefined {
+    const books = this.getBooks().filter(
+      (book) => !book.introSlug && book.id !== "about",
+    )
+    return this.findByTitle(title, books, (book) => [book.name])
+  }
+
+  private findByTitle(
+    title: string,
+    books: Book[],
+    names = (book: Book) => [book.name, book.shortName],
+  ): Book | undefined {
+    const key = BookService.titleKey(title)
+    const id = BookService.OTHER_TITLES[key]
+    if (typeof id === "string") return this.findBookById(id, books)
+    return books.find((book) =>
+      names(book).some((name) => BookService.titleKey(name) === key),
+    )
+  }
+
   /**
    * What other Portuguese Bibles, and people, call the books: "/sal/23",
    * "Atos 2". Only before a chapter: on its own, "sal" is a word to search
@@ -321,6 +386,7 @@ export class BookService {
     qohelet: "ecc",
     eclesiastico: "sir",
     siracida: "sir",
+    ecli: "sir",
     atos: "act",
     actos: "act",
     flp: "php",

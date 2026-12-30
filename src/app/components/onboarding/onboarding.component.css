@@ -63,11 +63,11 @@
   }
 }
 
-/* A step that scrolls inside the dialog's fixed height met its window's edge
-   mid-line («Instalar a partir do navegador» showing half). Its foot fades
-   out instead of being cut, and the room under the last line is the fade's,
-   so scrolled to the end every line is whole. */
-.body.install {
+/* A step that scrolls inside the dialog's fixed height (the install step, or
+   any step at large text) met its window's edge mid-line. Its foot fades out
+   instead of being cut, and the room under the last line is the fade's, so
+   scrolled to the end every line is whole. */
+.body {
   padding-bottom: 28px;
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
 }

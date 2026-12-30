@@ -54,6 +54,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -307,12 +310,25 @@ fun OnboardingDialog(chrome: ChromeController, sheet: Sheet.Onboarding) {
 @Composable
 private fun OnboardingPage(step: OnboardingStep, chrome: ChromeController) {
     val colors = MaterialTheme.colorScheme
+    val scroll = rememberScrollState()
     // A pane to TalkBack, which says its title as it comes into view.
     Column(
         Modifier
             .semantics { paneTitle = step.title }
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            // Ahead of the scroll, so drawn over the window, not the content.
+            .drawWithContent {
+                drawContent()
+                val height = footFade(scroll.maxValue - scroll.value, 48.dp.toPx())
+                if (height > 0f) {
+                    val top = size.height - height
+                    drawRect(
+                        Brush.verticalGradient(listOf(Color.Transparent, colors.surface), startY = top, endY = size.height),
+                        topLeft = Offset(0f, top),
+                    )
+                }
+            }
+            .verticalScroll(scroll)
             .padding(horizontal = 32.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -357,6 +373,9 @@ private fun OnboardingPage(step: OnboardingStep, chrome: ChromeController) {
         }
     }
 }
+
+/** How tall a page's foot fades: as much as is left to scroll, up to [full]. */
+internal fun footFade(scrollLeft: Int, full: Float): Float = minOf(scrollLeft.toFloat(), full)
 
 /** The bar buttons an onboarding page can name (OnboardingStep.highlight). */
 private val BAR_BUTTONS = setOf("passage", "search", "text")

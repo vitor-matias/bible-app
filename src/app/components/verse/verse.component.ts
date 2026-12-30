@@ -37,6 +37,7 @@ import { NotesService } from "../../services/notes.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "../../utils/psalms"
+import { splitReference } from "../../utils/verse-ref"
 import { verseName } from "../../utils/verse-selection"
 import { FootnotesBottomSheetComponent } from "../footnotes-bottom-sheet/footnotes-bottom-sheet.component"
 import { VerseSectionComponent } from "../verse-section/verse-section.component"
@@ -98,6 +99,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   private resizeObserver: ResizeObserver | null = null
   private resizeObserverTimeout: ReturnType<typeof setTimeout> | null = null
 
+  protected readonly splitReference = splitReference
   /** Pre-computed parsed references keyed by text index */
   parsedReferences: Map<number, (string | BibleReference)[]> = new Map()
 
@@ -165,12 +167,22 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   }
 
   /**
+   * Android's WebView gives a toggle button (aria-pressed) no name, so there
+   * the number is a plain button that says when it is chosen.
+   */
+  readonly android = /Android/.test(navigator.userAgent)
+
+  /**
    * The number's name: "Versículo 3", an addition's "Versículo A1", and its
    * highlight, "sublinhado a azul".
    */
   readonly numberLabel = computed(() => {
     const color = MARK_COLORS.find((c) => c.id === this.mark())
-    const number = verseName(this.data())
+    const chosen =
+      this.android && this.selectable() && this.selected()
+        ? ", selecionado"
+        : ""
+    const number = verseName(this.data()) + chosen
     return color
       ? `${number}, sublinhado a ${color.name.toLocaleLowerCase("pt")}`
       : number

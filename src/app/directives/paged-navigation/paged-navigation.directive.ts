@@ -92,6 +92,12 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
   private targetPage?: number
   private targetTimeout?: number
   /**
+   * Set while a chapter is on its way: turns asked for meanwhile, net, to make
+   * on it. Made on the pages still showing, one more asked for a chapter more.
+   */
+  private heldTurns?: number
+  private releaseTimeout?: number
+  /**
    * Where the page on screen is. A resize (a rotation, a folding phone,
    * Split View) lays the text out anew, so the page is found again by this,
    * not by its pixel offset, which landed up to 16 verses on.
@@ -147,6 +153,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (!changes["viewMode"]) return
+    this.releaseTurns(false)
 
     if (this.viewMode() !== "paged") {
       this.removeSpacer()
@@ -177,6 +184,7 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     clearTimeout(this.resizeTimeout)
     clearTimeout(this.alignmentTimeout)
     clearTimeout(this.targetTimeout)
+    clearTimeout(this.releaseTimeout)
     clearTimeout(this.anchorTimeout)
     clearTimeout(this.wheelTimeout)
     if (this.layoutFrame !== undefined) cancelAnimationFrame(this.layoutFrame)
@@ -473,11 +481,56 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     }
   }
 
+  get turnsHeld(): boolean {
+    return this.heldTurns !== undefined
+  }
+
+  /** A chapter is on its way: turns wait for it (releaseTurns). */
+  holdTurns(): void {
+    if (this.viewMode() !== "paged") return
+    clearTimeout(this.releaseTimeout)
+    this.heldTurns ??= 0
+    // The turn under way is finished now: cut short, it rested between two
+    // pages for as long as the chapter took, or for good if it failed.
+    const block = this.bookBlock
+    if (block && this.targetPage !== undefined) {
+      this.showPage(this.targetPage, this.getAdvanceWidth(block), "instant")
+    }
+  }
+
+  /**
+   * The chapter has landed: with `replay`, makes the turns asked for on the
+   * way, once it is at its opening page; else drops them.
+   */
+  releaseTurns(replay: boolean): void {
+    clearTimeout(this.releaseTimeout)
+    if (!replay) {
+      this.heldTurns = undefined
+      return
+    }
+    this.releaseTimeout = window.setTimeout(() => {
+      const turns = this.heldTurns ?? 0
+      this.heldTurns = undefined
+      // One that passes the chapter's end holds the rest for the next.
+      for (let i = 0; i < Math.abs(turns); i++) {
+        if (turns > 0) this.nextPage()
+        else this.prevPage()
+      }
+    })
+  }
+
   /** Advances the scroll position by exactly one "page" width (one column + gap). */
   nextPage(): void {
     if (this.viewMode() !== "paged") return
     const block = this.bookBlock
     if (!this.container || !block) return
+
+    if (this.heldTurns !== undefined) {
+      // A swipe moved the page under the finger: back to where it was.
+      this.cancelDrag()
+      this.heldTurns++
+      return
+    }
 
     this._stayAtEnd = false
     const advanceWidth = this.getAdvanceWidth(block)
@@ -500,6 +553,13 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     if (this.viewMode() !== "paged") return
     const block = this.bookBlock
     if (!this.container || !block) return
+
+    if (this.heldTurns !== undefined) {
+      // A swipe moved the page under the finger: back to where it was.
+      this.cancelDrag()
+      this.heldTurns--
+      return
+    }
 
     this._stayAtEnd = false
     const advanceWidth = this.getAdvanceWidth(block)
@@ -658,6 +718,8 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
   /** A chapter opened anywhere but its end: late content must not send it there. */
   openAtStart(): void {
     this._stayAtEnd = false
+    // The turn to the last chapter's page, still under way, is not this one's.
+    this.setTarget(undefined)
     this.ensureAlignedScrollWidth()
   }
 
@@ -713,6 +775,9 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
   }
 
   private alignScrollWidth(): void {
+    // Read with the spacer still there: without it, the browser pulls a last
+    // page back to where the text ends, half a page short.
+    const { scrollLeft } = this.container
     this.removeSpacer()
 
     const block = this._bookBlock
@@ -721,27 +786,29 @@ export class PagedNavigationDirective implements OnChanges, OnDestroy {
     const advanceWidth = this.getAdvanceWidth(block)
     if (advanceWidth <= 0) return
 
-    // Laid out without them, a last page they add is gone, and the scroll with it.
-    const { scrollLeft } = this.container
     keepHeadingsWithText(block)
-    if (this.container.scrollLeft !== scrollLeft) {
-      this.container.scrollLeft = scrollLeft
-    }
 
     const scrollWidth = this.container.scrollWidth
     const clientWidth = this.container.clientWidth
     const maxScroll = scrollWidth - clientWidth
 
-    if (maxScroll <= 0) return
-
     const remainder = maxScroll % advanceWidth
     // A remainder of a pixel or two is the columns' rounding, not a page:
     // padding it out would add a page with nothing on it.
     if (
+      maxScroll > 0 &&
       remainder > SCROLL_THRESHOLD &&
       advanceWidth - remainder > SCROLL_THRESHOLD
     ) {
       this.addSpacer(scrollWidth + advanceWidth - remainder)
+    }
+    // Laid out without the spacer, or the headings, the scroll was clamped.
+    if (this.container.scrollLeft !== scrollLeft) {
+      this.container.scrollLeft = scrollLeft
+      // Setting it stops a turn that was still sliding: on it goes.
+      if (this.targetPage !== undefined) {
+        this.showPage(this.targetPage, advanceWidth, "smooth")
+      }
     }
   }
 

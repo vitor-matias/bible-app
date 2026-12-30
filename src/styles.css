@@ -157,6 +157,23 @@
   unicode-range: U+20-7E,U+A0-FF,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+300-301,U+303-304,U+308-309,U+323,U+329,U+2002,U+2009,U+200B,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2032-2033,U+2039-203A,U+2044,U+20AC,U+2122,U+2191,U+2193,U+2212;
 }
 
+/* "Sl 8" stays whole, but at the largest sizes a long reference was wider
+   than a phone's line: cut off, its "(" left alone above it. Its wider hit box
+   goes too, being misplaced on a link that wraps, and the line is tall. */
+.references a > .ref-tail {
+  color: inherit; /* Not the global span's. */
+  text-decoration: inherit;
+}
+
+.large-text .bookBlock .references a.long-ref > .ref-tail {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.large-text .bookBlock a.references.long-ref::after {
+  content: none;
+}
+
 /* For assistive-tech headings only; never to feed crawlers hidden text. */
 .visually-hidden {
   position: absolute;
@@ -1020,10 +1037,11 @@ bible-reader .floating-nav-button.next-chapter {
   }
 }
 
-/* A short window (a page zoomed to 400%, 320x256) had no room for both: the
+/* A short window (a phone on its side; a page zoomed to 400%, 320x256) had no room for both: the
    notice and the arrows lay over the text. The notice goes between the arrows,
    as at the end of a scrolling chapter, and the page takes what it leaves. */
-@media (max-width: 767px) and (max-height: 320px) {
+@media (max-width: 767px) and (max-height: 320px),
+  (max-width: 767px) and (max-height: 500px) and (orientation: landscape) {
   body:not(.native-chrome) bible-reader {
     :has(> .paged-view-container) {
       display: flex;
@@ -1060,7 +1078,7 @@ bible-reader .floating-nav-button.next-chapter {
       }
     }
 
-    .copyright-details {
+    .fixed-footer .copyright-details {
       font-size: 11px;
     }
   }
@@ -1488,6 +1506,12 @@ body:not(.native-chrome, .platform-ios, .platform-android) .personalNote svg {
   line-height: 1;
 }
 
+/* With no notes icon, its place beside the number is free. */
+.quoteVerseNumber.noNotesIcon .personalNote {
+  top: 0;
+  bottom: auto;
+}
+
 /* Clear of the notes icon above it. */
 .quoteVerseNumber .personalNote svg {
   width: 1.1em;
@@ -1501,6 +1525,13 @@ body:not(.native-chrome, .platform-ios, .platform-android) .personalNote svg {
   top: 0;
   height: 32px;
   transform: none;
+}
+
+/* Beside the number its target goes over the text, as in prose, not back
+   over the number. */
+.quoteVerseNumber.noNotesIcon .personalNote::after {
+  right: auto;
+  left: 0;
 }
 
 .personalNote:focus-visible {

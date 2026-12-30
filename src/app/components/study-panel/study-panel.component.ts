@@ -49,6 +49,7 @@ import {
   placeReferences,
   sectionStartsIn,
 } from "../../utils/chapter-references"
+import { nothingStoredMessage } from "../../utils/nothing-stored"
 import { clickIfMouse } from "../../utils/pointer-hint"
 import {
   isAddition,
@@ -123,10 +124,6 @@ export type ParallelRequest = {
 
 /** How far a panel-width list of results is worth going. */
 const SEARCH_RESULT_LIMIT = 30
-
-/** The same words the search page gives when offline with no Bible stored. */
-const NOTHING_STORED =
-  "Sem ligação, e a Bíblia ainda não está guardada neste dispositivo. Abra a app uma vez com ligação para a guardar."
 
 /**
  * How many verses of a cited passage the panel quotes. Enough to recognise
@@ -295,7 +292,7 @@ export class StudyPanelComponent implements OnChanges {
     | "nothingStored" = "idle"
   /** The psalms a bare number may mean, to choose between: see SearchService. */
   psalmOptions: PsalmChoice[] = []
-  readonly nothingStoredMessage = NOTHING_STORED
+  readonly nothingStoredMessage = nothingStoredMessage()
   searchTotal = 0
   /** The search is the API's, so it is the one thing here that needs the net. */
   offline = false
@@ -770,7 +767,7 @@ export class StudyPanelComponent implements OnChanges {
             )
           } else if (outcome.kind === "nothingStored") {
             this.searchState = "nothingStored"
-            void this.announcer.announce(NOTHING_STORED)
+            void this.announcer.announce(this.nothingStoredMessage)
           } else {
             this.searchTotal = outcome.total
             this.searchResults = outcome.hits
