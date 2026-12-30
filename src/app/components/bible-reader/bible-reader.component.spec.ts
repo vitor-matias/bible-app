@@ -4576,9 +4576,16 @@ describe("BibleReaderComponent", () => {
       await open()
       preferencesServiceSpy.setLastBookId.mockClear()
       preferencesServiceSpy.setLastChapterNumber.mockClear()
+      // Literata arriving after the scroll moves it again, with a second event.
+      await document.fonts.ready
       vi.useFakeTimers()
+      // The browser sends `scroll` a frame later. Waited for with the clock still:
+      // one landing mid-advance restarted the rest, and nothing was noted.
+      const scrolled = new Promise((resolve) =>
+        drawer().addEventListener("scroll", resolve, { once: true }),
+      )
       verse(25).scrollIntoView({ block: "start" })
-      drawer().dispatchEvent(new Event("scroll"))
+      await scrolled
       await vi.advanceTimersByTimeAsync(PLACE_REST_MS)
 
       expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(25)
