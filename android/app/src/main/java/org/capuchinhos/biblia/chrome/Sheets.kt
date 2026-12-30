@@ -452,16 +452,6 @@ private fun ChoiceGroup(stacked: Boolean, modifier: Modifier = Modifier, content
     }
 }
 
-@Composable
-private fun Caption(text: String) {
-    Text(
-        text,
-        Modifier.padding(top = 8.dp).semantics { heading() },
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
 private data class Choice(
     val value: String,
     val label: String,
@@ -1119,9 +1109,8 @@ private fun Footnotes(state: FootnotesSheetState, modifier: Modifier = Modifier,
  * A verse's note: a field, ✕, and Apagar nota for a note that exists.
  * What is typed goes to the web app as it changes; the controller sends it
  * once more as the sheet goes. Alone, the field is focused with the keyboard
- * up. With the verse's footnotes (the one sheet for both symbols) what was
- * tapped comes first, the pencil's note or the footnotes, to be read: the
- * keyboard waits for a tap in the field.
+ * up. With the verse's footnotes (the one sheet for both symbols) they come
+ * first, to be read: the keyboard waits for a tap in the field.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -1132,7 +1121,7 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     val closer = rememberSheetCloser(chrome, sheet, sheetState)
     val focus = remember { FocusRequester() }
     if (footnotes == null) LaunchedEffect(Unit) { focus.requestFocus() }
-    var field by remember { mutableStateOf(noteField(sheet.text, toRead = state.noteFirst)) }
+    var field by remember { mutableStateOf(noteField(sheet.text)) }
     // A phone on its side, keyboard up, has room for one line: the field, named
     // after the passage, and the buttons beside it, with no drag handle. Not
     // with footnotes, which need the sheet's height to be read.
@@ -1143,12 +1132,6 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
     val writing = remember { BringIntoViewRequester() }
     var focused by remember { mutableStateOf(false) }
     val keyboard = WindowInsets.isImeVisible
-    // Above the footnotes the note is shown whole, so far as leaves them in sight.
-    val wholeLines = noteMaxLines(
-        LocalConfiguration.current.screenHeightDp,
-        with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp().value },
-        keyboard,
-    )
     LaunchedEffect(focused, keyboard) { if (focused && footnotes != null) writing.bringIntoView() }
     val noteInput: @Composable (Modifier) -> Unit = { modifier ->
         OutlinedTextField(
@@ -1162,9 +1145,6 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                 }
             },
             modifier = modifier.focusRequester(focus).onFocusChanged {
-                // Reached without a tap (TalkBack, a keyboard): on after the note, not
-                // before it. A tap places the cursor itself, after this.
-                if (it.isFocused && !focused && field.selection == TextRange.Zero) field = noteField(field.text)
                 focused = it.isFocused
             },
             label = if (short) { { Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis) } } else null,
@@ -1173,7 +1153,6 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
             maxLines = when {
                 short -> 2
                 landscape -> 3
-                state.noteFirst -> wholeLines
                 else -> Int.MAX_VALUE
             },
             supportingText = if (short) null else { { Text(state.footnote) } },
@@ -1235,11 +1214,6 @@ private fun NoteSheet(chrome: ChromeController, sheet: Sheet.Note) {
                 // Opened from a footnote marker, as the footnotes sheet was: its way back with it.
                 SheetWayBack(chrome, closer, noteSheetWayBack(state, chrome.toast))
                 for (part in noteSheetParts(state)) {
-                    // Named when the note comes first: the footnotes follow «Apagar nota».
-                    if (state.noteFirst) {
-                        Caption(if (part == NotePart.Note) "Notas pessoais" else "Notas de rodapé")
-                        Spacer(Modifier.height(8.dp))
-                    }
                     when (part) {
                         NotePart.Footnotes -> footnotes?.let {
                             Footnotes(it, Modifier.padding(end = 12.dp, bottom = 16.dp)) { link ->
@@ -1283,23 +1257,11 @@ internal enum class NotePart { Footnotes, Note }
 internal fun noteSheetParts(state: NoteSheetState): List<NotePart> =
     when {
         state.footnotes == null -> listOf(NotePart.Note)
-        state.noteFirst -> listOf(NotePart.Note, NotePart.Footnotes)
         else -> listOf(NotePart.Footnotes, NotePart.Note)
     }
 
-/**
- * The field's lines above the footnotes: under a third of the screen, however
- * large the text; four while typing, to leave «Apagar nota» over the keyboard.
- */
-internal fun noteMaxLines(screenHeightDp: Int, lineDp: Float, keyboard: Boolean = false): Int =
-    if (keyboard) 4 else (screenHeightDp * 0.3f / lineDp).toInt().coerceAtLeast(4)
-
-/**
- * A note with the cursor after it, to write on, as iOS opens it. One opened to
- * be read has it at the start: the field scrolls to the cursor, and a tap
- * places it anyway.
- */
-internal fun noteField(text: String, toRead: Boolean = false) = TextFieldValue(text, TextRange(if (toRead) 0 else text.length))
+/** A note with the cursor after it, to write on, as iOS opens it. */
+internal fun noteField(text: String) = TextFieldValue(text, TextRange(text.length))
 
 /**
  * The notes sheet shows what its own actions say («Restaurar», Desfazer), as
