@@ -530,6 +530,11 @@ describe("Mais365Component", () => {
           "Não partilhado.",
           "Partilhar",
           expect.any(Function),
+          // The apps' toast has no button to say «Partilhar».
+          {
+            message: "Não partilhado. Toque para partilhar.",
+            symbol: "square.and.arrow.up",
+          },
         ),
       )
       offer.mock.lastCall?.[2]()
@@ -575,6 +580,30 @@ describe("Mais365Component", () => {
         (fixture.nativeElement as HTMLElement).querySelector("#day-title")
           ?.textContent,
       ).toContain("Introdução aos Patriarcas")
+      plan.finished.set(null)
+    })
+
+    // The day turned the reader to a chapter with the sheet still up.
+    it("opens the plan for «Próximo período» once its page is gone", async () => {
+      plan.days.set([intro, day1, { ...intro, day: 6.5 }])
+      plan.finished.set({
+        section: "Criação do Mundo",
+        key: "section:Criação do Mundo",
+      })
+      TestBed.tick()
+      await fixture.whenStable()
+      const navigate = vi
+        .spyOn(TestBed.inject(Router), "navigate")
+        .mockResolvedValue(true)
+      const replace = vi.spyOn(TestBed.inject(Location), "replaceState")
+      fixture.destroy()
+      inDialog("Próximo período")?.click()
+      await vi.waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith(["/mais365"], {
+          queryParams: { dia: 6.5 },
+        }),
+      )
+      expect(replace).not.toHaveBeenCalled()
       plan.finished.set(null)
     })
 

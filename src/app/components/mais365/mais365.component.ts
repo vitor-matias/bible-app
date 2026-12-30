@@ -214,6 +214,13 @@ export class Mais365Component implements OnInit, OnDestroy {
           this.celebrating = undefined
           this.plan.celebrate(due.key)
           if (answer === "next" && next) {
+            // Answered after the day turned the reader elsewhere: to the plan.
+            if (this.destroyRef.destroyed) {
+              void this.router.navigate(["/mais365"], {
+                queryParams: { dia: next.day },
+              })
+              return
+            }
             this.select(next)
             this.showAsked(next)
           }
@@ -765,7 +772,10 @@ export class Mais365Component implements OnInit, OnDestroy {
    * failed, is offered again while the picture is still here (playtest).
    */
   private offerAgain(again: () => void): void {
-    this.toast.showOpen("Não partilhado.", "Partilhar", again)
+    this.toast.showOpen("Não partilhado.", "Partilhar", again, {
+      message: "Não partilhado. Toque para partilhar.",
+      symbol: "square.and.arrow.up",
+    })
   }
 
   /**

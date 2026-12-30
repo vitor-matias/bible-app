@@ -301,12 +301,18 @@ export class ToastService {
    * Somewhere to go, for a tap: the glass toast in the apps, the snackbar's
    * button on the web.
    */
-  showOpen(message: string, action: string, open: () => void): void {
+  showOpen(
+    message: string,
+    action: string,
+    open: () => void,
+    // The apps' toast has no button's words: say what a tap does.
+    native = { message, symbol: "headphones" },
+  ): void {
     this.endStanding()
     this.clearAction()
     if (this.nativeChrome.enabled) {
-      const hide = this.nativeChrome.toast(message, {
-        symbol: "headphones",
+      const hide = this.nativeChrome.toast(native.message, {
+        symbol: native.symbol,
         onTap: open,
       })
       // As long as the web's snackbar: it went stale over the card (an
@@ -527,6 +533,13 @@ export class ToastService {
     return !!this.currentWayBack
   }
   private stepping = false
+  private owed?: () => void
+
+  /** Runs at once, or once no «Voltar …» is left. The last one asked wins. */
+  afterWayBack(action: () => void): void {
+    if (this.currentWayBack) this.owed = action
+    else action()
+  }
 
   /**
    * The reader marks a passage in one chapter: of "Is 8,23-9,6", 8,23. The
@@ -778,6 +791,10 @@ export class ToastService {
   private forgetTrail(): void {
     this.trail = []
     this.currentWayBack = undefined
+    const owed = this.owed
+    this.owed = undefined
+    // After whatever is taking the way back's place.
+    if (owed) queueMicrotask(() => this.afterWayBack(owed))
   }
 
   /** Back to the page a way back leads from: its history entry, else there. */

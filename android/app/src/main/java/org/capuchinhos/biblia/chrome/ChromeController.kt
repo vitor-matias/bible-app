@@ -143,7 +143,7 @@ class SheetQueue(private val onGone: (Sheet) -> Unit = {}) {
  * A snackbar; [id] tells one from the next with the same text. [undone]: what
  * was done, said beside a «Desfazer» button instead of the whole [message]
  * being the button. [fromNotes]: shown while the notes sheet was up, so about
- * something done there. [forward]: its button goes on, not back.
+ * something done there. [symbol]: its button's icon, by its SF Symbol name.
  */
 data class Toast(
     val id: Long,
@@ -151,7 +151,7 @@ data class Toast(
     val button: Boolean,
     val undone: String? = null,
     val fromNotes: Boolean = false,
-    val forward: Boolean = false,
+    val symbol: String? = null,
     /** The web app's number for it, sent back when its ✕ closes it. */
     val seq: Int? = null,
 )
@@ -643,8 +643,8 @@ class ChromeController(
     // MARK: Toast
 
     /** As a [button], tapping the snackbar's button sends toast-action. */
-    fun showToast(message: String, button: Boolean, undone: String? = null, forward: Boolean = false, seq: Int? = null) {
-        toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, forward = forward, seq = seq)
+    fun showToast(message: String, button: Boolean, undone: String? = null, symbol: String? = null, seq: Int? = null) {
+        toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, symbol = symbol, seq = seq)
     }
 
     /** The web app took it down: the way back it offered is gone. */

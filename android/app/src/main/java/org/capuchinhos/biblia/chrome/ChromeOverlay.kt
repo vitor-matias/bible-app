@@ -421,7 +421,14 @@ internal fun ToastHost(chrome: ChromeController, modifier: Modifier, bottom: Dp 
                             },
                         ) {
                             Icon(
-                                painterResource(if (visuals.toast.forward) R.drawable.ic_chevron_right else R.drawable.ic_undo),
+                                painterResource(
+                                    when (visuals.toast.symbol) {
+                                        "arrow.forward" -> R.drawable.ic_chevron_right
+                                        "headphones" -> R.drawable.ic_headphones
+                                        "square.and.arrow.up" -> R.drawable.ic_share
+                                        else -> R.drawable.ic_undo
+                                    },
+                                ),
                                 contentDescription = null,
                             )
                             Text(

@@ -208,6 +208,7 @@ describe("Mais365Service", () => {
     showOpen: vi.fn(),
     dismissReturnToPlan: vi.fn(),
     wayBackShowing: false,
+    afterWayBack: vi.fn((action: () => void) => action()),
   }
 
   let http: HttpTestingController
@@ -733,6 +734,24 @@ describe("Mais365Service", () => {
     } finally {
       router.events = undefined
     }
+  })
+
+  // Review: the next reading's «Agora» wiped a reference's way back and trail.
+  it("offers the next stage only once a way back is gone", async () => {
+    const plan = await create()
+    const day = find(plan, 1)
+    await start(plan, day)
+    at((day.readings[0].episode.start as number) + 10)
+    router.url = "/mt/5"
+    let later: () => void = () => {}
+    toast.afterWayBack.mockImplementationOnce((action) => {
+      later = action
+    })
+    at(day.reflection + 1)
+    expect(toast.showOpen).not.toHaveBeenCalled()
+
+    later()
+    expect(lastCall(toast.showOpen)[0]).toBe("+365 · Agora: Reflexão")
   })
 
   // Review: the index and the book list have no player of their own.

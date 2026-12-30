@@ -201,6 +201,16 @@ describe("ToastService", () => {
       expect(service.showing).toBe(false)
     })
 
+    it("says and shows in the apps what the caller names", () => {
+      const native = { message: "Toque para partilhar.", symbol: "share" }
+      const open = vi.fn()
+      create(true).showOpen("Não partilhado.", "Partilhar", open, native)
+      expect(nativeChrome.toast).toHaveBeenCalledWith(native.message, {
+        symbol: "share",
+        onTap: open,
+      })
+    })
+
     it("is the glass toast's tap in the apps, gone after 8 s", async () => {
       vi.useFakeTimers()
       const open = vi.fn()
@@ -215,6 +225,21 @@ describe("ToastService", () => {
         },
       )
     })
+  })
+
+  it("holds what waits for no way back until the way back is gone", async () => {
+    const service = create(false)
+    const action = vi.fn()
+    service.afterWayBack(action)
+    expect(action).toHaveBeenCalledTimes(1)
+
+    service.showReturnToPlan()
+    service.afterWayBack(action)
+    expect(action).toHaveBeenCalledTimes(1)
+
+    service.dismissReturnToPlan()
+    await Promise.resolve()
+    expect(action).toHaveBeenCalledTimes(2)
   })
 
   it("runs the caller's action when its button is pressed", () => {

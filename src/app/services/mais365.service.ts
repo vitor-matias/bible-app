@@ -492,6 +492,30 @@ export class Mais365Service {
     this.offerOpen(readingLabel(reading), () => this.open(reading))
   }
 
+  /**
+   * The stage the day is at, offered to a reader elsewhere: after any «Voltar
+   * …», which it would take down with its trail.
+   */
+  private offerStage(): void {
+    this.toast.afterWayBack(() => {
+      const day = this.active()
+      const stage = this.stage()
+      if (!day || stage === null) return
+      const path = this.router.url.split(/[?#]/)[0]
+      if (stage === "reflection") {
+        if (path === "/mais365") return
+        this.offerOpen(
+          "Reflexão",
+          () => void this.router.navigate(["/mais365"]),
+        )
+        return
+      }
+      const reading = day.readings[stage]
+      if (!reading || path === this.path(reading)) return
+      this.offerOpen(readingLabel(reading), () => this.open(reading))
+    })
+  }
+
   /** Where the day has gone on to, for a reader elsewhere: a tap opens it. */
   private offerOpen(label: string, open: () => void): void {
     this.toast.showOpen(`+365 · Agora: ${label}`, "Abrir", open)
@@ -1004,13 +1028,12 @@ export class Mais365Service {
           if (day.readings.length && this.allHeard(day)) {
             this.markDone(day.day, true, "heard")
           }
-          const toPlan = () => void this.router.navigate(["/mais365"])
           // Followed in place, as the day's turns between readings: Back
           // leaves the day, not for its last reading under the reflection.
           if (this.following(before)) {
             if (this.router.url.split(/[?#]/)[0] !== "/mais365")
               this.backToPlan()
-          } else this.offerOpen("Reflexão", toPlan)
+          } else this.offerStage()
           return
         }
         const reading = day.readings[stage]
@@ -1034,7 +1057,7 @@ export class Mais365Service {
         // Once: the full copy's re-adoption mustn't take the reader back.
         if (!entering) return
         if (this.following(before, reading)) this.turn(reading)
-        else this.offerOpen(readingLabel(reading), () => this.open(reading))
+        else this.offerStage()
       })
     })
     // The episode over (or failed): the session with it.
