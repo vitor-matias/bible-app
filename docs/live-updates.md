@@ -68,9 +68,12 @@ Old zips are not deleted; prune them by hand once no device can need them.
 | `LIVE_UPDATE_SSH_KNOWN_HOSTS` | `ssh-keyscan <host>` output, verified by hand |
 | `LIVE_UPDATE_SSH_TARGET` | rsync destination, e.g. `deploy@host:/var/www/live-updates` |
 
-To rotate the signing key: generate a new pair, commit the new public key,
-and ship a store release. Installed apps only trust the key they were built
-with, so they stop receiving updates until they install that release.
+To rotate the signing key, in one change: generate a new pair, commit the new
+public key, update the `LIVE_UPDATE_SIGNING_KEY` secret, bump `native-<n>` and
+ship a store release. Installed apps only trust the key they were built with,
+so they stop receiving updates until they install that release; the new channel
+keeps them from downloading bundles they would reject.
+`npm run live-update:package` fails if the secret and the public key differ.
 
 ```bash
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out live-update-signing-key.pem

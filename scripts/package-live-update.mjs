@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { createHash, sign } from "node:crypto"
+import { createHash, createPublicKey, sign } from "node:crypto"
 import {
   copyFileSync,
   existsSync,
@@ -64,6 +64,11 @@ if (!/^\d{8}-\d{6}Z$/.test(bundleId ?? "")) {
 
 const privateKey = process.env.LIVE_UPDATE_SIGNING_KEY
 if (!privateKey) fail("LIVE_UPDATE_SIGNING_KEY is not set.")
+// The apps reject a bundle signed with any other key.
+const publicKey = createPublicKey(readFileSync("live-update-public.pem"))
+if (!createPublicKey(privateKey).equals(publicKey)) {
+  fail("LIVE_UPDATE_SIGNING_KEY does not match live-update-public.pem.")
+}
 
 rmSync(outDir, { recursive: true, force: true })
 mkdirSync(outDir, { recursive: true })
