@@ -37,6 +37,7 @@ import { NotesService } from "../../services/notes.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { VerseSelectionService } from "../../services/verse-selection.service"
 import { liturgicalPsalmNumber, PSALMS_BOOK_ID } from "../../utils/psalms"
+import { splitReference } from "../../utils/verse-ref"
 import { verseName } from "../../utils/verse-selection"
 import { FootnotesBottomSheetComponent } from "../footnotes-bottom-sheet/footnotes-bottom-sheet.component"
 import { VerseSectionComponent } from "../verse-section/verse-section.component"
@@ -98,6 +99,7 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   private resizeObserver: ResizeObserver | null = null
   private resizeObserverTimeout: ReturnType<typeof setTimeout> | null = null
 
+  protected readonly splitReference = splitReference
   /** Pre-computed parsed references keyed by text index */
   parsedReferences: Map<number, (string | BibleReference)[]> = new Map()
 

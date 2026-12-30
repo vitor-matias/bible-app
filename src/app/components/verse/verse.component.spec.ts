@@ -10,7 +10,10 @@ import type { Mock } from "vitest"
 import { page } from "vitest/browser"
 import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BackButtonService } from "../../services/back-button.service"
-import { BibleReferenceService } from "../../services/bible-reference.service"
+import {
+  type BibleReference,
+  BibleReferenceService,
+} from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
 import { KeepAwakeService } from "../../services/keep-awake.service"
 import { MarksService } from "../../services/marks.service"
@@ -524,6 +527,45 @@ describe("VerseComponent", () => {
 
       expect(component.parsedReferences.size).toBe(0)
     })
+  })
+
+  it("wraps a reference longer than the line at the largest text sizes", () => {
+    mockBibleRef.extract.mockReturnValue([
+      {
+        match: "2 Rs 23,31-25,30",
+        book: "2rs",
+        chapter: 23,
+        verses: [{ type: "single", verse: 31 }],
+      } as BibleReference,
+    ])
+    const host = fixture.nativeElement as HTMLElement
+    const container = document.createElement("div")
+    container.className = "text-container large-text"
+    const block = document.createElement("div")
+    block.className = "bookBlock"
+    block.style.cssText = "width: 240px; font-size: 40px"
+    container.append(block)
+    host.before(container)
+    // Room for the book at the line's end, not for its chapter too.
+    block.innerHTML =
+      '<span style="display: inline-block; width: 190px"></span>'
+    block.append(host)
+
+    setData(
+      fixture,
+      makeVerse({
+        text: [{ type: "references", text: "(2 Rs 23,31-25,30)" }],
+      }),
+    )
+    fixture.detectChanges()
+    const right = block.getBoundingClientRect().right
+    const rects = [
+      ...(host.querySelector("a.references") as Element).getClientRects(),
+    ]
+    container.replaceWith(host)
+
+    expect(rects.length).toBeGreaterThan(0)
+    for (const rect of rects) expect(rect.right).toBeLessThanOrEqual(right + 1)
   })
 
   describe("getFirstTextType", () => {
