@@ -30,6 +30,7 @@ import { isPanelEntry, pageDepth } from "./depth-location-strategy"
 import { NativeChromeService } from "./native-chrome.service"
 import { OfflineDataService } from "./offline-data.service"
 import { RETURN_TO_SEARCH } from "./search-memory.service"
+import { SplashService } from "./splash.service"
 
 /**
  * Navigation `info` of a step to the next or previous chapter (the reader's
@@ -120,6 +121,7 @@ export class ToastService {
   private readonly document = inject(DOCUMENT)
   private readonly location = inject(Location)
   private readonly offlineData = inject(OfflineDataService)
+  private readonly splash = inject(SplashService)
   /**
    * The way back after a reference, or «Continua em»: what a short toast
    * («Copiado», an undo) only covers for its own time.
@@ -130,6 +132,11 @@ export class ToastService {
   private puts = 0
 
   show(message: string, options: ToastOptions = {}): void {
+    // A snackbar is in the top layer, over the splash.
+    this.splash.whenGone(() => this.showNow(message, options))
+  }
+
+  private showNow(message: string, options: ToastOptions): void {
     // One with a button of its own takes the place for good.
     if (options.onAction) this.endStanding()
     const covered = this.cover()
@@ -168,9 +175,13 @@ export class ToastService {
   }
 
   private present(standing: Standing): void {
-    standing.hide = standing.present(() => {
-      // Covered, not gone: it comes back.
-      if (!standing.back) this.endStanding(standing)
+    this.splash.whenGone(() => {
+      // Left behind, or covered, while it waited for the splash.
+      if (standing !== this.standing || standing.back) return
+      standing.hide = standing.present(() => {
+        // Covered, not gone: it comes back.
+        if (!standing.back) this.endStanding(standing)
+      })
     })
   }
 
@@ -280,6 +291,7 @@ export class ToastService {
    */
   get showing(): boolean {
     return (
+      this.splash.showing ||
       this.actionTimer !== undefined ||
       !!this.document.querySelector("mat-snack-bar-container")
     )

@@ -25,6 +25,7 @@ import {
 } from "./onboarding.service"
 import { PodcastPlayerService } from "./podcast-player.service"
 import { PreferencesService } from "./preferences.service"
+import { SplashService } from "./splash.service"
 
 describe("OnboardingService", () => {
   let service: OnboardingService
@@ -81,6 +82,23 @@ describe("OnboardingService", () => {
       expect(analyticsSpy.track).toHaveBeenCalledWith("onboarding_open", {
         source: "first_launch",
       })
+    })
+
+    it("waits for the installed website's splash to go", async () => {
+      vi.useFakeTimers()
+      let gone = () => {}
+      vi.spyOn(TestBed.inject(SplashService), "whenGone").mockImplementation(
+        (action) => {
+          gone = action
+        },
+      )
+      service.showOnFirstLaunch("", "/livros")
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS * 2)
+      expect(dialogSpy.open).not.toHaveBeenCalled()
+
+      gone()
+      await vi.advanceTimersByTimeAsync(FIRST_LAUNCH_DELAY_MS)
+      expect(dialogSpy.open).toHaveBeenCalledOnce()
     })
 
     it("stays quiet once the wizard has been seen", async () => {

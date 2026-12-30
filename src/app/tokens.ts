@@ -5,7 +5,6 @@ import { Capacitor, registerPlugin, SystemBars } from "@capacitor/core"
 import { Haptics } from "@capacitor/haptics"
 import { LocalNotifications } from "@capacitor/local-notifications"
 import { Network } from "@capacitor/network"
-import { SplashScreen } from "@capacitor/splash-screen"
 import { type StoreApps, storeApps } from "./config"
 import type { NativeAudioPlugin } from "./services/native-audio.types"
 import type { NativeChromePlugin } from "./services/native-chrome.types"
@@ -53,14 +52,6 @@ export const LOCAL_NOTIFICATIONS_PLUGIN = new InjectionToken<
   providedIn: "root",
   factory: () => createNoopNgOnDestroyProxy(LocalNotifications),
 })
-
-export const SPLASH_SCREEN_PLUGIN = new InjectionToken<typeof SplashScreen>(
-  "Capacitor Splash Screen Plugin",
-  {
-    providedIn: "root",
-    factory: () => createNoopNgOnDestroyProxy(SplashScreen),
-  },
-)
 
 export const SYSTEM_BARS_PLUGIN = new InjectionToken<typeof SystemBars>(
   "Capacitor System Bars Plugin",

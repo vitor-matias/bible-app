@@ -25,6 +25,7 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
+import org.capuchinhos.biblia.SplashView
 
 /** How long a media button keeps the page shown for its answer (setMedia), at most. */
 private const val WAKE_ANSWER_MS = 3000L
@@ -221,6 +222,15 @@ class NativeChromePlugin : Plugin() {
         }
     }
 
+    /** Fades out the splash MainActivity shows at launch; answers when it is gone. */
+    @PluginMethod
+    fun hideSplash(call: PluginCall) {
+        activity.runOnUiThread {
+            SplashView.hide(activity)
+            SplashView.whenGone(activity) { call.resolve() }
+        }
+    }
+
     /** Takes the snackbar down, if one is showing. */
     @PluginMethod
     fun hideToast(call: PluginCall) {
@@ -274,7 +284,9 @@ class NativeChromePlugin : Plugin() {
             if (steps.isEmpty()) {
                 call.resolve(presented(false))
             } else {
-                chrome.present(sheet) { shown -> if (!shown) call.resolve(presented(false)) }
+                SplashView.whenGone(activity) {
+                    chrome.present(sheet) { shown -> if (!shown) call.resolve(presented(false)) }
+                }
             }
         }
     }

@@ -20,8 +20,10 @@ import { NotesSyncService } from "./services/notes-sync.service"
 import { OfflineDataService } from "./services/offline-data.service"
 import { OnboardingService } from "./services/onboarding.service"
 import { PreferencesService } from "./services/preferences.service"
+import { SplashService } from "./services/splash.service"
 import { ToastService } from "./services/toast.service"
 import { UpdatePromptService } from "./services/update-prompt.service"
+import { WebSplashService } from "./services/web-splash.service"
 import { createSpyObj, type SpyObj } from "./testing/spy-obj"
 import { APP_PLUGIN, PAGE_HOSTNAME } from "./tokens"
 
@@ -102,6 +104,19 @@ describe("AppComponent", () => {
     TestBed.createComponent(AppComponent).detectChanges()
 
     expect(notesSyncSpy.init).toHaveBeenCalledOnce()
+  })
+
+  // Nothing else takes the installed website's splash down, and the welcome
+  // only waits for one that is already up.
+  it("starts the splash before the welcome", () => {
+    mockAppPlugin.addListener.mockResolvedValue({ remove: () => {} })
+    const splash = vi.spyOn(TestBed.inject(WebSplashService), "init")
+    TestBed.createComponent(AppComponent).detectChanges()
+
+    expect(splash).toHaveBeenCalledOnce()
+    expect(splash.mock.invocationCallOrder[0]).toBeLessThan(
+      onboardingSpy.showOnFirstLaunch.mock.invocationCallOrder[0],
+    )
   })
 
   // Nothing else asks for these two: ThemeService applies the saved theme, and
@@ -253,6 +268,23 @@ describe("AppComponent", () => {
     expect(offlineDataService.preloadAllBooksAndChapters).not.toHaveBeenCalled()
     books$.next([])
     expect(offlineDataService.preloadAllBooksAndChapters).toHaveBeenCalledWith()
+  })
+
+  // The splash waits for the requests under way: it stayed over the text.
+  it("preloads books only once the splash is gone", async () => {
+    mockAppPlugin.addListener.mockResolvedValue({
+      remove: async () => {},
+    } as unknown as PluginListenerHandle)
+    const splash = TestBed.inject(SplashService)
+    splash.shown()
+
+    TestBed.createComponent(AppComponent).detectChanges()
+    books$.next([])
+    const { preloadAllBooksAndChapters } = TestBed.inject(OfflineDataService)
+    expect(preloadAllBooksAndChapters).not.toHaveBeenCalled()
+
+    splash.gone()
+    expect(preloadAllBooksAndChapters).toHaveBeenCalledTimes(1)
   })
 
   it("should route a title-only share to search with q", async () => {
@@ -623,6 +655,14 @@ describe("AppComponent", () => {
 
       expect(historyBack).not.toHaveBeenCalled()
       expect(mockAppPlugin.minimizeApp).toHaveBeenCalledTimes(1)
+    })
+
+    it("leaves on one back while the splash holds the warning back", () => {
+      TestBed.inject(SplashService).shown()
+      backButton({ canGoBack: false })
+
+      expect(mockAppPlugin.minimizeApp).toHaveBeenCalledTimes(1)
+      expect(toastSpy.show).not.toHaveBeenCalled()
     })
 
     it("only warns again when the second back comes too late", async () => {

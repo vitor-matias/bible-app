@@ -716,6 +716,11 @@ export interface NativePalette {
 export interface NativeChromePlugin {
   setState(state: NativeChromeState): Promise<ChromeInsets>
   /**
+   * Fades out the splash, which the shell shows by itself at launch. Resolves
+   * when it is gone.
+   */
+  hideSplash(): Promise<void>
+  /**
    * How far through the chapter the reader is, 0 to 1, for the Android bar's
    * progress line; null hides it. Android only.
    */
