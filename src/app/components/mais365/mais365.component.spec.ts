@@ -75,6 +75,7 @@ describe("Mais365Component", () => {
     isCelebrated: vi.fn((_key: string) => false),
     today: signal(intro),
     active: signal<PlanDay | null>(null),
+    leavingForReading: vi.fn(),
     stage: signal<number | "reflection" | null>(null),
     previous: signal<PlanDay["readings"][0] | null>(null),
     next: signal<PlanDay["readings"][0] | "reflection" | "prayer" | null>(null),
@@ -791,6 +792,9 @@ describe("Mais365Component", () => {
       ) as HTMLAnchorElement
     ).click()
     expect(back).toHaveBeenCalled()
+    expect(plan.leavingForReading).toHaveBeenCalledWith(
+      expect.objectContaining({ day: expect.any(Number) }),
+    )
   })
 
   // A new tab: the plan stays, and offered a way back to itself.

@@ -561,6 +561,15 @@ export class Mais365Service {
     } else void this.router.navigate(["/mais365"], { replaceUrl: true })
   }
 
+  /**
+   * A reading opened from its row on the plan's page, its entry not yet
+   * pushed: the reflection steps back to this one, as after open().
+   */
+  leavingForReading(day: PlanDay): void {
+    if (this.active()?.day !== day.day) return
+    this.planEntry = pageDepth(this.location.getState())
+  }
+
   /** The page depth of the plan's page entry a reading was pushed from. */
   private planEntry?: number
 

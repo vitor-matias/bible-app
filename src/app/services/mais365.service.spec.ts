@@ -703,6 +703,26 @@ describe("Mais365Service", () => {
     })
   })
 
+  // The row pushes its own entry: the day, turning there after, replaces it.
+  it("steps back to the plan's page from a reading opened from its row", async () => {
+    let depth = 3
+    const location = {
+      getState: () => ({ appDepth: depth }),
+      historyGo: vi.fn(),
+    }
+    TestBed.overrideProvider(Location, { useValue: location })
+    const plan = await create()
+    const day = find(plan, 1)
+    await start(plan, day)
+    plan.leavingForReading(day)
+    depth = 4
+    router.url = "/psa/19"
+    hearAll(day)
+    at(day.reflection + 1)
+
+    expect(location.historyGo).toHaveBeenCalledWith(-1)
+  })
+
   // Genesis played on over Matthew with no way back to it.
   it("offers the way back to the reading playing when the reader opens another chapter", async () => {
     const events = new Subject<unknown>()
