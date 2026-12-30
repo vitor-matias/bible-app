@@ -400,7 +400,7 @@ private final class ChapterListViewController: UICollectionViewController {
                 detail: chapter.detail,
                 style: isIntro ? .body : .headline,
                 current: chapter.number == current,
-                ribbon: chapter.bookmark.flatMap(ribbonColor),
+                ribbon: chapter.bookmark.flatMap(chapter.number == current ? ribbonColorOnSelection : ribbonColor),
                 accessibilityLabel: Self.spokenLabel(for: chapter))
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, chapter in

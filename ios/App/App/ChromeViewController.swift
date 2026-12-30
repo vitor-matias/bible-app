@@ -590,25 +590,26 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
 
     // While reading, the only colour on screen is the text's red, so the bars
     // stay monochrome. The current item and the main buttons are the brand's
-    // cream with brown, reversed in the dark theme, with a thin ring: the
-    // website's --accent. Explicit colours: in glass sheets the system
+    // cream with brown and a thin ring (the website's --accent); in the dark
+    // theme, white with black. Explicit colours: in glass sheets the system
     // background colours resolve to clear.
     private static let cream = UIColor(red: 246 / 255, green: 223 / 255, blue: 187 / 255, alpha: 1)
     private static let brown = UIColor(red: 84 / 255, green: 61 / 255, blue: 39 / 255, alpha: 1)
 
     /// Fill for the current item and the main buttons.
     static let selectionFill = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? brown : cream
+        traits.userInterfaceStyle == .dark ? UIColor(white: 0.96, alpha: 1) : cream
     }
 
     /// Text and symbols on `selectionFill`, and the onboarding's pointing ring.
     static let onSelection = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(red: 250 / 255, green: 235 / 255, blue: 215 / 255, alpha: 1) : brown
+        traits.userInterfaceStyle == .dark ? .black : brown
     }
 
     /// The line around `selectionFill`.
     static let selectionRing = UIColor { traits in
-        onSelection.resolvedColor(with: traits).withAlphaComponent(0.45)
+        // White needs no line in the dark theme.
+        traits.userInterfaceStyle == .dark ? .clear : brown.withAlphaComponent(0.45)
     }
 
     /// A capsule main-action button: glass on iOS 26, filled before.

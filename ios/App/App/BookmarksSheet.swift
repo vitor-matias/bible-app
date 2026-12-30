@@ -63,6 +63,12 @@ func ribbonColor(_ name: String) -> UIColor? {
     return UIColor { traits in traits.userInterfaceStyle == .dark ? tones.dark : tones.light }
 }
 
+/// On the current item, light in both themes (`ChromeViewController.selectionFill`),
+/// the light theme's tone.
+func ribbonColorOnSelection(_ name: String) -> UIColor? {
+    ribbonTones[name]?.light
+}
+
 private let ribbonTones: [String: (light: UIColor, dark: UIColor)] = [
     "red": (rgb(0xC62828), rgb(0xEF7070)),
     "orange": (rgb(0xAD5700), rgb(0xFFA040)),
@@ -325,7 +331,7 @@ final class BookmarksController: UIViewController {
     private func tile(_ ribbon: BookmarksSheetState.Ribbon) -> UIView {
         let used = ribbon.label != nil
         var config = UIButton.Configuration.plain()
-        let color = ribbonColor(ribbon.color) ?? .label
+        let color = (ribbon.current ? ribbonColorOnSelection(ribbon.color) : ribbonColor(ribbon.color)) ?? .label
         config.image = UIImage(systemName: used ? "bookmark.fill" : "bookmark",
                                withConfiguration: UIImage.SymbolConfiguration(pointSize: 26, weight: .medium))?
             .withTintColor(color, renderingMode: .alwaysOriginal)
