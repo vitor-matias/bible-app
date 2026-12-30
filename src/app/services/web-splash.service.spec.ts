@@ -239,6 +239,15 @@ describe("WebSplashService", () => {
     expect(up()).toBe(false)
   })
 
+  it("draws no scene that arrives once the splash is leaving", async () => {
+    localStorage.setItem(SPLASH_SCENE_KEY, scene)
+    start()
+    Object.assign(TestBed.inject(WebSplashService), { leaving: true })
+    await import("../utils/web-splash-scene")
+    await wait(0)
+    expect(document.querySelectorAll("#web-splash svg").length).toBe(1)
+  })
+
   it("keeps a scene for the next launch once it has gone", async () => {
     vi.mocked(window.fetch).mockImplementation(async (url) =>
       String(url).endsWith("seasons.json")
