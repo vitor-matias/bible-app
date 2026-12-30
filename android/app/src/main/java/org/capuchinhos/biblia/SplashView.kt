@@ -128,7 +128,7 @@ class SplashView private constructor(context: Context) : View(context) {
 
     /** Once the picture is on the whole screen. */
     private fun leave() {
-        if (!drawn || system != null) {
+        if (!drawn || !handedOver || system != null) {
             postDelayed(::leave, 16)
             return
         }
