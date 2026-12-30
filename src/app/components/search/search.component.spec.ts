@@ -38,6 +38,7 @@ import type {
   SearchChrome,
 } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
+import { OfflineDataService } from "../../services/offline-data.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
 import {
   RETURN_TO_SEARCH,
@@ -3869,10 +3870,33 @@ describe("SearchComponent", () => {
     })
 
     it("tells what search can still do before searching", () => {
+      vi.spyOn(
+        TestBed.inject(OfflineDataService),
+        "isBibleDownloaded",
+      ).mockReturnValue(true)
       fixture.detectChanges()
       expect(fixture.nativeElement.textContent).toContain(
         "Sem ligação: pode abrir referências",
       )
+    })
+
+    // A browser tab stores no book: only chapters read there open.
+    it("promises no more than chapters read, with no Bible stored", async () => {
+      fixture.detectChanges()
+      expect(fixture.nativeElement.textContent).toContain(
+        "pode abrir capítulos que já leu nele",
+      )
+      expect(fixture.nativeElement.textContent).not.toContain(
+        "procurar palavras",
+      )
+
+      offlineSearch.search.mockResolvedValue(null)
+      await component.onSearchSubmit("luz")
+      fixture.detectChanges()
+      expect(fixture.nativeElement.textContent).toContain(
+        "A app instalada guarda-a",
+      )
+      expect(fixture.nativeElement.textContent).not.toContain("Abra a app uma")
     })
 
     // «40 versículos com estas palavras» and «Sem ligação: …» stayed under
