@@ -85,6 +85,15 @@ const LOOKS_LIKE_REFERENCE_RE =
 /** "I ", "II", "1.", "1ª", "1.ª" before the name of a numbered book. */
 const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº]|\.)?\s*(?=\p{L})/iu
 
+/**
+ * Whether a book found after `before` is only the end of a longer name, as
+ * "João" in "Vida de São João 3": not the book meant.
+ */
+export const endsInsideName = (before: string) =>
+  /(?:^|[^\p{L}])(?:de|do|da|dos|das|são|santo|s\.|segundo)[\s-]*$/iu.test(
+    before,
+  )
+
 const looksLikeReference = (text: string) =>
   LOOKS_LIKE_REFERENCE_RE.test(text) || TITLE_RE.test(text)
 
@@ -116,6 +125,10 @@ const PLAIN_WORD_RE = /^(?:os?|na|número)$/
 /** The end of a one-chapter book's range, "-7" in "Jd 6-7"; not "-2,4", a chapter's. */
 const ONE_CHAPTER_RANGE_RE =
   /^\s*[-‐-―−]\s*(?<v2>\d+(?:[a-f]{1,4})?)(?!\d|[,:]\d)/
+
+/** What makes "0,75 m" or "327,4 gramas" a measurement, not a citation. */
+const UNIT_RE =
+  /^\s*(?:mm|cm|m|km|kg|g|l|metros?|litros?|gramas?|quilos?)(?![\p{L}\d])/u
 
 @Injectable({ providedIn: "root" })
 export class BibleReferenceService {
@@ -248,6 +261,8 @@ export class BibleReferenceService {
    */
   tidyTyped(typed: string): string {
     let tidy = typed
+      // "Carta de S. João": the dot would read as a list's.
+      .replace(/(^|[^\p{L}])S\.\s*(?=\p{Lu})/gu, "$1São ")
       .replace(/(\p{L}\.?\s*\d{1,3}|\))\s*,?\s*vv?\.\s*(?=\d)/giu, "$1,")
       .replace(
         /(\d?)(\p{L}+)\.(?=\s*\d)/gu,
@@ -537,7 +552,7 @@ export class BibleReferenceService {
   /**
    * The references in `text`. With `chapterRuns`, "Jb 38-39" is one reference
    * to a run of whole chapters (`endChapter`) rather than "Jb 38" and a stray
-   * "-39"; the reader's links and the search page leave it off.
+   * "-39"; the search page leaves it off.
    */
   extract(
     text: string,
@@ -711,6 +726,7 @@ export class BibleReferenceService {
       // "(v.24.32)" is verses 24 and 32 of this chapter (pass 4), not chapter
       // 24 of the book cited before it.
       if (/\bv\.?\s*$/i.test(text.slice(0, s))) continue
+      if (UNIT_RE.test(text.slice(e))) continue
 
       const book = bookAt(s)
       if (!book) continue // no context: skip

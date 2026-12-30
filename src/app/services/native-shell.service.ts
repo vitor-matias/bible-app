@@ -121,19 +121,14 @@ export class NativeShellService {
   /**
    * Capacitor's SystemBars only lets the page under the bars on WebView 140
    * and later, the first to report them as safe areas. Older ones (Android 8
-   * and 9 stop at 138) get the page laid out between the bars, and a top
-   * safe area of 0.
+   * and 9 stop at 138) get the page laid out between the bars. Told by the
+   * version, as MainActivity does: at startup the safe area is not yet there
+   * to measure, which left white icons on a white page.
    */
   private drawsUnderSystemBars(): boolean {
     if (Capacitor.getPlatform() !== "android") return true
-    const probe = this.document.createElement("div")
-    // --app-inset-top lets specs simulate the status bar.
-    probe.style.cssText =
-      "position: fixed; height: var(--app-inset-top, env(safe-area-inset-top, 0px))"
-    this.document.body.append(probe)
-    const height = probe.offsetHeight
-    probe.remove()
-    return height > 0
+    const agent = this.document.defaultView?.navigator.userAgent ?? ""
+    return Number(/Chrome\/(\d+)/.exec(agent)?.[1]) >= 140
   }
 
   private setBarStyle(bar: SystemBarType, style: SystemBarsStyle): void {

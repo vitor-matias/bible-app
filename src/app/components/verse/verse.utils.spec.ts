@@ -1,10 +1,55 @@
+import { TestBed } from "@angular/core/testing"
 import {
   type BibleReference,
   BibleReferenceService,
   type CrossChapterRange,
 } from "../../services/bible-reference.service"
+import { BookService } from "../../services/book.service"
 import { createSpyObj, type SpyObj } from "../../testing/spy-obj"
 import { getVerseQueryParams, parseReferences } from "./verse.utils"
+
+describe("parseReferences over a range of chapters", () => {
+  it.each(["Jb 38-39", "Os 1-3", "1 Sm 4-6", "Lv 8-10"])(
+    "makes all of «%s» the one reference, to its first chapter",
+    (range) => {
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: BookService,
+            useValue: {
+              books$: { subscribe: (fn: () => void) => fn() },
+              getBooks: () =>
+                [
+                  ["Jb", "job"],
+                  ["Os", "hos"],
+                  ["1 Sm", "1sa"],
+                  ["Lv", "lev"],
+                ].map(([abrv, id]) => ({
+                  abrv,
+                  id,
+                  shortName: abrv,
+                  name: abrv,
+                })),
+            },
+          },
+        ],
+      })
+      const parts = parseReferences(
+        TestBed.inject(BibleReferenceService),
+        `(ver ${range}).`,
+        "gen",
+      )
+      expect(parts).toEqual([
+        "(ver ",
+        expect.objectContaining({
+          match: range,
+          chapter: Number(/(\d+)-/.exec(range)?.[1]),
+        }),
+        ").",
+      ])
+    },
+  )
+})
 
 describe("verse.utils", () => {
   describe("parseReferences", () => {
@@ -101,6 +146,7 @@ describe("verse.utils", () => {
         "text",
         "psa",
         undefined,
+        { chapterRuns: true },
       )
     })
 
@@ -108,7 +154,9 @@ describe("verse.utils", () => {
     it("passes the chapter on, for bare verse references", () => {
       mockBibleRef.extract.mockReturnValue([])
       parseReferences(mockBibleRef, "text", "mat", 11)
-      expect(mockBibleRef.extract).toHaveBeenCalledWith("text", "mat", 11)
+      expect(mockBibleRef.extract).toHaveBeenCalledWith("text", "mat", 11, {
+        chapterRuns: true,
+      })
     })
   })
 

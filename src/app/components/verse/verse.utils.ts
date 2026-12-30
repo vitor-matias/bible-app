@@ -13,7 +13,8 @@ export function parseReferences(
   bookId: string,
   chapter?: number,
 ): (string | BibleReference)[] {
-  const refs = bibleRef.extract(text, bookId, chapter)
+  // "Jb 38-39" is one link, to the first of its chapters.
+  const refs = bibleRef.extract(text, bookId, chapter, { chapterRuns: true })
   if (!refs.length) return [text]
 
   const parts: (string | BibleReference)[] = []

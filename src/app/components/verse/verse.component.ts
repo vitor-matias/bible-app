@@ -165,12 +165,22 @@ export class VerseComponent implements OnChanges, AfterViewInit, OnDestroy {
   }
 
   /**
+   * Android's WebView gives a toggle button (aria-pressed) no name, so there
+   * the number is a plain button that says when it is chosen.
+   */
+  readonly android = /Android/.test(navigator.userAgent)
+
+  /**
    * The number's name: "Versículo 3", an addition's "Versículo A1", and its
    * highlight, "sublinhado a azul".
    */
   readonly numberLabel = computed(() => {
     const color = MARK_COLORS.find((c) => c.id === this.mark())
-    const number = verseName(this.data())
+    const chosen =
+      this.android && this.selectable() && this.selected()
+        ? ", selecionado"
+        : ""
+    const number = verseName(this.data()) + chosen
     return color
       ? `${number}, sublinhado a ${color.name.toLocaleLowerCase("pt")}`
       : number

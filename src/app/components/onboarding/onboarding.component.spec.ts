@@ -1,6 +1,7 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing"
 import { MatDialogRef } from "@angular/material/dialog"
 import { BehaviorSubject } from "rxjs"
+import { onTestFinished } from "vitest"
 import { page } from "vitest/browser"
 import type { StoreApps } from "../../config"
 import { AnalyticsService } from "../../services/analytics.service"
@@ -230,6 +231,23 @@ describe("OnboardingComponent", () => {
       )
     } finally {
       await page.viewport(800, 600)
+    }
+  })
+
+  // At large text the other steps are cut above the dots too: the same fade
+  // says there is more.
+  it("fades the foot of every step, for text that outgrows it", async () => {
+    // A short phone, where a step's text is cut above the dots.
+    await page.viewport(360, 560)
+    onTestFinished(() => page.viewport(800, 600))
+    create()
+    const first = element.querySelector(".body") as HTMLElement
+    expect(first.scrollHeight).toBeGreaterThan(first.clientHeight)
+    for (let i = 0; i < component.steps.length; i++) {
+      component.goTo(i)
+      fixture.detectChanges()
+      const body = element.querySelector(".body") as HTMLElement
+      expect(getComputedStyle(body).maskImage).toContain("linear-gradient")
     }
   })
 

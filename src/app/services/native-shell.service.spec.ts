@@ -255,14 +255,18 @@ describe("NativeShellService", () => {
       shell = TestBed.inject(NativeShellService)
     })
 
-    afterEach(() => {
-      document.documentElement.style.removeProperty("--app-inset-top")
-    })
+    const webView = (major: number) =>
+      vi
+        .spyOn(navigator, "userAgent", "get")
+        .mockReturnValue(
+          `Mozilla/5.0 (Linux; Android 15) Chrome/${major}.0.0.0`,
+        )
 
     // The navigation bar draws over the page, so it follows the in-app
     // theme, not the device theme.
     it("styles the navigation bar for the in-app theme", () => {
-      document.documentElement.style.setProperty("--app-inset-top", "24px")
+      // No safe area yet, as at startup: the version alone decides.
+      webView(157)
 
       shell.setNavigationBarTheme(true)
       expect(systemBars.setStyle).toHaveBeenCalledWith({
@@ -280,7 +284,7 @@ describe("NativeShellService", () => {
     // Older WebViews (Android 8, 9) report no safe area: the page stops at
     // the bars, which show MainActivity's brown window background instead.
     it("keeps the navigation bar icons light where the page stops at the bars", () => {
-      const children = document.body.childElementCount
+      webView(138)
 
       shell.setNavigationBarTheme(false)
 
@@ -290,7 +294,6 @@ describe("NativeShellService", () => {
         bar: SystemBarType.NavigationBar,
         style: SystemBarsStyle.Dark,
       })
-      expect(document.body.childElementCount).toBe(children)
     })
   })
 

@@ -33,6 +33,7 @@ import { BibleApiService } from "../../services/bible-api.service"
 import {
   type BibleReference,
   BibleReferenceService,
+  endsInsideName,
   type VerseReference,
 } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
@@ -1152,10 +1153,11 @@ export class SearchComponent {
     const references = this.referenceService.extract(text)
 
     let target: PassageTarget | null = null
-    if (references.length > 0) {
+    const [leading] = references
+    if (leading && !endsInsideName(text.slice(0, leading.index))) {
       // A well-formed Bible reference jumps straight into the reader instead
       // of going through the broader full-text search results flow.
-      target = this.passageTarget(references[0], false)
+      target = this.passageTarget(leading, false)
       // Only a psalm: "Jr 23; Sl 23 (22)" shares the number, not the pair.
       if (target?.book.id === PSALMS_BOOK_ID) {
         const { chapter } = target

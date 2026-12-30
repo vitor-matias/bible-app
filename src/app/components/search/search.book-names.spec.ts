@@ -1,0 +1,111 @@
+import { NO_ERRORS_SCHEMA } from "@angular/core"
+import { TestBed } from "@angular/core/testing"
+import { provideRouter, Router } from "@angular/router"
+import { of } from "rxjs"
+import { BibleApiService } from "../../services/bible-api.service"
+import { BookService } from "../../services/book.service"
+import { createSpyObj } from "../../testing/spy-obj"
+import { SearchComponent } from "./search.component"
+
+/** The books as the API names them. */
+const BOOKS = (
+  [
+    ["jer", "Livro do Profeta Jeremias", "Jeremias", "Jr", 52],
+    ["ezk", "Livro do Profeta Ezequiel", "Ezequiel", "Ez", 48],
+    ["mat", "Evangelho de São Mateus", "Mateus", "Mt", 28],
+    ["lam", "Livro das Lamentações", "Lamentações", "Lm", 5],
+    ["sng", "Cântico dos Cânticos", "Cântico dos Cânticos", "Ct", 8],
+    ["jhn", "Evangelho de São João", "João", "Jo", 21],
+    ["act", "Livro dos Atos dos Apóstolos", "Atos dos Apóstolos", "At", 28],
+    ["rom", "Carta aos Romanos", "Romanos", "Rm", 16],
+    ["1co", "Primeira Carta aos Coríntios", "1 Coríntios", "1 Cor", 16],
+    ["heb", "Carta aos Hebreus", "Hebreus", "Heb", 13],
+    ["1jn", "Primeira Carta de São João", "1 João", "1 Jo", 5],
+    ["3jn", "Terceira Carta de São João", "3 João", "3 Jo", 1],
+    ["rev", "Livro do Apocalipse", "Apocalipse", "Ap", 22],
+    ["wis", "Livro da Sabedoria", "Sabedoria", "Sb", 19],
+    ["sir", "Livro de Ben Sira", "Ben Sira", "Sir", 51],
+  ] as const
+).map(([id, name, shortName, abrv, chapterCount]) => ({
+  id,
+  name,
+  shortName,
+  abrv,
+  chapterCount,
+}))
+
+describe("SearchComponent: a book by its full name", () => {
+  let component: SearchComponent
+  let navigate: ReturnType<typeof vi.spyOn>
+
+  beforeEach(async () => {
+    const api = createSpyObj("BibleApiService", [
+      "getAvailableBooks",
+      "getIntros",
+      "getVerse",
+      "getChapter",
+      "search",
+    ])
+    api.getAvailableBooks.mockReturnValue(of(BOOKS))
+    api.getIntros.mockReturnValue(of([]))
+    api.getVerse.mockReturnValue(of({ number: 1 }))
+    api.getChapter.mockReturnValue(of({ verses: [] }))
+    api.search.mockReturnValue(
+      of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
+    )
+    TestBed.configureTestingModule({
+      imports: [SearchComponent],
+      providers: [
+        provideRouter([]),
+        { provide: BibleApiService, useValue: api },
+      ],
+    }).overrideComponent(SearchComponent, {
+      set: { schemas: [NO_ERRORS_SCHEMA], imports: [], template: "" },
+    })
+    await TestBed.inject(BookService).initializeBooks()
+    navigate = vi
+      .spyOn(TestBed.inject(Router), "navigate")
+      .mockResolvedValue(true)
+    component = TestBed.createComponent(SearchComponent).componentInstance
+  })
+
+  const opened = async (query: string) => {
+    navigate.mockClear()
+    await component.onSearchSubmit(query)
+    const link = navigate.mock.calls[0]?.[0] as string[] | undefined
+    return link?.slice(1).join("/")
+  }
+
+  it.each([
+    ["Apocalipse de São João 21,1-5", "rev/21"],
+    ["Carta de São João 4,8", "1jn/4"],
+    ["Carta de S. João 4,8", "1jn/4"],
+    ["Terceira Carta de João 4", "3jn/1"],
+    ["Leitura da Profecia de Ezequiel 37,1", "ezk/37"],
+    ["Evangelho de Jesus Cristo segundo São Mateus 5,1", "mat/5"],
+    ["Evangelho de Nosso Senhor Jesus Cristo segundo São João 3,16", "jhn/3"],
+    ["Lamentações de Jeremias 3,22", "lam/3"],
+    ["Sabedoria de Salomão 3,1", "wis/3"],
+    ["Primeira Carta de São Paulo aos Coríntios 13", "1co/13"],
+    ["Leitura da Carta de São Paulo aos Romanos 8", "rom/8"],
+    ["Ben-Sirá 3,3", "sir/3"],
+    ["Actos dos Apóstolos 2,1", "act/2"],
+    ["Ecli 3,3", "sir/3"],
+    ["Apocalipse 21,1-5", "rev/21"],
+    ["Cântico dos Cânticos 2,1", "sng/2"],
+    ["Evangelho segundo São João 3,16", "jhn/3"],
+    ["São João 3,16", "jhn/3"],
+    ["Carta aos Hebreus 11,1", "heb/11"],
+  ])("opens %s at %s", async (query, link) => {
+    expect(await opened(query)).toBe(link)
+  })
+
+  // A name not recognised is words to search, never the book it ends in.
+  it.each([
+    "Vida de São João 3",
+    "Oração de Jeremias 5",
+    "Revelação segundo João 4",
+  ])("searches the words of %s", async (query) => {
+    expect(await opened(query)).toBeUndefined()
+  })
+})

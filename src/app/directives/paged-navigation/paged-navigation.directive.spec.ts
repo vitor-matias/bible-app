@@ -536,6 +536,97 @@ describe("PagedNavigationDirective", () => {
     })
   })
 
+  // Pressed faster than a chapter changes, each turn on its last page asked
+  // for one chapter more, and chapters were passed over.
+  describe("while a chapter is on its way", () => {
+    let left: number
+    beforeEach(() => {
+      vi.useFakeTimers()
+      left = 200
+      vi.spyOn(container, "scrollLeft", "get").mockImplementation(() => left)
+      vi.spyOn(container, "scrollWidth", "get").mockReturnValue(300)
+      vi.spyOn(container, "clientWidth", "get").mockReturnValue(100)
+      stubWidth(hostComponent.block.nativeElement, 100)
+      vi.spyOn(window, "getComputedStyle").mockReturnValue({
+        columnGap: "10px",
+        paddingLeft: "5px",
+        paddingRight: "5px",
+      } as unknown as CSSStyleDeclaration)
+      hostComponent.directive.holdTurns()
+    })
+
+    // The chapter left was still turning to its last page, and the new one
+    // counted from there.
+    it("counts from the new chapter's first page", async () => {
+      hostComponent.directive.releaseTurns(false)
+      left = 0
+      hostComponent.directive.nextPage()
+      hostComponent.directive.holdTurns()
+      hostComponent.directive.openAtStart()
+      vi.mocked(container.scrollTo).mockClear()
+      hostComponent.directive.releaseTurns(false)
+
+      hostComponent.directive.nextPage()
+
+      expect(container.scrollTo).toHaveBeenLastCalledWith({
+        left: 100,
+        behavior: "smooth",
+      })
+    })
+
+    it("finishes the turn under way at once", () => {
+      hostComponent.directive.releaseTurns(false)
+      left = 0
+      hostComponent.directive.nextPage()
+
+      hostComponent.directive.holdTurns()
+
+      expect(container.scrollTo).toHaveBeenLastCalledWith({
+        left: 100,
+        behavior: "instant",
+      })
+    })
+
+    it("turns nothing, then makes the turns on the new chapter", async () => {
+      hostComponent.directive.nextPage()
+      hostComponent.directive.nextPage()
+      expect(hostComponent.nextChapterCalled).toBe(false)
+      expect(container.scrollTo).not.toHaveBeenCalled()
+
+      left = 0
+      hostComponent.directive.releaseTurns(true)
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(container.scrollTo).toHaveBeenLastCalledWith({
+        left: 200,
+        behavior: "smooth",
+      })
+      expect(hostComponent.nextChapterCalled).toBe(false)
+    })
+
+    it("counts turns back against turns on", async () => {
+      hostComponent.directive.nextPage()
+      hostComponent.directive.prevPage()
+      const next = vi.spyOn(hostComponent.directive, "nextPage")
+      const prev = vi.spyOn(hostComponent.directive, "prevPage")
+      hostComponent.directive.releaseTurns(true)
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(next).not.toHaveBeenCalled()
+      expect(prev).not.toHaveBeenCalled()
+      expect(hostComponent.directive.turnsHeld).toBe(false)
+    })
+
+    it("drops them when the chapter doesn't come", () => {
+      hostComponent.directive.nextPage()
+      hostComponent.directive.releaseTurns(false)
+
+      expect(container.scrollTo).not.toHaveBeenCalled()
+      hostComponent.directive.nextPage()
+      expect(hostComponent.nextChapterCalled).toBe(true)
+    })
+  })
+
   describe("prevPage", () => {
     it("should do nothing in scrolling mode", () => {
       hostComponent.viewMode.set("scrolling")
@@ -600,6 +691,52 @@ describe("PagedNavigationDirective", () => {
       vi.spyOn(container, "scrollWidth", "get").mockReturnValue(350)
       hostComponent.directive.ensureAlignedScrollWidth()
       expect(container.children.length).toBe(2)
+    })
+
+    it("stays on a padded last page when aligned again", () => {
+      vi.spyOn(container, "scrollWidth", "get").mockReturnValue(350)
+      // As the browser does: without the spacer the text ends at 250.
+      let left = 0
+      vi.spyOn(container, "scrollLeft", "get").mockImplementation(() => {
+        if (container.children.length === 1) left = Math.min(left, 250)
+        return left
+      })
+      vi.spyOn(container, "scrollLeft", "set").mockImplementation((value) => {
+        left = value
+      })
+      hostComponent.directive.ensureAlignedScrollWidth()
+      container.scrollLeft = 300
+
+      hostComponent.directive.ensureAlignedScrollWidth()
+
+      expect(container.scrollLeft).toBe(300)
+    })
+
+    // Setting the scroll stops a smooth turn where it is.
+    it("goes on with a turn still sliding once aligned again", () => {
+      let left = 260
+      // Laid out without the spacer, the browser clamps the scroll.
+      vi.spyOn(container, "scrollWidth", "get").mockImplementation(() => {
+        if (container.children.length === 1) left = Math.min(left, 250)
+        return 350
+      })
+      vi.spyOn(container, "scrollLeft", "get").mockImplementation(() => left)
+      vi.spyOn(container, "scrollLeft", "set").mockImplementation((value) => {
+        left = value
+      })
+      // Heading for page 2, from the last.
+      hostComponent.directive.ensureAlignedScrollWidth()
+      left = 300
+      hostComponent.directive.prevPage()
+      left = 260
+      vi.mocked(container.scrollTo).mockClear()
+
+      hostComponent.directive.ensureAlignedScrollWidth()
+
+      expect(container.scrollTo).toHaveBeenCalledWith({
+        left: 200,
+        behavior: "smooth",
+      })
     })
 
     // With the margins inside the columns, a tablet's two columns came out

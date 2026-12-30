@@ -2875,6 +2875,21 @@ describe("VerseComponent", () => {
     const number = () =>
       fixture.nativeElement.querySelector(".verseNumber") as HTMLElement
 
+    // Android's WebView gives a toggle button no name at all.
+    it("names a number on Android, its choice in the name and not a toggle", () => {
+      // Read from the user agent once, before this test could stub it.
+      Object.assign(fixture.componentInstance, { android: true })
+      render()
+      expect(number().hasAttribute("aria-pressed")).toBe(false)
+      expect(number().getAttribute("aria-label")).toBe("Versículo 1")
+
+      number().click()
+      fixture.detectChanges()
+      expect(number().getAttribute("aria-label")).toBe(
+        "Versículo 1, selecionado",
+      )
+    })
+
     it("marks the verse chosen by a tap on its number, and lets it go", () => {
       const host = render()
       number().click()
@@ -3181,6 +3196,40 @@ describe("VerseComponent", () => {
         const at = (box: DOMRect) =>
           document.elementFromPoint(box.left + box.width / 2, box.bottom - 2)
         expect(at(pencil)?.closest(".personalNote")).toBe(icon())
+      })
+
+      // Abdias 1,20: with no notes icon beside the number, its place is free.
+      it("sits beside the number of a poetry verse with no notes icon", () => {
+        const psalm = makeVerse({
+          number: 20,
+          text: [{ type: "quote", text: "Os deportados", identLevel: 1 }],
+        })
+        render(psalm)
+        ;(fixture.nativeElement as HTMLElement).style.paddingLeft = "60px"
+        const left = number().getBoundingClientRect().left
+        withNote()
+        render({ ...psalm })
+
+        const pencil = icon().getBoundingClientRect()
+        const digits = number().getBoundingClientRect()
+        expect(digits.left).toBeCloseTo(left, 0)
+        expect(pencil.left).toBeGreaterThanOrEqual(digits.right - 1)
+        expect(pencil.top).toBeLessThan(digits.bottom - digits.height / 2)
+        // The pencil's target, 44 px in the apps, takes no tap off the number.
+        document.body.classList.add("native-chrome")
+        try {
+          const hit = (el: HTMLElement) => {
+            const box = el.getBoundingClientRect()
+            return document.elementFromPoint(
+              box.left + box.width / 2,
+              box.top + box.height / 2,
+            )
+          }
+          expect(hit(number())?.closest(".verseNumber")).toBe(number())
+          expect(hit(icon())?.closest(".personalNote")).toBe(icon())
+        } finally {
+          document.body.classList.remove("native-chrome")
+        }
       })
 
       // The icon's target reaches over the number, as the notes icon's did:
