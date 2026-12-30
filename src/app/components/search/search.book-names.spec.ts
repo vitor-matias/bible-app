@@ -112,6 +112,8 @@ describe("SearchComponent: a book by its full name", () => {
     ["São João 3,16", "jhn/3"],
     ["Carta aos Hebreus 11,1", "heb/11"],
     ["Evangelho de Jo 3,16", "jhn/3"],
+    ["Leitura da 1 Coríntios 13", "1co/13"],
+    ["Leitura do 1 João 4", "1jn/4"],
     ["Evangelho de Mt 5,3", "mat/5"],
     ["Leitura de Is 40,1", "isa/40"],
     ["Leitura de Is 40,1-5; Lc 1,26-38", "isa/40"],
