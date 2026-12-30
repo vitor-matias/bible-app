@@ -588,28 +588,20 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         bridgeController.supportedInterfaceOrientations
     }
 
-    // While reading, the only colour on screen is the text's red, so the bars
-    // stay monochrome. The current item and the main buttons are the brand's
-    // cream with brown and a thin ring (the website's --accent); in the dark
-    // theme, white with black. Explicit colours: in glass sheets the system
-    // background colours resolve to clear.
-    private static let cream = UIColor(red: 246 / 255, green: 223 / 255, blue: 187 / 255, alpha: 1)
-    private static let brown = UIColor(red: 84 / 255, green: 61 / 255, blue: 39 / 255, alpha: 1)
+    // The app has no accent colour: while reading, the only colour on screen
+    // is the text's red, so the native parts stay monochrome. The current item
+    // and the main buttons are the text colour, inverted, as in Calendar.
+    // Explicit colours: in glass sheets the system background colours resolve
+    // to clear.
 
     /// Fill for the current item and the main buttons.
     static let selectionFill = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 0.96, alpha: 1) : cream
+        traits.userInterfaceStyle == .dark ? UIColor(white: 0.96, alpha: 1) : UIColor(white: 0.1, alpha: 1)
     }
 
-    /// Text and symbols on `selectionFill`, and the onboarding's pointing ring.
+    /// Text and symbols on `selectionFill`.
     static let onSelection = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? .black : brown
-    }
-
-    /// The line around `selectionFill`.
-    static let selectionRing = UIColor { traits in
-        // White needs no line in the dark theme.
-        traits.userInterfaceStyle == .dark ? .clear : brown.withAlphaComponent(0.45)
+        traits.userInterfaceStyle == .dark ? .black : .white
     }
 
     /// A capsule main-action button: glass on iOS 26, filled before.
@@ -623,8 +615,6 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
         }
         config.baseForegroundColor = onSelection
         config.cornerStyle = .capsule
-        config.background.strokeColor = selectionRing
-        config.background.strokeWidth = 1
         let button = UIButton(configuration: config)
         button.tintColor = selectionFill
         return button
