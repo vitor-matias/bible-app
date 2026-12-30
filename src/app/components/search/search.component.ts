@@ -1197,7 +1197,14 @@ export class SearchComponent {
     const abbreviated =
       typed === compact(book?.abrv) ||
       (typed === compact(book?.id) && typed !== compact(book?.shortName))
+    const bare = (name = "") =>
+      compact(name.normalize("NFD").replace(/[\u0300-\u036f]/g, ""))
+    // "Leitura do Livro do Génesis": the whole title is no end of a longer one.
+    const wholeTitle =
+      bare(reference.book) === bare(book?.name) &&
+      bare(book?.name) !== bare(book?.shortName)
     return (
+      !wholeTitle &&
       // "Leitura do 1 Samuel 3": its number begins the name.
       !/^[1-3]/.test(reference.book) &&
       book?.id !== PSALMS_BOOK_ID &&
