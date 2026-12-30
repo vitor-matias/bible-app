@@ -37,6 +37,7 @@ const BOOKS = (
 describe("SearchComponent: a book by its full name", () => {
   let component: SearchComponent
   let navigate: ReturnType<typeof vi.spyOn>
+  let search: ReturnType<typeof vi.fn>
 
   beforeEach(async () => {
     const api = createSpyObj("BibleApiService", [
@@ -50,6 +51,7 @@ describe("SearchComponent: a book by its full name", () => {
     api.getIntros.mockReturnValue(of([]))
     api.getVerse.mockReturnValue(of({ number: 1 }))
     api.getChapter.mockReturnValue(of({ verses: [] }))
+    search = api.search
     api.search.mockReturnValue(
       of({ verses: [], total: 0, currentPage: 1, totalPages: 0 }),
     )
@@ -111,5 +113,6 @@ describe("SearchComponent: a book by its full name", () => {
     "Revelação segundo João 4",
   ])("searches the words of %s", async (query) => {
     expect(await opened(query)).toBeUndefined()
+    expect(search).toHaveBeenCalledWith(query, 1)
   })
 })

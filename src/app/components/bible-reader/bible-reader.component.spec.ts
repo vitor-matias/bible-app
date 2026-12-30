@@ -2450,6 +2450,30 @@ describe("BibleReaderComponent", () => {
       expect(pages.releaseTurns).not.toHaveBeenCalled()
     })
 
+    // Its scroll runs 100 ms on: a tap by then holds turns for the next.
+    it("releases no turns held for a newer step", () => {
+      component.viewMode = "paged"
+      const pages = {
+        holdTurns: vi.fn(),
+        releaseTurns: vi.fn(),
+        releaseDrag: vi.fn(),
+        scrollToEnd: vi.fn(),
+        openAtStart: vi.fn(),
+      }
+      component.pagedNav = pages as unknown as PagedNavigationDirective
+      const scroll = vi.spyOn(
+        TestBed.inject(BibleReaderAnimationService),
+        "scrollToTop",
+      )
+      scroll.mockImplementation(() => {})
+
+      component.getChapter(2)
+      component.prepareChapterNavigation(true)
+      scroll.mock.lastCall?.[4]?.()
+
+      expect(pages.releaseTurns).not.toHaveBeenCalledWith(true)
+    })
+
     // Held for good, the pages would not turn again.
     it("drops held turns when the chapter doesn't come", async () => {
       component.viewMode = "paged"

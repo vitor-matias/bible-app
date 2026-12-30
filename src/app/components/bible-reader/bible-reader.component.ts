@@ -989,6 +989,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.isNavigatingForwards = forwards
     this.isNavigatingBackwards = !forwards
     this.slideTo = { bookId: this.book.id, chapter: target }
+    this.stepCount++
     // A tap during the slide goes on from there.
     this.rebuildChapterLinks()
     this.pagedNav?.holdTurns()
@@ -1134,6 +1135,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
 
   /** The chapter the slide under way heads for, and its book. */
   private slideTo?: { bookId: Book["id"]; chapter: Chapter["number"] }
+
+  /** Counts the steps, so a passed one's scroll releases no held turns. */
+  private stepCount = 0
   /**
    * The slide-out under way or done, which a later step's load waits on too;
    * until a chapter is shown, or the load fails.
@@ -1691,6 +1695,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     } else if (resumeVerse !== undefined) {
       this.resumeAt(resumeVerse)
     } else if (!alreadyShown) {
+      const step = ++this.stepCount
       this.animationService.scrollToTop(
         this.scrollHost,
         this.bookContainer?.nativeElement,
@@ -1699,7 +1704,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
         () => {
           if (startAtBottom) this.pagedNav?.scrollToEnd()
           else this.pagedNav?.openAtStart()
-          this.pagedNav?.releaseTurns(true)
+          if (step === this.stepCount) this.pagedNav?.releaseTurns(true)
         },
       )
     }
