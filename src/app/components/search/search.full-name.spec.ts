@@ -40,6 +40,8 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ],
     ["luk", "Lc", "Lucas", "Evangelho de São Lucas", 24],
     ["1jn", "1 Jo", "1 João", "Primeira Carta de São João", 5],
+    ["3jn", "3 Jo", "3 João", "Terceira Carta de São João", 1],
+    ["mat", "Mt", "Mateus", "Evangelho de São Mateus", 28],
     ["isa", "Is", "Isaías", "Livro do Profeta Isaías", 66],
     ["sng", "Ct", "Cântico dos Cânticos", "Cântico dos Cânticos", 8],
     ["jer", "Jr", "Jeremias", "Livro do Profeta Jeremias", 52],
@@ -335,6 +337,9 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Jo 3,16; cf. 4,1", ["João 3,16", "João 4,1"]],
     ["Jo 3,16; ver 4,1", ["João 3,16", "João 4,1"]],
     ["Lc 3, 1. Jo 4,5", ["Lucas 3,1", "João 4,5"]],
+    // The "1." is a verse, not the number of a letter of John.
+    ["Lc 3, 1. João 4,5", ["Lucas 3,1", "João 4,5"]],
+    ["Mt 5,1.3. João 4,5", ["Mateus 5,1.3", "João 4,5"]],
     ["Gn 12,1-4; ou 1 Sam 3,1-10", ["Génesis 12,1-4", "1 Samuel 3,1-10"]],
     ["Jo 3,16 ou 1 Sam 3,1", ["João 3,16", "1 Samuel 3,1"]],
     ["Jo 3,16; ver 1. Sam 3,1", ["João 3,16", "1 Samuel 3,1"]],

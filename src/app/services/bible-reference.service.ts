@@ -506,12 +506,18 @@ export class BibleReferenceService {
   withWholeTitles(text: string): string {
     let whole = text
     // From the last, so that the places of those before still hold.
-    for (const { index, book } of this.extract(text).reverse()) {
+    const references = this.extract(text)
+    for (const [i, { index, book }] of [...references.entries()].reverse()) {
       // "; 4,1" borrows the book of the reference before.
       if (!text.startsWith(book, index)) continue
       const end = index + book.length
       // No title is longer: "Primeira Carta do Apóstolo São Paulo aos …".
-      const words = [...text.slice(0, index).matchAll(/[\p{L}\d]+/gu)].slice(-9)
+      // A number of the reference before is its verse, not this book's.
+      const before = references[i - 1]
+      const from = before ? before.index + before.match.length : 0
+      const words = [...text.slice(0, index).matchAll(/[\p{L}\d]+/gu)]
+        .filter((word) => word.index >= from)
+        .slice(-9)
       for (const { index: start } of words) {
         const named = this.bookService.findTypedBook(text.slice(start, end), {
           fullName: true,
