@@ -1,11 +1,18 @@
 import { DOCUMENT } from "@angular/common"
+import { ApplicationRef } from "@angular/core"
 import { TestBed } from "@angular/core/testing"
 import { NavigationEnd, Router } from "@angular/router"
 import { Capacitor, SystemBarsStyle, SystemBarType } from "@capacitor/core"
 import { Subject } from "rxjs"
 import type { Mock } from "vitest"
-import { SPLASH_SCREEN_PLUGIN, SYSTEM_BARS_PLUGIN } from "../tokens"
-import { NativeShellService, SPLASH_MAX_MS } from "./native-shell.service"
+import { NATIVE_CHROME_PLUGIN, SYSTEM_BARS_PLUGIN } from "../tokens"
+import { NativeChromeService } from "./native-chrome.service"
+import {
+  NativeShellService,
+  SPLASH_CONTENT_MAX_MS,
+  SPLASH_MAX_MS,
+} from "./native-shell.service"
+import { SplashService } from "./splash.service"
 
 describe("NativeShellService", () => {
   // Before the beforeEach below, which stubs requestAnimationFrame: installing
@@ -16,7 +23,7 @@ describe("NativeShellService", () => {
 
   let events: Subject<unknown>
   let splash: {
-    hide: Mock
+    hideSplash: Mock
   }
   let systemBars: {
     setStyle: Mock
@@ -25,7 +32,9 @@ describe("NativeShellService", () => {
 
   beforeEach(() => {
     events = new Subject()
-    splash = { hide: vi.fn().mockName("hide").mockResolvedValue(undefined) }
+    splash = {
+      hideSplash: vi.fn().mockName("hideSplash").mockResolvedValue(undefined),
+    }
     systemBars = {
       setStyle: vi.fn().mockName("setStyle").mockResolvedValue(undefined),
     }
@@ -33,7 +42,7 @@ describe("NativeShellService", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: Router, useValue: { events } },
-        { provide: SPLASH_SCREEN_PLUGIN, useValue: splash },
+        { provide: NATIVE_CHROME_PLUGIN, useValue: splash },
         { provide: SYSTEM_BARS_PLUGIN, useValue: systemBars },
         { provide: DOCUMENT, useValue: { body } },
       ],
@@ -97,25 +106,72 @@ describe("NativeShellService", () => {
 
   it("hides the splash once, after the first navigation", async () => {
     init("android")
-    expect(splash.hide).not.toHaveBeenCalled()
+    expect(splash.hideSplash).not.toHaveBeenCalled()
 
     events.next(new NavigationEnd(1, "/", "/"))
     events.next(new NavigationEnd(2, "/gn/1", "/gn/1"))
     await vi.advanceTimersByTimeAsync(SPLASH_MAX_MS)
 
-    expect(splash.hide).toHaveBeenCalledTimes(1)
+    expect(splash.hideSplash).toHaveBeenCalledTimes(1)
+  })
+
+  // Navigation ends before the chapter has loaded: hiding then showed a blank
+  // page for up to a second.
+  it("keeps the splash after navigation until the page has its text", async () => {
+    let stable = () => {}
+    vi.spyOn(TestBed.inject(ApplicationRef), "whenStable").mockReturnValue(
+      new Promise((resolve) => {
+        stable = resolve
+      }),
+    )
+    init("ios")
+    events.next(new NavigationEnd(1, "/gn/1", "/gn/1"))
+    await vi.advanceTimersByTimeAsync(SPLASH_CONTENT_MAX_MS - 1)
+    expect(splash.hideSplash).not.toHaveBeenCalled()
+
+    stable()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(splash.hideSplash).toHaveBeenCalledTimes(1)
+  })
+
+  // The text jumped down as the bars came, just after the splash had gone.
+  it("keeps the splash until the native bars are placed", async () => {
+    let placed = () => {}
+    Object.assign(TestBed.inject(NativeChromeService), {
+      barsPlaced: new Promise<void>((resolve) => {
+        placed = resolve
+      }),
+    })
+    init("ios")
+    events.next(new NavigationEnd(1, "/gn/1", "/gn/1"))
+    await vi.advanceTimersByTimeAsync(SPLASH_CONTENT_MAX_MS - 1)
+    expect(splash.hideSplash).not.toHaveBeenCalled()
+
+    placed()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(splash.hideSplash).toHaveBeenCalledTimes(1)
+  })
+
+  it("stops waiting for the text on a slow network", async () => {
+    vi.spyOn(TestBed.inject(ApplicationRef), "whenStable").mockReturnValue(
+      new Promise(() => {}),
+    )
+    init("ios")
+    events.next(new NavigationEnd(1, "/gn/1", "/gn/1"))
+    await vi.advanceTimersByTimeAsync(SPLASH_CONTENT_MAX_MS)
+    expect(splash.hideSplash).toHaveBeenCalledTimes(1)
   })
 
   it("hides the splash anyway if no navigation completes", async () => {
     init("android")
     await vi.advanceTimersByTimeAsync(SPLASH_MAX_MS - 1)
-    expect(splash.hide).not.toHaveBeenCalled()
+    expect(splash.hideSplash).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
-    expect(splash.hide).toHaveBeenCalledTimes(1)
+    expect(splash.hideSplash).toHaveBeenCalledTimes(1)
   })
 
   it("retries from the timeout if the first hide fails", async () => {
-    splash.hide
+    splash.hideSplash
       .mockReturnValueOnce(Promise.reject(new Error("not ready")))
       .mockReturnValueOnce(Promise.resolve())
     init("android")
@@ -123,7 +179,42 @@ describe("NativeShellService", () => {
     events.next(new NavigationEnd(1, "/", "/"))
     await vi.advanceTimersByTimeAsync(SPLASH_MAX_MS)
 
-    expect(splash.hide).toHaveBeenCalledTimes(2)
+    expect(splash.hideSplash).toHaveBeenCalledTimes(2)
+  })
+
+  // A linked note's sheet opened over the splash, and a linked verse's mark
+  // faded behind it.
+  it("holds what waits for the splash until the shell says it is gone", async () => {
+    let gone = () => {}
+    splash.hideSplash.mockReturnValue(
+      new Promise<void>((resolve) => {
+        gone = resolve
+      }),
+    )
+    init("ios")
+    const state = TestBed.inject(SplashService)
+    const after = vi.fn()
+    state.whenGone(after)
+    events.next(new NavigationEnd(1, "/", "/"))
+    await vi.advanceTimersByTimeAsync(SPLASH_CONTENT_MAX_MS)
+    expect(splash.hideSplash).toHaveBeenCalled()
+    expect([state.showing, after.mock.calls.length]).toEqual([true, 0])
+
+    gone()
+    await vi.advanceTimersByTimeAsync(0)
+    expect([state.showing, after.mock.calls.length]).toEqual([false, 1])
+    await vi.advanceTimersByTimeAsync(SPLASH_MAX_MS)
+  })
+
+  it("lets go of what waits if the shell never hides the splash", async () => {
+    splash.hideSplash.mockRejectedValue(new Error("unavailable"))
+    init("android")
+    const state = TestBed.inject(SplashService)
+    events.next(new NavigationEnd(1, "/", "/"))
+    await vi.advanceTimersByTimeAsync(SPLASH_MAX_MS - 1)
+    expect(state.showing).toBe(true)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(state.showing).toBe(false)
   })
 
   it("does nothing on the web", async () => {
@@ -131,7 +222,7 @@ describe("NativeShellService", () => {
     events.next(new NavigationEnd(1, "/", "/"))
     await vi.advanceTimersByTimeAsync(SPLASH_MAX_MS)
     expect(body.classList.length).toBe(0)
-    expect(splash.hide).not.toHaveBeenCalled()
+    expect(splash.hideSplash).not.toHaveBeenCalled()
   })
 
   // The toolbar is always brown: left to SystemBars' default, a light-mode

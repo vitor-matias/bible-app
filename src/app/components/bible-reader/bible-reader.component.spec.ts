@@ -58,6 +58,7 @@ import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
+import { SplashService } from "../../services/splash.service"
 import {
   STUDY_CHUNK,
   StudyModeService,
@@ -567,6 +568,22 @@ describe("BibleReaderComponent", () => {
       /** What a chapter's arrival does, once it has rendered. */
       const openPending = () =>
         (component as unknown as { openLinkedNotes(): void }).openLinkedNotes()
+
+      it("opens them only once the splash has gone", () => {
+        let gone = () => {}
+        const splash = TestBed.inject(SplashService)
+        const showing = vi.spyOn(splash, "showing", "get").mockReturnValue(true)
+        vi.spyOn(splash, "whenGone").mockImplementation((action) => {
+          gone = action
+        })
+        const { sheet } = follow("2")
+        openPending()
+        expect(sheet).not.toHaveBeenCalled()
+
+        showing.mockReturnValue(false)
+        gone()
+        expect(sheet).toHaveBeenCalledTimes(1)
+      })
 
       it("opens that verse's notes", () => {
         const { sheet } = follow("2")

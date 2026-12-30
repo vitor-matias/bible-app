@@ -24,10 +24,12 @@ import { OfflineDataService } from "./services/offline-data.service"
 import { OnboardingService } from "./services/onboarding.service"
 import { PwaInstallService } from "./services/pwa-install.service"
 import { ReadingStyleService } from "./services/reading-style.service"
+import { SplashService } from "./services/splash.service"
 import { TextAlignService } from "./services/text-align.service"
 import { ThemeService } from "./services/theme.service"
 import { OPENED_LINK, ToastService } from "./services/toast.service"
 import { UpdatePromptService } from "./services/update-prompt.service"
+import { WebSplashService } from "./services/web-splash.service"
 import { APP_PLUGIN, PAGE_HOSTNAME } from "./tokens"
 import { dropStrayDoubleTaps } from "./utils/double-tap"
 import { isStandaloneApp } from "./utils/platform"
@@ -57,6 +59,8 @@ export class AppComponent implements OnInit, OnDestroy {
   private toast = inject(ToastService)
   private appPromo = inject(AppPromoService)
   private updatePrompt = inject(UpdatePromptService)
+  private splash = inject(SplashService)
+  private webSplash = inject(WebSplashService)
 
   private readonly listenerHandles: PluginListenerHandle[] = []
   /** Until when a back on the first screen leaves the app. */
@@ -97,6 +101,8 @@ export class AppComponent implements OnInit, OnDestroy {
     this.setupNativeListeners()
     if (!Capacitor.isNativePlatform()) this.backButton.closeOnBrowserBack()
     this.nativeShell.init()
+    // Before what opens by itself asks whether the splash is up.
+    this.webSplash.init()
     this.notesSync.init()
     this.onboardingService.showOnFirstLaunch()
     this.appPromo.scheduleOnce()
@@ -184,7 +190,8 @@ export class AppComponent implements OnInit, OnDestroy {
       window.history.back()
       return
     }
-    if (exitArmed) {
+    // The splash holds the warning back until its time to be obeyed is over.
+    if (exitArmed || this.splash.showing) {
       void this.appPlugin.minimizeApp()
       return
     }

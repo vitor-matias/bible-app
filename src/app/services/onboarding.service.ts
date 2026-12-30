@@ -19,6 +19,7 @@ import {
 import { AnalyticsService } from "./analytics.service"
 import { NativeChromeService } from "./native-chrome.service"
 import { PreferencesService } from "./preferences.service"
+import { SplashService } from "./splash.service"
 
 /** Let the reader paint before the wizard slides over it on a first visit. */
 export const FIRST_LAUNCH_DELAY_MS = 800
@@ -90,6 +91,7 @@ export class OnboardingService {
   }
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly router = inject(Router)
+  private readonly splash = inject(SplashService)
 
   /**
    * Schedules the wizard on a first visit (never on a share-target launch),
@@ -145,9 +147,11 @@ export class OnboardingService {
 
   private scheduleFirstLaunch(): void {
     setTimeout(() => {
-      // Re-check: the menu can open and close the wizard during the delay.
-      if (this.seen()) return
-      this.open("first_launch")
+      this.splash.whenGone(() => {
+        // Re-check: the menu can open and close the wizard during the delay.
+        if (this.seen()) return
+        this.open("first_launch")
+      })
     }, FIRST_LAUNCH_DELAY_MS)
   }
 

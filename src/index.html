@@ -69,6 +69,56 @@
   <link rel="preconnect" href="https://umami.dojo.pt">
 </head>
 <body class="mat-typography">
+  <!-- The installed website's splash (WebSplashService), there from the first paint:
+       the native apps' picture (SplashView.kt). -->
+  <style>
+    #web-splash { display: none; position: fixed; inset: 0; z-index: 10000; overflow: hidden; background: #aec9d8; }
+    @media (display-mode: standalone) {
+      /* The animation: gone by itself if the app never starts. */
+      #web-splash { display: block; animation: web-splash-stranded 0s 10s forwards; }
+      /* The strip behind the clock on iOS, until iOS reads it from the splash. As brief as the splash. */
+      body:has(> #web-splash:not(.leaving)) { animation: web-splash-sky 10s; }
+    }
+    @keyframes web-splash-sky { from, to { background-color: var(--web-splash-sky, #aec9d8); } }
+    .dark-theme { --web-splash-sky: #1c2b36; }
+    @keyframes web-splash-stranded { to { opacity: 0; visibility: hidden; } }
+    /* iOS colours the strip behind the clock from this: it reads an element's
+       colour again only if it has the full width, over 10px and not the full height (WebKit's
+       fixedContainerEdges). The colour is all it is for, so none is painted: the content box is empty. */
+    #web-splash i {
+      position: fixed; inset: 0 0 auto; z-index: 1; padding-top: 12px;
+      background: inherit; background-clip: content-box;
+    }
+    #web-splash svg {
+      /* SplashView's splashScale: 660 by 450 units around the screen's middle. */
+      --u: max(min(100vw / 180, 100vh / 300), 100vw / 660, 100vh / 450);
+      position: absolute; max-width: none;
+      left: calc(50% - 330 * var(--u)); top: calc(50% - 225 * var(--u));
+      width: calc(660 * var(--u)); height: calc(450 * var(--u));
+    }
+    #web-splash .a { fill: #aec9d8; }
+    #web-splash .b { fill: #91aab4; }
+    #web-splash .c { fill: #fbc02a; }
+    #web-splash .d { fill: #8b4513; }
+    .dark-theme #web-splash:not(.light) { background: #1c2b36; }
+    .dark-theme #web-splash:not(.light) .a { fill: #1c2b36; }
+    .dark-theme #web-splash:not(.light) .b { fill: #2f4654; }
+    .dark-theme #web-splash:not(.light) .c { fill: #8c6414; }
+    .dark-theme #web-splash:not(.light) .d { fill: #c4703a; }
+  </style>
+  <div id="web-splash" aria-hidden="true">
+    <i></i>
+    <svg viewBox="-240 -30 660 450">
+      <path class="a" d="M-240 -30L420 -30L420 420L-240 420Z"/>
+      <path class="b" d="M96 159C96 129.18 120.18 105 150 105C179.82 105 204 129.18 204 159C204 188.82 179.82 213 150 213C120.18 213 96 188.82 96 159Z"/>
+      <path class="c" d="M-240 228C-200 205 -160 250 -120 236C-80 222 -20 251 0 232C34 200 72 214 100 232C128 250 150 206 180 222C210 238 250 200 300 222C340 240 380 210 420 224L420 420L-240 420Z"/>
+      <g transform="matrix(0.2919 0 0 0.2919 16.4412 117.7182)">
+        <path fill="#a0522d" d="M67 90L239 90L239 422L67 422ZM252 90L437 90L437 422L252 422Z"/>
+        <path fill="#f4a253" d="M185 154L239 154L239 193L185 193ZM252 90L291 90L291 154L357 154L357 193L291 193L291 422L252 422Z"/>
+        <path class="d" d="M185 422L206 422L206 471L185 471Z"/>
+      </g>
+    </svg>
+  </div>
   <app-root></app-root>
   <noscript>
     <!-- Not an h1: prerendered pages already carry one. -->

@@ -105,6 +105,7 @@ import { PastoralIndexState } from "../../services/pastoral-index-state.service"
 import { PreferencesService } from "../../services/preferences.service"
 import { ReadingStyleService } from "../../services/reading-style.service"
 import { SeoService } from "../../services/seo.service"
+import { SplashService } from "../../services/splash.service"
 import { StudyModeService } from "../../services/study-mode.service"
 import { TextAlignService } from "../../services/text-align.service"
 import { TextSelectionService } from "../../services/text-selection.service"
@@ -306,6 +307,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private toast = inject(ToastService)
   private readonly announcer = inject(LiveAnnouncer)
   private onboarding = inject(OnboardingService)
+  private splash = inject(SplashService)
   private tourOfferTimer?: ReturnType<typeof setTimeout>
   private bottomSheet = inject(MatBottomSheet)
   private nativeFootnotes = inject(NativeFootnotesService)
@@ -1740,6 +1742,11 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.chapter?.number !== this.chapterNumber ||
       !this.chapter.verses
     ) {
+      return
+    }
+    // The sheet would open over the splash.
+    if (this.splash.showing) {
+      this.splash.whenGone(() => this.openLinkedNotes())
       return
     }
     this.linkedNotes = null
