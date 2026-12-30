@@ -2945,6 +2945,20 @@ describe("AutoScrollControlsComponent +365 mode", () => {
       expect(player().current()?.range).toEqual([1, 56])
     })
 
+    // A network drop while preloading: not played on as if ready.
+    it("loads the next part again when its preload failed", async () => {
+      await listen([first, second])
+      tap(toggle())
+      await fixture.whenStable()
+      const stream = play.mock.contexts[0] as HTMLAudioElement
+      const failed = audio()
+      failed.dispatchEvent(new Event("error"))
+      stream.dispatchEvent(new Event("ended"))
+      expect(audio()).not.toBe(failed)
+      expect(audio().src).toContain(second.url)
+      expect(player().current()?.range).toEqual(second.range)
+    })
+
     it("keeps the standby part silent, whatever the browser does with it", async () => {
       await listen([first, second, third])
       tap(toggle())
