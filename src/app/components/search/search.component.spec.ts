@@ -160,9 +160,11 @@ describe("SearchComponent", () => {
     referenceService = createSpyObj("BibleReferenceService", [
       "extract",
       "asTyped",
+      "withWholeTitles",
       "tidyTyped",
     ])
     referenceService.asTyped.mockImplementation((query: string) => query)
+    referenceService.withWholeTitles.mockImplementation((text: string) => text)
     referenceService.tidyTyped.mockImplementation((query: string) => query)
     bookService = createSpyObj("BookService", [
       "findBook",
@@ -5633,9 +5635,11 @@ describe("SearchComponent in the iOS app", () => {
     const referenceService = createSpyObj("BibleReferenceService", [
       "extract",
       "asTyped",
+      "withWholeTitles",
       "tidyTyped",
     ])
     referenceService.asTyped.mockImplementation((query: string) => query)
+    referenceService.withWholeTitles.mockImplementation((text: string) => text)
     referenceService.tidyTyped.mockImplementation((query: string) => query)
     referenceService.extract.mockReturnValue([])
     bookService = Object.assign(

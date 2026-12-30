@@ -311,6 +311,7 @@ export class BookService {
     "apocalipse joao": "rev",
     "carta joao": "1jn",
     "lamentacoes jeremias": "lam",
+    "revelacao joao": "rev",
     "sabedoria salomao": "wis",
   }
 
@@ -324,18 +325,13 @@ export class BookService {
         .replace(/[-.ªº]/g, " ")
         .replace(/\bepistola\b/g, "carta")
         .replace(/\bactos\b/g, "atos")
-        // "Primeira Leitura do Livro…": the reading's number, not the book's.
-        .replace(/^\s*(primeira|segunda|terceira|[1-3]) +leitura\b/, " ")
         .replace(/\bprimeir[ao]\b/g, "1")
         // "Segunda Carta", not "Evangelho segundo".
-        .replace(/\bsegund[ao](?= +(carta|livro)\b)/g, "2")
+        .replace(/\b(segunda(?= +carta\b)|segundo(?= +livro\b))/g, "2")
         .replace(/\bterceir[ao]\b/g, "3")
-        // As the Mass sheets head a reading.
-        .replace(/\bsanto +(?=evangelho\b)/g, " ")
-        .replace(/\b(de +)?(nosso +senhor +)?jesus +cristo\b/g, " ")
         .replace(/\b(do +apostolo +)?(de +)?((sao|s) +)?paulo\b/g, " ")
         .replace(
-          /\b(leitura|proclamacao|livro|profeta|profecia|segundo|sao|s|de|do|da|dos|das|a|ao|aos)\b/g,
+          /\b(livro|profeta|profecia|segundo|sao|s|de|do|da|dos|das|a|ao|aos)\b/g,
           " ",
         )
         .replace(/\s+/g, " ")

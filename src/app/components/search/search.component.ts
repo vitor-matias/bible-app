@@ -33,7 +33,6 @@ import { BibleApiService } from "../../services/bible-api.service"
 import {
   type BibleReference,
   BibleReferenceService,
-  endsInsideName,
   type VerseReference,
 } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
@@ -1148,15 +1147,16 @@ export class SearchComponent {
       rewritten.push((i ? " " : "") + named)
     }
     const unpaired = rewritten.join(";")
-    const text = this.referenceService.asTyped(unpaired, unread)
+    const text = this.referenceService.withWholeTitles(
+      this.referenceService.asTyped(unpaired, unread),
+    )
     const references = this.referenceService.extract(text)
 
     let target: PassageTarget | null = null
-    const [leading] = references
-    if (leading && !this.isEndOfName(leading, text)) {
+    if (references.length > 0) {
       // A well-formed Bible reference jumps straight into the reader instead
       // of going through the broader full-text search results flow.
-      target = this.passageTarget(leading, false)
+      target = this.passageTarget(references[0], false)
       // Only a psalm: "Jr 23; Sl 23 (22)" shares the number, not the pair.
       if (target?.book.id === PSALMS_BOOK_ID) {
         const { chapter } = target
@@ -1181,36 +1181,6 @@ export class SearchComponent {
       target.verseStart = half
     }
     return { text, target, references, paired }
-  }
-
-  /**
-   * Whether the reference's book is only the end of a longer name. An
-   * abbreviation or a psalm is not: "Evangelho de Jo 3", "Leitura do Salmo 23".
-   */
-  private isEndOfName(reference: BibleReference, text: string): boolean {
-    const book = this.bookService.findTypedBook(reference.book, {
-      fullName: true,
-    })
-    const compact = (name = "") => name.replace(/[.\s]/g, "").toLowerCase()
-    const typed = compact(reference.book)
-    // "Gen", "Mat", "Rom": the id abbreviates too, unless it is the whole name.
-    const abbreviated =
-      typed === compact(book?.abrv) ||
-      (typed === compact(book?.id) && typed !== compact(book?.shortName))
-    const bare = (name = "") =>
-      compact(name.normalize("NFD").replace(/[\u0300-\u036f]/g, ""))
-    // "Leitura do Livro do Génesis": the whole title is no end of a longer one.
-    const wholeTitle =
-      bare(reference.book) === bare(book?.name) &&
-      bare(book?.name) !== bare(book?.shortName)
-    return (
-      !wholeTitle &&
-      // "Leitura do 1 Samuel 3": its number begins the name.
-      !/^[1-3]/.test(reference.book) &&
-      book?.id !== PSALMS_BOOK_ID &&
-      !abbreviated &&
-      endsInsideName(text.slice(0, reference.index))
-    )
   }
 
   /**

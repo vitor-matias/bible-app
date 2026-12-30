@@ -133,6 +133,22 @@ describe("SearchComponent: a book by its full name", () => {
     ["Primeira Leitura do Livro do Génesis 3,1", "gen/3"],
     ["Segunda Leitura da Carta aos Romanos 8", "rom/8"],
     ["Segunda Leitura da Primeira Carta aos Coríntios 13", "1co/13"],
+    // Whatever stands before a book's name.
+    ["Evangelho: São João 3,16", "jhn/3"],
+    ["Evangelho: S. Mateus 5,1", "mat/5"],
+    ["Primeira Leitura: Leitura da Profecia de Ezequiel 37,1", "ezk/37"],
+    ["ver São João 3,16", "jhn/3"],
+    ["Evangelho: São João 3,16; Sl 23", "jhn/3"],
+    // Before a whole title too, not only a name.
+    ["Segunda Leitura: Leitura do Apocalipse de São João 21,1", "rev/21"],
+    ["ver Carta de São João 4,8", "1jn/4"],
+    ["Início da Terceira Carta de João 4", "3jn/1"],
+    [
+      "Segunda Leitura: Leitura da Primeira Carta de São Paulo aos Coríntios 13",
+      "1co/13",
+    ],
+    ["Revelação segundo João 4", "rev/4"],
+    ["Evangelho: São João 3,16; ver Apocalipse de São João 21", "jhn/3"],
   ])("opens %s at %s", async (query, link) => {
     expect(await opened(query)).toBe(link)
   })
@@ -142,14 +158,20 @@ describe("SearchComponent: a book by its full name", () => {
     expect(search).not.toHaveBeenCalled()
   })
 
-  // A name not recognised is words to search, never the book it ends in.
+  it("offers the letter after another reference, not its last word's book", () => {
+    component.onTyping("Lc 3,16 Carta de São João 4")
+    expect(component.passageSuggestions.map(({ label }) => label)).toEqual([
+      "Abrir Lucas 3,16",
+      "Abrir 1 João 4",
+    ])
+  })
+
+  // Not a title: the book its last word names opens, as anywhere in a text.
   it.each([
-    "Vida de São João 3",
-    "Paciência de Job 3",
-    "Oração de Jeremias 5",
-    "Revelação segundo João 4",
-  ])("searches the words of %s", async (query) => {
-    expect(await opened(query)).toBeUndefined()
-    expect(search).toHaveBeenCalledWith(query, 1)
+    ["Vida de São João 3", "jhn/3"],
+    ["Paciência de Job 3", "job/3"],
+    ["Oração de Jeremias 5", "jer/5"],
+  ])("opens %s at %s", async (query, link) => {
+    expect(await opened(query)).toBe(link)
   })
 })

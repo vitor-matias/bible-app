@@ -85,15 +85,6 @@ const LOOKS_LIKE_REFERENCE_RE =
 /** "I ", "II", "1.", "1ª", "1.ª" before the name of a numbered book. */
 const TYPED_ORDINAL_RE = /^(III|II|I|[1-3])\s*(?:\.?\s*[ªº]|\.)?\s*(?=\p{L})/iu
 
-/**
- * Whether a book found after `before` is only the end of a longer name, as
- * "João" in "Vida de São João 3": not the book meant.
- */
-export const endsInsideName = (before: string) =>
-  /(?:^|[^\p{L}])(?:de|do|da|dos|das|são|santo|s\.|segundo)[\s-]*$/iu.test(
-    before,
-  )
-
 const looksLikeReference = (text: string) =>
   LOOKS_LIKE_REFERENCE_RE.test(text) || TITLE_RE.test(text)
 
@@ -505,6 +496,32 @@ export class BibleReferenceService {
       query.slice(0, start) + book.abrv.trim() + typed.slice(name.length)
     // Not "Atos2" or "Tobias 3x", still no reference.
     return startsWithReference(named) ? named : undefined
+  }
+
+  /**
+   * `text` with each reference's book under the longest title that ends in it:
+   * "ver Carta de São João 4" is the letter's, not the Gospel's. Words that
+   * make no title change nothing.
+   */
+  withWholeTitles(text: string): string {
+    let whole = text
+    // From the last, so that the places of those before still hold.
+    for (const { index, book } of this.extract(text).reverse()) {
+      // "; 4,1" borrows the book of the reference before.
+      if (!text.startsWith(book, index)) continue
+      const end = index + book.length
+      // No title is longer: "Primeira Carta do Apóstolo São Paulo aos …".
+      const words = [...text.slice(0, index).matchAll(/[\p{L}\d]+/gu)].slice(-9)
+      for (const { index: start } of words) {
+        const named = this.bookService.findTypedBook(text.slice(start, end), {
+          fullName: true,
+        })
+        if (!named) continue
+        whole = whole.slice(0, start) + named.abrv.trim() + whole.slice(end)
+        break
+      }
+    }
+    return whole
   }
 
   /**
