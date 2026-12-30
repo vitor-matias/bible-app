@@ -1123,14 +1123,16 @@ export class SearchComponent {
       // pair. With the pair itself: a lone unknown piece before it is only
       // dropped when there is another to read.
       const before = paired.at(-1)
-      const upTo = this.referenceService.asTyped(
-        [
-          ...rewritten.slice(since),
-          ` ${pairedReference({ ...pair, rest: "" }, book.abrv)}`,
-        ]
-          .join(";")
-          .trim(),
-        [],
+      const upTo = this.referenceService.withWholeTitles(
+        this.referenceService.asTyped(
+          [
+            ...rewritten.slice(since),
+            ` ${pairedReference({ ...pair, rest: "" }, book.abrv)}`,
+          ]
+            .join(";")
+            .trim(),
+          [],
+        ),
       )
       paired.push({
         psalm: pair.psalm,

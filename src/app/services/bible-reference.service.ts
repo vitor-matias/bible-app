@@ -519,9 +519,7 @@ export class BibleReferenceService {
         .filter((word) => word.index >= from)
         .slice(-9)
       for (const { index: start } of words) {
-        const named = this.bookService.findTypedBook(text.slice(start, end), {
-          fullName: true,
-        })
+        const named = this.bookService.findBookByTitle(text.slice(start, end))
         if (!named) continue
         whole = whole.slice(0, start) + named.abrv.trim() + whole.slice(end)
         break

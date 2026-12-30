@@ -114,6 +114,11 @@ describe("SearchComponent: a book by its full name", () => {
     ["São João 3,16", "jhn/3"],
     ["Carta aos Hebreus 11,1", "heb/11"],
     ["Evangelho de Jo 3,16", "jhn/3"],
+    ["Dia 1 - João 3,16", "jhn/3"],
+    ["1 - João 3,16", "jhn/3"],
+    ["Dia 3 - João 3,16", "jhn/3"],
+    ["III Carta de João 4", "3jn/1"],
+    ["ver III Carta de João 4", "3jn/1"],
     ["Santo Evangelho segundo São João 3,16", "jhn/3"],
     [
       "Proclamação do Santo Evangelho de Jesus Cristo segundo São Lucas 1,26-38",
@@ -163,6 +168,14 @@ describe("SearchComponent: a book by its full name", () => {
     expect(component.passageSuggestions.map(({ label }) => label)).toEqual([
       "Abrir Lucas 3,16",
       "Abrir 1 João 4",
+    ])
+  })
+
+  it("keeps a paired psalm after a title that joins two references", () => {
+    component.onTyping("ver Terceira Carta de João 4-7.9-10; Sl 23 (22)")
+    expect(component.passageSuggestions.map(({ label }) => label)).toEqual([
+      "Abrir 3 João 1,4-7.9-10",
+      "Abrir Salmo 23 (22)",
     ])
   })
 

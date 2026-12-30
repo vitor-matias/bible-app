@@ -24,6 +24,9 @@ describe("SearchComponent, a book's full name in a reference", () => {
   const books = [
     ["gen", "Gn", "Génesis", "Livro do Génesis", 50],
     ["psa", "Sl", "Salmos", "Livro dos Salmos", 150],
+    ["col", "Cl", "Colossenses", "Carta aos Colossenses", 4],
+    ["ecc", "Ecl", "Eclesiastes", "Livro do Eclesiastes", 12],
+    ["act", "At", "Atos", "Livro dos Atos dos Apóstolos", 28],
     ["jhn", "Jo", "João", "Evangelho de São João", 21],
     ["1co", "1 Cor", "1 Coríntios", "Primeira Carta aos Coríntios", 16],
     ["2sa", "2 Sm", "2 Samuel", "Segundo Livro de Samuel", 24],
@@ -337,6 +340,9 @@ describe("SearchComponent, a book's full name in a reference", () => {
     ["Jo 3,16; cf. 4,1", ["João 3,16", "João 4,1"]],
     ["Jo 3,16; ver 4,1", ["João 3,16", "João 4,1"]],
     ["Lc 3, 1. Jo 4,5", ["Lucas 3,1", "João 4,5"]],
+    // A lone "e" or "a" is no part of an abbreviation.
+    ["Ef 5,21 e Cl 3,18", ["Efésios 5,21", "Colossenses 3,18"]],
+    ["ver a Ct 2,1", ["Cântico dos Cânticos 2,1"]],
     // The "1." is a verse, not the number of a letter of John.
     ["Lc 3, 1. João 4,5", ["Lucas 3,1", "João 4,5"]],
     ["Mt 5,1.3. João 4,5", ["Mateus 5,1.3", "João 4,5"]],

@@ -322,7 +322,13 @@ export class BookService {
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
         .toLocaleLowerCase()
-        .replace(/[-.ªº]/g, " ")
+        .replace(/[.ªº]/g, " ")
+        // "Ben-Sirá", not the label's "1 - João".
+        .replace(/(\p{L})-(?=\p{L})/gu, "$1 ")
+        // "III Carta de João".
+        .replace(/\biii(?= +(carta|livro)\b)/g, "3")
+        .replace(/\bii(?= +(carta|livro)\b)/g, "2")
+        .replace(/\bi(?= +(carta|livro)\b)/g, "1")
         .replace(/\bepistola\b/g, "carta")
         .replace(/\bactos\b/g, "atos")
         .replace(/\bprimeir[ao]\b/g, "1")
@@ -339,14 +345,27 @@ export class BookService {
     )
   }
 
-  private findByTitle(title: string, books: Book[]): Book | undefined {
+  /**
+   * The book whose full title this is. No abbreviation or short name: among
+   * other words they are chance ones, "e Cl" or "1 - João".
+   */
+  findBookByTitle(title: string): Book | undefined {
+    const books = this.getBooks().filter(
+      (book) => !book.introSlug && book.id !== "about",
+    )
+    return this.findByTitle(title, books, (book) => [book.name])
+  }
+
+  private findByTitle(
+    title: string,
+    books: Book[],
+    names = (book: Book) => [book.name, book.shortName],
+  ): Book | undefined {
     const key = BookService.titleKey(title)
     const id = BookService.OTHER_TITLES[key]
     if (typeof id === "string") return this.findBookById(id, books)
     return books.find((book) =>
-      [book.name, book.shortName].some(
-        (name) => BookService.titleKey(name) === key,
-      ),
+      names(book).some((name) => BookService.titleKey(name) === key),
     )
   }
 
