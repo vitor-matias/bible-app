@@ -6,11 +6,7 @@ import { Subject } from "rxjs"
 import { commands } from "vitest/browser"
 import { SPLASH_CONTENT_MAX_MS, SPLASH_MAX_MS } from "./native-shell.service"
 import { SplashService } from "./splash.service"
-import {
-  SPLASH_FADE_MS,
-  SPLASH_SESSION_KEY,
-  WebSplashService,
-} from "./web-splash.service"
+import { SPLASH_FADE_MS, WebSplashService } from "./web-splash.service"
 
 let page: Document
 /** index.html's splash, put in this page as it is at launch. */
@@ -42,7 +38,6 @@ describe("WebSplashService", () => {
   beforeEach(() => {
     vi.useFakeTimers()
     events = new Subject()
-    sessionStorage.clear()
     TestBed.configureTestingModule({
       providers: [
         { provide: Router, useValue: { events } },
@@ -62,7 +57,6 @@ describe("WebSplashService", () => {
 
   afterEach(() => {
     delete (navigator as { standalone?: boolean }).standalone
-    sessionStorage.clear()
     for (const node of document.querySelectorAll(".splash-spec, #web-splash")) {
       node.remove()
     }
@@ -171,9 +165,18 @@ describe("WebSplashService", () => {
     expect(up()).toBe(false)
   })
 
-  it("doesn't come back after a reload", () => {
-    sessionStorage.setItem(SPLASH_SESSION_KEY, "1")
-    expect(start().showing).toBe(false)
+  // index.html paints it on a reload too: taken out at once, it only flashed.
+  it("stays until the page is ready on a reload too", async () => {
+    start()
+    await ready()
+    await wait(SPLASH_FADE_MS)
+    expect(up()).toBe(false)
+
+    mount()
+    TestBed.inject(WebSplashService).init()
+    expect(up()).toBe(true)
+    await ready()
+    await wait(SPLASH_FADE_MS)
     expect(up()).toBe(false)
   })
 

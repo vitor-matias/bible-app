@@ -14,9 +14,6 @@ import { SplashService } from "./splash.service"
 
 export const SPLASH_FADE_MS = 200
 
-/** Set once the splash has been shown, so a reload doesn't bring it back. */
-export const SPLASH_SESSION_KEY = "webSplashShown"
-
 const delay = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -41,12 +38,11 @@ export class WebSplashService {
     const { standalone } = navigator as { standalone?: boolean }
     if (standalone) splash.style.display = "block"
     const style = getComputedStyle(splash)
-    // A tab, an app, one the CSS has given up on, or a reload.
+    // A tab, an app, or one the CSS has given up on.
     if (
       Capacitor.isNativePlatform() ||
       style.display === "none" ||
-      style.visibility === "hidden" ||
-      this.shown()
+      style.visibility === "hidden"
     ) {
       // A tab on an iPhone or iPad, from where it can be installed.
       if (
@@ -81,14 +77,6 @@ export class WebSplashService {
       console.warn("Startup image not drawn", error)
     }
     splash.remove()
-  }
-
-  private shown(): boolean {
-    try {
-      if (sessionStorage.getItem(SPLASH_SESSION_KEY)) return true
-      sessionStorage.setItem(SPLASH_SESSION_KEY, "1")
-    } catch {}
-    return false
   }
 
   private async run(splash: HTMLElement, longest: number): Promise<void> {

@@ -16,6 +16,7 @@ import android.view.animation.PathInterpolator
 import androidx.core.graphics.PathParser
 import androidx.core.splashscreen.SplashScreen
 import androidx.core.splashscreen.SplashScreenViewProvider
+import org.capuchinhos.biblia.chrome.setBackgroundKeepingPadding
 import kotlin.math.max
 import kotlin.math.min
 
@@ -233,13 +234,13 @@ class SplashView private constructor(context: Context) : View(context) {
                 // Around the system's splash, which that padding insets too.
                 val before = window.background
                 val plain = ColorDrawable(activity.getColor(R.color.splash_background))
-                window.background = plain
+                window.setBackgroundKeepingPadding(plain)
                 splash.uncover = {
                     window.clipToPadding = true
                     // Unless Capacitor has given it the page's colour since, or ChromeController its strips.
                     val untouched = window.background === plain &&
                         plain.color == activity.getColor(R.color.splash_background)
-                    if (untouched) window.background = before
+                    if (untouched) window.setBackgroundKeepingPadding(before)
                 }
                 splash.bringToFront()
                 // Android leaves the icon out of some launches, and then this throws.
