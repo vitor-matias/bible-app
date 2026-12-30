@@ -600,8 +600,11 @@ describe("MyNotesComponent", () => {
       const [noted, highlighted] = [...host().querySelectorAll("li")]
       const colorOf = (row: Element, selector: string) =>
         getComputedStyle(row.querySelector(selector) as Element).color
-      expect(colorOf(noted, ".verses")).not.toBe(colorOf(noted, ".note"))
-      expect(colorOf(highlighted, ".verses")).toBe(colorOf(noted, ".note"))
+      // The text itself: styles.css colours spans, whatever their parent's.
+      expect(colorOf(noted, ".verses .text")).not.toBe(colorOf(noted, ".note"))
+      expect(colorOf(highlighted, ".verses .text")).toBe(
+        colorOf(noted, ".note"),
+      )
     })
 
     // A note saved while the page is open shows without a reload.

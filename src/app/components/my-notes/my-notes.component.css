@@ -217,6 +217,11 @@
   color: color-mix(in srgb, var(--text-color) 75%, transparent);
 }
 
+/* styles.css colours every span: the text takes the verse's colour instead. */
+.verses .text {
+  color: inherit;
+}
+
 .verses[data-mark] .text {
   background-color: var(--mark);
   text-decoration: underline 0.08em var(--mark-line);
@@ -275,7 +280,8 @@
     box-shadow: inset 0 0 0 1px var(--text-color);
   }
 
-  .note {
+  .verses:has(~ .title),
+  .verses:has(~ .note) {
     color: var(--text-color);
   }
 }
