@@ -171,7 +171,8 @@ line stays; the mini names the book and chapter, owner Dec 8). Sideways the card
 - The apps get the book's full name as `passageLabel` and pick short forms themselves
   (`passageShortLabels`): the title is the same on every screen of a foldable.
 - **Long titles scroll** (marquee) after ~2 s at rest, back and forth, like Apple Music;
-  static and truncated with Reduce Motion / animations off. VoiceOver reads it whole.
+  static and truncated with Reduce Motion / animations off. VoiceOver reads it whole. On Android
+  three times, then it rests (battery), and only with the card open.
 - A long title beside the 🌙 timer takes the room on its left rather than shrink; the
   subtitle stays centred (owner, Dec 5).
 - During a chapter change the card keeps its height: the ticks' row keeps its room while
@@ -283,6 +284,9 @@ line stays; the mini names the book and chapter, owner Dec 8). Sideways the card
   (the text follows the audio). On the +365 page the phone locks as usual (owner, Dec 5).
   Except while a day's introduction plays (owner, Dec 8): `PodcastPlayerService.inIntro`, sent to
   the apps as `PodcastChrome.intro` (`keepsScreenAwake` on the page).
+- Android: paused for 30 minutes, the notification and its foreground service go
+  (`PausedLimit`): on an inexact alarm, up to 52 minutes in on a sleeping phone, or as the
+  screen comes on after the 30. Not a `Handler` delay, whose clock stops while the phone sleeps.
 - Don't write the idle timer from the background. Measure CPU/power on non-debuggable
   builds only; Media3 audio offload made audio skip on a Pixel and was reverted.
 

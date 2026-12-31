@@ -243,4 +243,28 @@ class AudioScheduleTest {
         assertFalse(shouldStopForeground(1000, 1000 + PAUSED_FOREGROUND_MS - 1))
         assertTrue(shouldStopForeground(1000, 1000 + PAUSED_FOREGROUND_MS))
     }
+
+    // It hung on a Handler's delay, which stops while the phone sleeps: an alarm at a set time now.
+    @Test
+    fun thePausedLimitIsAnAlarmAtASetTime() {
+        var now = 1000L
+        val alarms = mutableListOf<Long?>()
+        val limit = PausedLimit({ now }, { alarms += it }, { alarms += null })
+        limit.update(playing = true)
+        assertEquals(emptyList<Long?>(), alarms)
+        limit.update(playing = false)
+        now += 60_000
+        // The page tells the state again while paused: counted from the first.
+        limit.update(playing = false)
+        assertEquals(listOf<Long?>(1000 + PAUSED_FOREGROUND_MS), alarms)
+        assertFalse(limit.reached())
+        now = 1000 + PAUSED_FOREGROUND_MS
+        assertTrue(limit.reached())
+        // Playing calls it off; the next pause counts anew.
+        limit.update(playing = true)
+        assertFalse(limit.reached())
+        limit.update(playing = false)
+        assertEquals(listOf(1000 + PAUSED_FOREGROUND_MS, null, now + PAUSED_FOREGROUND_MS), alarms)
+        assertFalse(limit.reached())
+    }
 }

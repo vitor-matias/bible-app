@@ -353,11 +353,48 @@ enum CoverArtRenderer {
         }
     }
 
+    /// A card's layers, bottom to top: the loop draws the still ones once (`CoverMotion.Stills`).
+    enum Layer: CaseIterable {
+        /// The +365 card's background.
+        case ground
+        /// The light: it moves as a whole, and the +365 card's comes and goes (`lightMove`, `lightAlpha`).
+        case light
+        /// The dots: they move.
+        case dots
+        /// A chapter's watermark and words; the +365 card's logo and its glow.
+        case mark
+        /// The light passing over the +365 logo: it moves.
+        case glint
+        /// The +365 card's words, and the speakers.
+        case words
+    }
+
     /// The art at `phase` (0 to 1) of its loop, in a UIKit-oriented 1000-wide context: 1000 high, or 1333 when tall,
     /// the background filling it and the square's content in the middle. Phase 0 is the still.
     static func draw(_ art: CoverArt, phase: CGFloat, tall: Bool = false, in ctx: CGContext) {
+        for layer in Layer.allCases {
+            ctx.saveGState()
+            if layer == .light {
+                let move = lightMove(phase)
+                ctx.setAlpha(lightAlpha(art, phase))
+                ctx.translateBy(x: move.x, y: move.y)
+            }
+            draw(layer, of: art, phase: phase, tall: tall, in: ctx)
+            ctx.restoreGState()
+        }
+    }
+
+    /// How far the light is from where it is at rest, and how strong.
+    static func lightMove(_ phase: CGFloat) -> CGPoint { Motion.glowCentre(phase, around: .zero) }
+    static func lightAlpha(_ art: CoverArt, _ phase: CGFloat) -> CGFloat {
+        if case .plan = art { return Motion.swell(phase) * 0.22 }
+        return 1
+    }
+
+    /// One layer; the light at rest and at its full strength, whatever the phase.
+    static func draw(_ layer: Layer, of art: CoverArt, phase: CGFloat, tall: Bool, in ctx: CGContext) {
         if tall {
-            if case .plan = art {
+            if case .plan = art, layer == .ground {
                 ctx.interpolationQuality = .low
                 UIImage(named: "CoverBackground")?.draw(
                     in: CGRect(x: (side - tallHeight) / 2, y: 0, width: tallHeight, height: tallHeight))
@@ -366,18 +403,21 @@ enum CoverArtRenderer {
         }
         switch art {
         case .chapter(let colourway, let book, let chapter, let liturgical, let speakers):
-            drawChapter(ctx, colourway: colourway, book: book, chapter: chapter, liturgical: liturgical, phase: phase)
+            drawChapter(
+                layer, ctx, colourway: colourway, book: book, chapter: chapter, liturgical: liturgical, phase: phase)
+            guard layer == .words else { return }
             // Under the book's name, over the numeral: its two lines end by 445, the numeral starts at 593.
             drawSpeakers(
                 ctx, speakers, text: color((colourways[colourway] ?? colourways["pentateuch"]!).text), x: 90, centre: 532,
                 width: 820)
         case .plan(let day, let stage, let title, let subtitle, let speakers):
             // Tall, its background was drawn whole already.
-            if !tall {
+            if !tall, layer == .ground {
                 ctx.interpolationQuality = .low
                 UIImage(named: "CoverBackground")?.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
             }
-            drawPlan(ctx, day: day, intro: stage == "intro", title: title, subtitle: subtitle, phase: phase)
+            drawPlan(layer, ctx, day: day, intro: stage == "intro", title: title, subtitle: subtitle, phase: phase)
+            guard layer == .words else { return }
             // Over «Dia», whose capital starts at 234.
             drawSpeakers(ctx, speakers, text: color(Self.cream), x: 285, centre: 150, width: 635)
         }
@@ -470,13 +510,23 @@ enum CoverArtRenderer {
     }
 
     private static func drawChapter(
-        _ ctx: CGContext, colourway name: String, book: String, chapter: Int, liturgical: String?, phase: CGFloat
+        _ layer: Layer, _ ctx: CGContext, colourway name: String, book: String, chapter: Int, liturgical: String?,
+        phase: CGFloat
     ) {
         let way = colourways[name] ?? colourways["pentateuch"]!
+        switch layer {
+        case .light: drawChapterLight(ctx, way)
+        case .dots: drawChapterDots(ctx, way, phase: phase)
+        case .mark: drawChapterMark(ctx, way, book: book, chapter: chapter, liturgical: liturgical)
+        case .ground, .glint, .words: break
+        }
+    }
+
+    private static func drawChapterLight(_ ctx: CGContext, _ way: Colourway) {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         let stops = way.stops.map { color($0) }
         let glow = CGGradient(colorsSpace: space, colors: stops as CFArray, locations: [0, way.mid, 1])!
-        let light = Motion.glowCentre(phase)
+        let light = Motion.glowCentre(0)
         ctx.drawRadialGradient(
             glow, startCenter: light, startRadius: 0, endCenter: light, endRadius: 1250, options: [.drawsAfterEndLocation])
         // At the foot, shining through the watermark; on the dark cards smaller, as the cream numeral needs
@@ -484,7 +534,11 @@ enum CoverArtRenderer {
         drawLight(
             ctx, at: CGPoint(x: light.x + 100, y: light.y + 80), r: way.light ? 700 : 540, way.foot, alpha: way.light ? 0.95 : 0.7,
             mid: 0.45, midAlpha: 0.35)
-        drawChapterDots(ctx, way, phase: phase)
+    }
+
+    private static func drawChapterMark(
+        _ ctx: CGContext, _ way: Colourway, book: String, chapter: Int, liturgical: String?
+    ) {
         drawWatermark(ctx, way.light ? color(way.dots, 0.3) : color(way.text, 0.1))
         drawTopRow(ctx, way)
         // The icon still: a glint on it stepped at the loop's 12 fps (owner).
@@ -562,38 +616,56 @@ enum CoverArtRenderer {
     static let appIcon: UIImage? = Bundle.main.path(forResource: "maskable_icon_x512", ofType: "png", inDirectory: "public/icons")
         .flatMap { UIImage(contentsOfFile: $0) }
 
+    private static let logoRect = CGRect(x: 71.7, y: 371.7, width: 857.3, height: 354)
+
+    /// The logo as the glint's band is cut by it: scaled down once, not in each frame it passes.
+    private static let glintMask: CGImage? = UIImage(named: "CoverLogo").flatMap { logo in
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(bounds: logoRect, format: format).image { _ in logo.draw(in: logoRect) }.cgImage
+    }
+
     /// The +365 card the lock screen shows tall (its background drawn whole already): logo, day and reading,
     /// with a drifting light, sparkles and a glint on the logo as it loops.
     private static func drawPlan(
-        _ ctx: CGContext, day: Int?, intro: Bool, title: String, subtitle: String?, phase: CGFloat
+        _ layer: Layer, _ ctx: CGContext, day: Int?, intro: Bool, title: String, subtitle: String?, phase: CGFloat
     ) {
-        let cream = color(Self.cream)
         ctx.interpolationQuality = .low
-        if phase > 0 {
-            // A soft light drifting over the background, and sparkles: none in the still.
-            let light = Motion.glowCentre(phase, around: CGPoint(x: 700, y: 260))
-            let space = CGColorSpace(name: CGColorSpace.sRGB)!
-            let strength = Motion.swell(phase) * 0.22
+        switch layer {
+        case .ground: break
+        case .light:
+            // A soft light drifting over the background: none in the still.
+            let light = Motion.glowCentre(0, around: CGPoint(x: 700, y: 260))
             let warm = CGGradient(
-                colorsSpace: space, colors: [color(Self.cream, strength), color(Self.cream, 0)] as CFArray,
-                locations: [0, 1])!
+                colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+                colors: [color(Self.cream), color(Self.cream, 0)] as CFArray, locations: [0, 1])!
             ctx.drawRadialGradient(warm, startCenter: light, startRadius: 0, endCenter: light, endRadius: 620, options: [])
-            drawDots(ctx, Self.cream, phase: phase, fadeIn: true)
-        }
-        // The website's glow round the logo's star, in every frame.
-        let star = CGPoint(x: 140.5, y: 556.6)
-        let halo = CGGradient(
-            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            colors: [color(Self.cream, 0.45), color(Self.cream, 0.16), color(Self.cream, 0)] as CFArray, locations: [0, 0.45, 1])!
-        ctx.drawRadialGradient(halo, startCenter: star, startRadius: 0, endCenter: star, endRadius: 190, options: [])
-        let logoRect = CGRect(x: 71.7, y: 371.7, width: 857.3, height: 354)
-        let logo = UIImage(named: "CoverLogo")
-        logo?.draw(in: logoRect)
-        if let glint = Motion.glint(phase), let logo {
-            drawGlint(ctx, at: glint, in: logoRect, strength: 0.6) { _ in
-                logo.draw(in: logoRect, blendMode: .destinationIn, alpha: 1)
+        case .dots:
+            // None in the still either.
+            if phase > 0 { drawDots(ctx, Self.cream, phase: phase, fadeIn: true) }
+        case .mark:
+            // The website's glow round the logo's star, in every frame.
+            let star = CGPoint(x: 140.5, y: 556.6)
+            let halo = CGGradient(
+                colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+                colors: [color(Self.cream, 0.45), color(Self.cream, 0.16), color(Self.cream, 0)] as CFArray,
+                locations: [0, 0.45, 1])!
+            ctx.drawRadialGradient(halo, startCenter: star, startRadius: 0, endCenter: star, endRadius: 190, options: [])
+            UIImage(named: "CoverLogo")?.draw(in: logoRect)
+        case .glint:
+            guard let glint = Motion.glint(phase), let logo = glintMask else { return }
+            drawGlint(ctx, at: glint, in: logoRect, strength: 0.6) { band in
+                // Pixel on pixel: drawn at the logo's fractional place, it was resampled, its edges off.
+                band.concatenate(band.ctm.inverted())
+                band.draw(logo, in: CGRect(x: 0, y: 0, width: logo.width, height: logo.height))
             }
+        case .words: drawPlanWords(ctx, day: day, intro: intro, title: title, subtitle: subtitle)
         }
+    }
+
+    private static func drawPlanWords(_ ctx: CGContext, day: Int?, intro: Bool, title: String, subtitle: String?) {
+        let cream = color(Self.cream)
         // «Dia 365» in the italic, as the website heads each day.
         if let day { draw("Dia \(day)", podcastFont(120, italic: true), cream, x: 285, baseline: 318, in: ctx) }
 
@@ -717,7 +789,7 @@ enum CoverArtRenderer {
 
 enum CoverMotion {
     static let seconds = 8
-    /// 12, not 24: each frame is a whole 900 × 1200 drawing, and the drift is slow (battery: the
+    /// 12, not 24: each frame is a 900 × 1200 drawing, and the drift is slow (battery: the
     /// iPhone Air reported 90 s bursts at full CPU writing loops).
     static let fps = 12
     /// 3:4, the only shape the iPhone's lock screen animates.
@@ -800,23 +872,99 @@ enum CoverMotion {
         for (url, _) in dated.sorted(by: { $0.1 > $1.1 }).dropFirst(kept) { try? FileManager.default.removeItem(at: url) }
     }
 
-    /// Frame `index` of `count` drawn into a pixel buffer.
-    static func frame(_ art: CoverArt, index: Int, count: Int, into buffer: CVPixelBuffer) {
+    /// A frame's bitmap over `data`, or its own when nil.
+    private static func bitmap(_ data: UnsafeMutableRawPointer?, width: Int, height: Int, bytesPerRow: Int) -> CGContext? {
+        CGContext(
+            data: data, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bytesPerRow,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+    }
+
+    /// `margin`: pixels drawn beyond the frame on every side.
+    private static func draw(
+        _ layer: CoverArtRenderer.Layer, of art: CoverArt, phase: CGFloat, margin: Int = 0, in ctx: CGContext
+    ) {
+        let width = CGFloat(ctx.width - 2 * margin), height = CGFloat(ctx.height - 2 * margin)
+        ctx.saveGState()
+        // UIKit's orientation and the art's 1000-point square.
+        ctx.translateBy(x: CGFloat(margin), y: CGFloat(margin) + height)
+        ctx.scaleBy(x: width / CoverArtRenderer.side, y: -height / CoverArtRenderer.tallHeight)
+        UIGraphicsPushContext(ctx)
+        CoverArtRenderer.draw(layer, of: art, phase: phase, tall: true, in: ctx)
+        UIGraphicsPopContext()
+        ctx.restoreGState()
+    }
+
+    /// The layers whose drawing doesn't change, drawn once at the frame's size: redrawn for each of the loop's
+    /// 96 frames they took over 14 s of CPU on the iPhone Air. The light is among them, only moved about.
+    struct Stills {
+        /// The +365 card's light is a mask to fill: dimming its image in each frame took longer than drawing it anew.
+        fileprivate var images: [CoverArtRenderer.Layer: CGImage] = [:]
+        /// The light's room to move, in pixels: it goes 90 of the art's 1000 points at most.
+        fileprivate let margin: Int
+
+        /// Nil when there is no memory for them.
+        init?(_ art: CoverArt, width: Int, height: Int) {
+            margin = width / 10
+            for layer in [CoverArtRenderer.Layer.ground, .light, .mark, .words] {
+                let beyond = layer == .light ? margin : 0
+                let wide = width + 2 * beyond, high = height + 2 * beyond
+                if layer == .light, case .plan = art {
+                    guard
+                        let ctx = CGContext(
+                            data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue)
+                    else { return nil }
+                    CoverMotion.draw(layer, of: art, phase: 0, margin: beyond, in: ctx)
+                    // An image mask paints where it is 0: the other way round.
+                    guard let alpha = ctx.makeImage()?.dataProvider,
+                        let mask = CGImage(
+                            maskWidth: wide, height: high, bitsPerComponent: 8, bitsPerPixel: 8,
+                            bytesPerRow: ctx.bytesPerRow, provider: alpha, decode: [1, 0], shouldInterpolate: false)
+                    else { return nil }
+                    images[layer] = mask
+                } else {
+                    guard let ctx = CoverMotion.bitmap(nil, width: wide, height: high, bytesPerRow: 0) else { return nil }
+                    CoverMotion.draw(layer, of: art, phase: 0, margin: beyond, in: ctx)
+                    guard let image = ctx.makeImage() else { return nil }
+                    images[layer] = image
+                }
+            }
+        }
+    }
+
+    /// Frame `index` of `count` drawn into a pixel buffer, of the size `stills` was drawn for.
+    static func frame(_ art: CoverArt, stills: Stills, index: Int, count: Int, into buffer: CVPixelBuffer) {
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
         guard
-            let ctx = CGContext(
-                data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
-                bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+            let ctx = bitmap(
+                CVPixelBufferGetBaseAddress(buffer), width: CVPixelBufferGetWidth(buffer),
+                height: CVPixelBufferGetHeight(buffer), bytesPerRow: CVPixelBufferGetBytesPerRow(buffer))
         else { return }
-        // UIKit's orientation and the art's 1000-point square.
-        ctx.translateBy(x: 0, y: CGFloat(height))
-        ctx.scaleBy(x: CGFloat(width) / CoverArtRenderer.side, y: -CGFloat(height) / CoverArtRenderer.tallHeight)
-        UIGraphicsPushContext(ctx)
-        CoverArtRenderer.draw(art, phase: CGFloat(index) / CGFloat(count), tall: true, in: ctx)
-        UIGraphicsPopContext()
+        let phase = CGFloat(index) / CGFloat(count)
+        for layer in CoverArtRenderer.Layer.allCases {
+            guard let still = stills.images[layer] else {
+                draw(layer, of: art, phase: phase, in: ctx)
+                continue
+            }
+            var place = CGRect(x: 0, y: 0, width: ctx.width, height: ctx.height)
+            ctx.saveGState()
+            if layer == .light {
+                // By whole pixels: the light is far too soft to show the rest.
+                let move = CoverArtRenderer.lightMove(phase), scale = CGFloat(ctx.width) / CoverArtRenderer.side
+                place = place.insetBy(dx: -CGFloat(stills.margin), dy: -CGFloat(stills.margin))
+                    .offsetBy(dx: (move.x * scale).rounded(), dy: -(move.y * scale).rounded())
+            }
+            if still.isMask {
+                ctx.clip(to: place, mask: still)
+                ctx.setFillColor(CoverArtRenderer.color(CoverArtRenderer.cream, CoverArtRenderer.lightAlpha(art, phase)))
+                ctx.fill(place)
+            } else {
+                ctx.draw(still, in: place)
+            }
+            ctx.restoreGState()
+        }
     }
 
     private static func write(_ art: CoverArt, to url: URL) -> Bool {
@@ -838,6 +986,10 @@ enum CoverMotion {
         guard writer.startWriting() else { return false }
         writer.startSession(atSourceTime: .zero)
         let count = seconds * fps
+        guard let stills = Stills(art, width: width, height: height) else {
+            writer.cancelWriting()
+            return false
+        }
         for index in 0..<count {
             // In the background the encoder never gets ready: give up rather than wait for ever.
             let deadline = Date().addingTimeInterval(3)
@@ -853,7 +1005,7 @@ enum CoverMotion {
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
             guard let buffer else { return false }
             let drawing = Date()
-            frame(art, index: index, count: count, into: buffer)
+            frame(art, stills: stills, index: index, count: count, into: buffer)
             // As long a rest as the frame took: flat out, a loop held a core for most of a minute and iOS
             // killed the app for it (over 80% of a core for a minute, the owner's iPhone Air).
             Thread.sleep(forTimeInterval: Date().timeIntervalSince(drawing))

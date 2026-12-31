@@ -277,7 +277,8 @@ final class CoverArtTests: XCTestCase {
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, still.width, still.height, kCVPixelFormatType_32BGRA, nil, &buffer)
             let frame = try XCTUnwrap(buffer)
-            CoverMotion.frame(art, index: 0, count: 240, into: frame)
+            let stills = try XCTUnwrap(CoverMotion.Stills(art, width: still.width, height: still.height))
+            CoverMotion.frame(art, stills: stills, index: 0, count: 240, into: frame)
             CVPixelBufferLockBaseAddress(frame, .readOnly)
             defer { CVPixelBufferUnlockBaseAddress(frame, .readOnly) }
             let pixels = CVPixelBufferGetBaseAddress(frame)!.assumingMemoryBound(to: UInt8.self)
@@ -425,5 +426,55 @@ final class CoverArtTests: XCTestCase {
                                                  "speakers": [["name": "Padre João Moita"]]]))
         guard case .plan(_, _, _, _, let priests) = reflection else { return XCTFail() }
         XCTAssertEqual(priests.map(\.label), ["Reflexão de Pe. João Moita"])
+    }
+
+    /// The loop's frames, their still layers drawn once and reused, look as each drawn whole, for less
+    /// (battery: a new part's loop took over 14 s of CPU on the iPhone Air).
+    func testTheReusedLayersChangeNoFrame() throws {
+        let samples: [CoverArt] = [
+            .plan(
+                day: 12, stage: "reading", title: "Génesis 1–2", subtitle: "1.ª de 3 leituras",
+                speakers: [CoverSpeaker(name: "Padre João Moita", instagram: "jm", credit: "Leitura por")]),
+            .chapter(colourway: "gospels", book: "Evangelho segundo São Marcos", chapter: 6, liturgical: nil),
+            .chapter(colourway: "prophets", book: "Isaías", chapter: 8, liturgical: nil),
+        ]
+        let width = CoverMotion.width, height = CoverMotion.height, count = CoverMotion.seconds * CoverMotion.fps
+        for art in samples {
+            let stills = try XCTUnwrap(CoverMotion.Stills(art, width: width, height: height))
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
+            let frame = try XCTUnwrap(buffer)
+            var reused: UInt64 = 0, redrawn: UInt64 = 0
+            // The still, the light half-way, and the glint on the logo (0.6 to 0.85 of the loop).
+            for index in [0, 7, count / 2, 65, 70, 78, count - 1] {
+                var started = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+                CoverMotion.frame(art, stills: stills, index: index, count: count, into: frame)
+                reused += clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - started
+                let whole = try XCTUnwrap(
+                    CGContext(
+                        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
+                whole.translateBy(x: 0, y: CGFloat(height))
+                whole.scaleBy(x: CGFloat(width) / CoverArtRenderer.side, y: -CGFloat(height) / CoverArtRenderer.tallHeight)
+                started = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+                UIGraphicsPushContext(whole)
+                CoverArtRenderer.draw(art, phase: CGFloat(index) / CGFloat(count), tall: true, in: whole)
+                UIGraphicsPopContext()
+                redrawn += clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - started
+                CVPixelBufferLockBaseAddress(frame, .readOnly)
+                defer { CVPixelBufferUnlockBaseAddress(frame, .readOnly) }
+                let a = try XCTUnwrap(CVPixelBufferGetBaseAddress(frame)).assumingMemoryBound(to: UInt8.self)
+                let b = try XCTUnwrap(whole.data).assumingMemoryBound(to: UInt8.self)
+                let row = CVPixelBufferGetBytesPerRow(frame)
+                var worst = 0
+                for y in 0..<height {
+                    for x in 0..<width * 4 { worst = max(worst, abs(Int(a[y * row + x]) - Int(b[y * width * 4 + x]))) }
+                }
+                // Of 255: rounding, as the layers are 8-bit and the light goes by whole pixels.
+                XCTAssertLessThanOrEqual(worst, 3, "\(art) \(index)")
+            }
+            XCTAssertLessThan(Double(reused), 0.75 * Double(redrawn), "\(art)")
+        }
     }
 }

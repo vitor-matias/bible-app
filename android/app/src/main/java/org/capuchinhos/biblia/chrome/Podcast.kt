@@ -105,6 +105,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -180,6 +181,8 @@ internal fun PodcastCard(
     opensPicker: Boolean,
     device: String?,
     enabled: Boolean,
+    /** False while tucked behind the mini: composed for its height, unseen. */
+    open: Boolean,
     modifier: Modifier = Modifier,
     /** The side panel: always the stacked rows, however short the screen (it is beside the text, not over it). */
     stacked: Boolean = false,
@@ -202,14 +205,14 @@ internal fun PodcastCard(
             now = since
         }
     }
-    // Not while the app is out of sight (battery): nothing draws then.
+    // Not while the app or the card is out of sight (battery): nothing to draw then.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val shown by lifecycle.currentStateFlow.collectAsState()
-    val visible = shown.isAtLeast(Lifecycle.State.STARTED)
-    LaunchedEffect(podcast.running, visible) {
-        while (podcast.running && visible) {
-            delay(250)
+    val ticks = podcastCardMoves(open, shown) && podcast.running
+    LaunchedEffect(ticks) {
+        while (ticks) {
             now = System.nanoTime()
+            delay(250)
         }
     }
     val position = dragging?.toDouble()
@@ -229,7 +232,7 @@ internal fun PodcastCard(
             }
         val transportClose = close.takeIf { heading == null }
         if (heading != null) {
-            Header(heading.first, heading.second, passageAccessibility.takeIf { heading.first != null }, close)
+            Header(heading.first, heading.second, passageAccessibility.takeIf { heading.first != null }, podcastCardMoves(open, shown), close)
             // One rhythm between the rows as seen, ROW_GAP (owner: cramped, then uneven).
             Spacer(Modifier.height(ROW_GAP - 8.dp))
         }
@@ -346,12 +349,18 @@ internal fun PodcastCard(
     }
 }
 
+/** How often a long title scrolls by: for ever, an open card redrew the screen 60 times a second, even paused (battery). */
+private const val TITLE_PASSES = 3
+
+/** Whether the card's clock and title may move: only where they are seen. */
+internal fun podcastCardMoves(open: Boolean, app: Lifecycle.State): Boolean = open && app.isAtLeast(Lifecycle.State.STARTED)
+
 /**
  * What plays ([title]) with its [line] tight under it, centred, one block for TalkBack. No ⌄:
  * the sheet's drag handle tucks the card (owner); the 🌙 is among the chips.
  */
 @Composable
-private fun Header(title: String?, line: String?, spoken: String?, close: (@Composable () -> Unit)? = null) {
+private fun Header(title: String?, line: String?, spoken: String?, moves: Boolean, close: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     // The ✕ at the start, as much room at the end, so the heading stays centred.
     close?.invoke()
@@ -363,19 +372,23 @@ private fun Header(title: String?, line: String?, spoken: String?, close: (@Comp
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         title?.let { text ->
-            // A long title scrolls after 2 s at rest; with animations off it truncates.
+            // A long title scrolls after 2 s at rest, [TITLE_PASSES] times, then rests at its start; with animations off it truncates. Not behind the mini:
+            // it redrew the whole screen 60 times a second there, unseen, playing or paused (battery).
             val context = LocalContext.current
             val moving = remember {
                 Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
             }
-            Text(
-                text,
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = if (moving) TextOverflow.Clip else TextOverflow.Ellipsis,
-                modifier = if (moving) Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2000) else Modifier,
-            )
+            // Keyed: the next part's title scrolls anew.
+            key(text) {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = if (moving) TextOverflow.Clip else TextOverflow.Ellipsis,
+                    modifier = if (moving && moves) Modifier.basicMarquee(iterations = TITLE_PASSES, initialDelayMillis = 2000) else Modifier,
+                )
+            }
         }
         line?.let {
             Text(
@@ -885,6 +898,7 @@ internal fun PodcastSheet(
                         podcastTitleOpensPicker(state),
                         device,
                         enabled && cardShown,
+                        cardShown,
                         Modifier
                             .fillMaxWidth()
                             .graphicsLayer { alpha = (open() * 2 - 1).coerceIn(0f, 1f) }
@@ -1077,6 +1091,7 @@ internal fun PodcastSidePanel(
                             podcastTitleOpensPicker(state) && !showsArt,
                             device,
                             enabled && cardShown,
+                            cardShown,
                             Modifier
                                 .fillMaxWidth()
                                 .graphicsLayer { alpha = (open() * 2 - 1).coerceIn(0f, 1f) }

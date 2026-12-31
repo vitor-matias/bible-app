@@ -192,3 +192,31 @@ internal const val PAUSED_FOREGROUND_MS = 30 * 60 * 1000L
 
 internal fun shouldStopForeground(pausedSinceMs: Long?, nowMs: Long): Boolean =
     pausedSinceMs != null && nowMs - pausedSinceMs >= PAUSED_FOREGROUND_MS
+
+/**
+ * How long the audio has been paused, against [PAUSED_FOREGROUND_MS]. [now] and the time given to [arm]
+ * are `elapsedRealtime`, which runs on while the phone sleeps: a Handler's delay doesn't, and the
+ * notification stayed for well over the half hour on an idle phone.
+ */
+internal class PausedLimit(
+    private val now: () -> Long,
+    private val arm: (Long) -> Unit,
+    private val disarm: () -> Unit,
+) {
+    private var since: Long? = null
+
+    fun update(playing: Boolean) {
+        if (playing) {
+            clear()
+        } else if (since == null) {
+            since = now().also { arm(it + PAUSED_FOREGROUND_MS) }
+        }
+    }
+
+    fun clear() {
+        if (since != null) disarm()
+        since = null
+    }
+
+    fun reached(): Boolean = shouldStopForeground(since, now())
+}

@@ -1,6 +1,7 @@
 package org.capuchinhos.biblia.chrome
 
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -29,8 +30,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import org.capuchinhos.biblia.R
-import org.capuchinhos.biblia.audio.PAUSED_FOREGROUND_MS
-import org.capuchinhos.biblia.audio.shouldStopForeground
+import org.capuchinhos.biblia.audio.PausedLimit
 import org.json.JSONObject
 
 /**
@@ -187,13 +187,16 @@ internal class MediaSessionBridge(
     private var listening = false
     private var shown = false
     private var foreground = false
-    private var pausedSince: Long? = null
     private val handler = Handler(Looper.getMainLooper())
 
-    // Paused for good: the notification's ▶ no longer resumes, the service goes.
-    private val idleCheck = Runnable {
-        if (shouldStopForeground(pausedSince, SystemClock.elapsedRealtime())) end()
-    }
+    // Paused for good: the notification's ▶ no longer resumes, the service goes. An inexact alarm, which needs no
+    // permission and fires in Doze too, but up to three quarters of the time late: the screen coming on also looks.
+    private val alarms = context.getSystemService(AlarmManager::class.java)
+    private val pausedLimit = PausedLimit(
+        now = SystemClock::elapsedRealtime,
+        arm = { alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, it, intent(PAUSED_LIMIT)) },
+        disarm = { alarms.cancel(intent(PAUSED_LIMIT)) },
+    )
 
     private val actions = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -203,6 +206,7 @@ internal class MediaSessionBridge(
                 FORWARD -> send("media-skip", mediaSkipSeconds(true))
                 PREVIOUS -> send("media-previous", null)
                 NEXT -> send("media-next", null)
+                PAUSED_LIMIT, Intent.ACTION_SCREEN_ON -> if (pausedLimit.reached()) end()
             }
         }
     }
@@ -222,13 +226,7 @@ internal class MediaSessionBridge(
             return
         }
         last = state
-        if (state.playing) {
-            pausedSince = null
-            handler.removeCallbacks(idleCheck)
-        } else if (pausedSince == null) {
-            pausedSince = SystemClock.elapsedRealtime()
-            handler.postDelayed(idleCheck, PAUSED_FOREGROUND_MS)
-        }
+        pausedLimit.update(state.playing)
         val fresh = session == null
         val session = session ?: start()
         val now = SystemClock.elapsedRealtime()
@@ -300,16 +298,15 @@ internal class MediaSessionBridge(
     }
 
     /**
-     * Releases this bridge's own session, receiver and idle timer; [shared] also takes down the
-     * notification and the foreground service, which a newer instance may own after a quick
-     * relaunch (review: a late destroy left the old session alive, its idle timer stopping the
-     * new one's service).
+     * Releases this bridge's own session and receiver; [shared] also takes down the
+     * notification, the foreground service and the paused limit's alarm, which a newer instance may
+     * own after a quick relaunch (review: a late destroy left the old session alive, its idle timer
+     * stopping the new one's service).
      */
     fun end(shared: Boolean = true) {
         last = null
         told = null
-        pausedSince = null
-        handler.removeCallbacks(idleCheck)
+        if (shared) pausedLimit.clear()
         val started = foreground && shared
         foreground = false
         session?.apply {
@@ -373,6 +370,8 @@ internal class MediaSessionBridge(
             addAction(FORWARD)
             addAction(PREVIOUS)
             addAction(NEXT)
+            addAction(PAUSED_LIMIT)
+            addAction(Intent.ACTION_SCREEN_ON)
         }
         ContextCompat.registerReceiver(context, actions, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         listening = true
@@ -451,6 +450,7 @@ internal class MediaSessionBridge(
         const val FORWARD = "org.capuchinhos.biblia.MEDIA_FORWARD"
         const val PREVIOUS = "org.capuchinhos.biblia.MEDIA_PREVIOUS"
         const val NEXT = "org.capuchinhos.biblia.MEDIA_NEXT"
+        const val PAUSED_LIMIT = "org.capuchinhos.biblia.MEDIA_PAUSED_LIMIT"
     }
 }
 
