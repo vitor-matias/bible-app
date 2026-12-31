@@ -621,6 +621,48 @@ final class ChromeStateTests: XCTestCase {
         XCTAssertEqual(chrome.compactPassage.alpha, 1)
     }
 
+    // Review: an iPad turned to landscape closed the report sheet stacked on the player's, with what was typed.
+    func testATurnKeepsASheetStackedOnThePlayers() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("trait overrides are iOS 17+") }
+        let chrome = ChromeViewController()
+        chrome.traitOverrides.userInterfaceIdiom = .pad
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = chrome
+        window.frame = CGRect(x: 0, y: 0, width: 820, height: 1180)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        // The web app's own states would race the test's.
+        chrome.bridgeController.webView?.loadHTMLString("", baseURL: nil)
+        func wait(until done: () -> Bool) {
+            let deadline = Date().addingTimeInterval(5)
+            while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        }
+        var reader = try fixture("reader")
+        reader.podcast = try fixture("page-podcast").podcast
+        reader.podcast?.collapsed = true
+        reader.inert = false
+        chrome.apply(reader)
+        let player = chrome.playerSheet
+        wait { player.presentingViewController != nil && player.transitionCoordinator == nil }
+        let stacked = UIViewController()
+        player.present(stacked, animated: true)
+        wait { stacked.presentingViewController != nil && stacked.transitionCoordinator == nil }
+
+        window.frame = CGRect(x: 0, y: 0, width: 1180, height: 820)
+        window.layoutIfNeeded()
+        wait { chrome.sideways && chrome.floatPill.alpha == 0 }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertTrue(player.presentedViewController === stacked, "the stacked sheet survives the turn")
+        XCTAssertEqual(chrome.floatPill.alpha, 0, "one player at a time")
+
+        stacked.dismiss(animated: true)
+        wait { chrome.presentedViewController == nil && chrome.floatPill.alpha == 1 }
+        XCTAssertNil(chrome.presentedViewController, "the player's sheet gives way once the other closes")
+        XCTAssertEqual(chrome.floatPill.alpha, 1)
+    }
+
     /// The floating card has no ⌄: its grabber tucks it, and VoiceOver has the action.
     func testTheFloatingCardHasAGrabberNotAChevron() throws {
         var podcast = try XCTUnwrap(try fixture("reader-podcast").podcast)

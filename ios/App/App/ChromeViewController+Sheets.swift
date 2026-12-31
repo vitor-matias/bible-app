@@ -80,15 +80,20 @@ extension ChromeViewController {
     /// the detent the web says; a refused present is tried again with the next
     /// state. A sheet can't be hidden in place: behind a web dialog (inert) it
     /// goes and comes back.
-    private func waitForPlayerSheetRoom() {
+    var holdsPlayerSheet: Bool {
+        !usesPlayerSheet && presentedViewController === playerSheet && playerSheet.presentedViewController != nil
+    }
+
+    func waitForPlayerSheetRoom() {
         guard !playerSheetWaiting else { return }
         playerSheetWaiting = true
         func poll(_ chrome: ChromeViewController) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak chrome] in
                 guard let chrome else { return }
-                if chrome.presentedViewController == nil
-                    || chrome.presentedViewController === chrome.playerSheet
-                    || chrome.state.podcast == nil {
+                if !chrome.holdsPlayerSheet
+                    && (chrome.presentedViewController == nil
+                        || chrome.presentedViewController === chrome.playerSheet
+                        || chrome.state.podcast == nil) {
                     chrome.playerSheetWaiting = false
                     chrome.apply(chrome.state)
                 } else {

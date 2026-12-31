@@ -614,9 +614,15 @@ final class ChromeViewController: UIViewController, UINavigationBarDelegate, UIT
             setShown(floatPill, false, animated: false)
         } else {
             // Folded (or half open) while the sheet is up: it gives way to the floating player.
-            if presentedViewController === playerSheet { dismiss(animated: false) }
-            setShown(floatCard, podcast.card, animated: animated)
-            setShown(floatPill, podcast.pill, animated: animated)
+            // Not from under a sheet stacked on it (a half-typed report would go): it stays until that closes.
+            let held = holdsPlayerSheet
+            if held {
+                waitForPlayerSheetRoom()
+            } else if presentedViewController === playerSheet {
+                dismiss(animated: false)
+            }
+            setShown(floatCard, podcast.card && !held, animated: animated)
+            setShown(floatPill, podcast.pill && !held, animated: animated)
         }
         // Playing or paused, auto-scroll's controls and the player stay or go
         // with the bars.
