@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.webkit.WebView;
 import androidx.core.splashscreen.SplashScreen;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.Plugin;
 import org.capuchinhos.biblia.chrome.NativeChromePlugin;
 
 public class MainActivity extends BridgeActivity {
@@ -37,6 +38,7 @@ public class MainActivity extends BridgeActivity {
         }
         // The bars and sheets, drawn natively over the web view.
         registerPlugin(NativeChromePlugin.class);
+        registerAsceticMode();
         SplashScreen systemSplash = SplashScreen.installSplashScreen(this);
         super.onCreate(savedInstanceState);
         SplashView.show(this, systemSplash);
@@ -58,6 +60,15 @@ public class MainActivity extends BridgeActivity {
             bridge.getWebView().getSettings().setTextZoom(Math.round(newConfig.fontScale * 100));
             // The page read the size once, at launch.
             bridge.triggerWindowJSEvent("systemtextzoom", "{\"zoom\":" + newConfig.fontScale + "}");
+        }
+    }
+
+    /** «Modo ascético», where the build has it (src/ascetic). */
+    private void registerAsceticMode() {
+        try {
+            registerPlugin(Class.forName("org.capuchinhos.biblia.ascetic.AsceticModePlugin").asSubclass(Plugin.class));
+        } catch (ClassNotFoundException e) {
+            // A build without it.
         }
     }
 

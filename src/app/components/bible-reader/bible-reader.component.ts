@@ -78,6 +78,7 @@ import {
   indexBookmarkLabel,
 } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
+import { AsceticModeService } from "../../services/ascetic-mode.service"
 import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BibleApiService } from "../../services/bible-api.service"
@@ -259,6 +260,7 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute)
   private animationService = inject(BibleReaderAnimationService)
   private analyticsService = inject(AnalyticsService)
+  private asceticMode = inject(AsceticModeService)
   private networkService = inject(NetworkService)
   private offlineData = inject(OfflineDataService)
   private seoService = inject(SeoService)
@@ -945,7 +947,50 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     this.animationService.cancelPendingRealign()
     this.stopTrackingScroll?.()
     this.arrowWatch?.stop()
+    this.asceticMode.stop()
     // AutoScrollService handles its own cleanup now if we stop it, or the component stopping it
+  }
+
+  /** The chapter's last verse is on screen to its end, or scrolled past. */
+  private endInView(): boolean {
+    const last = [...this.host.querySelectorAll(".chapterBlock verse")].at(-1)
+    // Its last line: in pages, a verse can end on the page after.
+    const end = [...(last?.getClientRects() ?? [])]
+      .filter((line) => line.width)
+      .at(-1)
+    const view = this.textView()
+    return (
+      !!end &&
+      !!view &&
+      end.bottom <= view.bottom + 1 &&
+      end.left < view.right - 1
+    )
+  }
+
+  /** Where the text shows, clear of the native bars. */
+  private textView(
+    inStudy = this.studyModeActive,
+  ): Record<"top" | "bottom" | "left" | "right", number> | undefined {
+    // What was on screen, not what is about to be: study mode scrolls its pane,
+    // never pages, and the reading layout does whichever the reader chose.
+    const paged = !inStudy && !this.isPage && this.viewMode === "paged"
+    const scroller = paged
+      ? this.bookContainer?.nativeElement
+      : inStudy
+        ? ((
+            this.bookContainer?.nativeElement as HTMLElement | undefined
+          )?.closest<HTMLElement>(".study-pane") ?? undefined)
+        : this.drawerContent?.nativeElement
+    if (!scroller) return undefined
+    // Not what scrolls under the native bars: its scroll padding.
+    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(scroller)
+    const box = scroller.getBoundingClientRect()
+    return {
+      top: box.top + (Number.parseFloat(scrollPaddingTop) || 0),
+      bottom: box.bottom - (Number.parseFloat(scrollPaddingBottom) || 0),
+      left: box.left,
+      right: box.right,
+    }
   }
 
   private firstLoadOver(): void {
@@ -1719,6 +1764,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
       this.preferencesService.setLastVerse(resumeVerse ?? null)
     }
     this.firstLoadOver()
+    this.asceticMode.watch(chapterData.verses?.length ?? 0, () =>
+      this.endInView(),
+    )
     this.scheduleTourOffer()
     afterNextRender(() => this.openLinkedNotes(), { injector: this.injector })
   }
@@ -2140,27 +2188,9 @@ export class BibleReaderComponent implements OnInit, OnDestroy {
     inStudy = this.studyModeActive,
     preferred?: string | null,
   ): HTMLElement | undefined {
-    // What was on screen, not what is about to be: study mode scrolls its pane,
-    // never pages, and the reading layout does whichever the reader chose.
-    const paged = !inStudy && !this.isPage && this.viewMode === "paged"
-    const scroller = paged
-      ? this.bookContainer?.nativeElement
-      : inStudy
-        ? ((
-            this.bookContainer?.nativeElement as HTMLElement | undefined
-          )?.closest<HTMLElement>(".study-pane") ?? undefined)
-        : this.drawerContent?.nativeElement
     const block = this.bookBlock?.nativeElement as HTMLElement | undefined
-    if (!scroller || !block) return undefined
-    // Not what scrolls under the native bars: its scroll padding.
-    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(scroller)
-    const box = scroller.getBoundingClientRect()
-    const view = {
-      top: box.top + (Number.parseFloat(scrollPaddingTop) || 0),
-      bottom: box.bottom - (Number.parseFloat(scrollPaddingBottom) || 0),
-      left: box.left,
-      right: box.right,
-    }
+    const view = this.textView(inStudy)
+    if (!view || !block) return undefined
     const showing = (line: DOMRect) =>
       line.bottom > view.top &&
       line.top < view.bottom &&

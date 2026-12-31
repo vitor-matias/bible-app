@@ -1,5 +1,6 @@
 package org.capuchinhos.biblia.chrome
 
+import android.content.Context
 import android.os.Build
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.edit
 
 /** Whether the in-app theme ("system", "light", "dark") is dark, given the device's. */
 fun isDarkTheme(themeMode: String, systemDark: Boolean): Boolean = when (themeMode) {
@@ -25,6 +27,12 @@ fun isDarkTheme(themeMode: String, systemDark: Boolean): Boolean = when (themeMo
     "dark" -> true
     else -> systemDark
 }
+
+/** The in-app theme, for the screens outside the reader's. */
+var Context.readerTheme: String
+    get() = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getString(THEME, null) ?: "system"
+    set(value) = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit { putString(THEME, value) }
+private const val THEME = "theme"
 
 /** Whether the in-app theme is dark here. */
 @Composable

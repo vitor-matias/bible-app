@@ -153,6 +153,11 @@ class NativeChromePlugin : Plugin() {
         }
     }
 
+    /** The same snackbar, for the app's other plugins: once none is showing. */
+    internal fun toast(message: String) = chrome.showToastWhenFree(message)
+
+    internal val sheet: Sheet? get() = chrome.sheet
+
     /** Fades out the splash MainActivity shows at launch; answers when it is gone. */
     @PluginMethod
     fun hideSplash(call: PluginCall) {

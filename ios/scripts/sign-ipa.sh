@@ -9,13 +9,16 @@
 # create certificates: Xcode's cloud signing is refused to everyone else, so
 # the build is signed with the certificate and App Store profile he made.
 #
-# Usage: sign-ipa.sh ARCHIVE PROFILE KEYCHAIN OUTPUT_IPA
+# Usage: sign-ipa.sh ARCHIVE PROFILE KEYCHAIN OUTPUT_IPA [ASCETIC_PROFILE]
+# ASCETIC_PROFILE is the App Store profile of «Modo ascético»'s extension, for
+# an archive that has it (docs/ascetic-mode.md).
 set -e
 
 ARCHIVE=$1
 PROFILE=$2
 KEYCHAIN=$3
 OUTPUT=$4
+ASCETIC_PROFILE=$5
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -36,22 +39,28 @@ if ! plutil -extract 'Entitlements.com\.apple\.developer\.associated-domains' ra
   exit 1
 fi
 
+# The SHA-1 of each certificate the profile $1 (as a plist) lists.
+certificates() {
+  INDEX=0
+  while CERT=$(plutil -extract "DeveloperCertificates.$INDEX" raw -o - "$1" 2> /dev/null); do
+    printf '%s' "$CERT" | base64 --decode | shasum -a 1 | cut -d ' ' -f 1 | tr 'a-f' 'A-F'
+    INDEX=$((INDEX + 1))
+  done
+}
+
 # A profile can list more than one certificate (the old and the new while
 # one is renewed): sign with the first whose identity is in the keychain.
 KEYCHAIN_IDENTITIES=$(security find-identity -v -p codesigning "$KEYCHAIN" |
   awk '{ print toupper($2) }')
 IDENTITY=
-INDEX=0
-while CERT=$(plutil -extract "DeveloperCertificates.$INDEX" raw -o - "$WORK/profile.plist" 2> /dev/null); do
-  SHA1=$(printf '%s' "$CERT" | base64 --decode | shasum -a 1 | cut -d ' ' -f 1 | tr 'a-f' 'A-F')
-  if printf '%s\n' "$KEYCHAIN_IDENTITIES" | grep -qxF "$SHA1"; then
-    IDENTITY=$SHA1
+for sha1 in $(certificates "$WORK/profile.plist"); do
+  if printf '%s\n' "$KEYCHAIN_IDENTITIES" | grep -qxF "$sha1"; then
+    IDENTITY=$sha1
     break
   fi
-  INDEX=$((INDEX + 1))
 done
 if [ -z "$IDENTITY" ]; then
-  echo "None of the profile's $INDEX certificate(s) has a signing identity in $KEYCHAIN." >&2
+  echo "None of the profile's certificates has a signing identity in $KEYCHAIN." >&2
   exit 1
 fi
 
@@ -86,6 +95,59 @@ else
   echo "iCloud key-value storage: off, the profile doesn't allow it (docs/ios.md)."
 fi
 
+# «Modo ascético», in the archives made with it: the app and its extension both
+# need Family Controls and the group they share, each from its own profile.
+MONITOR=$WORK/Payload/App.app/PlugIns/AsceticMonitor.appex
+if [ -d "$MONITOR" ]; then
+  if [ ! -s "$ASCETIC_PROFILE" ]; then
+    echo "The archive has «Modo ascético» but its extension's profile is missing: set IOS_ASCETIC_PROFILE_BASE64 (docs/ascetic-mode.md)." >&2
+    exit 1
+  fi
+  cp "$ASCETIC_PROFILE" "$MONITOR/embedded.mobileprovision"
+  security cms -D -i "$ASCETIC_PROFILE" > "$WORK/ascetic-profile.plist"
+  GROUP=group.$(plutil -extract CFBundleIdentifier raw -o - "$WORK/Payload/App.app/Info.plist")
+  MONITOR_ID=$TEAM_ID.$(plutil -extract CFBundleIdentifier raw -o - "$MONITOR/Info.plist")
+  if [ "$(plutil -extract Entitlements.application-identifier raw -o - "$WORK/ascetic-profile.plist")" != "$MONITOR_ID" ]; then
+    echo "The extension's profile is not for $MONITOR_ID." >&2
+    exit 1
+  fi
+  # codesign would sign it all the same, and App Store Connect refuse the build.
+  if ! certificates "$WORK/ascetic-profile.plist" | grep -qxF "$IDENTITY"; then
+    echo "The extension's profile doesn't list the certificate the app is signed with: regenerate it and update IOS_ASCETIC_PROFILE_BASE64 (docs/ascetic-mode.md)." >&2
+    exit 1
+  fi
+  for profile in profile ascetic-profile; do
+    if [ "$(plutil -extract 'Entitlements.com\.apple\.developer\.family-controls' raw -o - "$WORK/$profile.plist" 2> /dev/null)" != true ] ||
+      ! plutil -extract 'Entitlements.com\.apple\.security\.application-groups' json -o - "$WORK/$profile.plist" 2> /dev/null | grep -qF "\"$GROUP\""; then
+      echo "$profile.plist doesn't allow Family Controls and $GROUP: enable both on its App ID and regenerate the profile (docs/ascetic-mode.md)." >&2
+      exit 1
+    fi
+  done
+  cat > "$WORK/ascetic.plist" << EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>application-identifier</key>
+	<string>$MONITOR_ID</string>
+	<key>beta-reports-active</key>
+	<true/>
+	<key>com.apple.developer.team-identifier</key>
+	<string>$TEAM_ID</string>
+	<key>get-task-allow</key>
+	<false/>
+</dict>
+</plist>
+EOF
+  for entitlements in entitlements ascetic; do
+    plutil -insert 'com\.apple\.developer\.family-controls' -bool true "$WORK/$entitlements.plist"
+    plutil -insert 'com\.apple\.security\.application-groups' -json "[\"$GROUP\"]" "$WORK/$entitlements.plist"
+  done
+  codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" \
+    --entitlements "$WORK/ascetic.plist" --generate-entitlement-der "$MONITOR"
+  echo "Modo ascético: on."
+fi
+
 # Capacitor 9 is linked into the app: there may be no frameworks.
 for framework in "$WORK"/Payload/App.app/Frameworks/*.framework; do
   [ -e "$framework" ] || continue
@@ -103,9 +165,12 @@ codesign --verify --deep --strict "$WORK/Payload/App.app"
 mkdir "$WORK/Symbols"
 xcrun symbols -noTextInSOD -noDaemon -arch all -symbolsPackageDir "$WORK/Symbols" \
   "$ARCHIVE"/dSYMs/*.dSYM/Contents/Resources/DWARF/*
-for binary in "$WORK/Payload/App.app/App" "$WORK"/Payload/App.app/Frameworks/*.framework; do
-  # Only a framework may be missing, never the app's own binary.
-  [ -e "$binary" ] || [ "$binary" = "$WORK/Payload/App.app/App" ] || continue
+for binary in "$WORK/Payload/App.app/App" "$MONITOR/AsceticMonitor" "$WORK"/Payload/App.app/Frameworks/*.framework; do
+  # Only what this app never had may be missing: not a program it should hold.
+  case $binary in
+    "$MONITOR"/*) [ -d "$MONITOR" ] || continue ;;
+    *.framework) [ -e "$binary" ] || continue ;;
+  esac
   if [ -d "$binary" ]; then
     binary="$binary/$(basename "$binary" .framework)"
   fi

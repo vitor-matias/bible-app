@@ -41,6 +41,7 @@ import {
 import { PagedNavigationDirective } from "../../directives/paged-navigation/paged-navigation.directive"
 import { indexBookmarkLabel } from "../../pastoral-index-bookmarks"
 import { AnalyticsService } from "../../services/analytics.service"
+import { AsceticModeService } from "../../services/ascetic-mode.service"
 import { AutoScrollService } from "../../services/auto-scroll.service"
 import { BackButtonService } from "../../services/back-button.service"
 import { BibleApiService } from "../../services/bible-api.service"
@@ -4355,6 +4356,51 @@ describe("BibleReaderComponent", () => {
         false,
       )
       expect(preferencesServiceSpy.setLastVerse).toHaveBeenLastCalledWith(20)
+    })
+
+    it("says when the chapter's end is on screen, and stops as it goes", async () => {
+      const watch = vi.spyOn(AsceticModeService.prototype, "watch")
+      const stop = vi.spyOn(AsceticModeService.prototype, "stop")
+      await open(RESUME_READING)
+
+      const [verses, endInView] = watch.mock.lastCall ?? []
+      expect(verses).toBe(40)
+      expect(endInView?.()).toBe(false)
+      drawer().scrollTop = drawer().scrollHeight
+      expect(endInView?.()).toBe(true)
+
+      stop.mockClear()
+      fixture.destroy()
+      expect(stop).toHaveBeenCalled()
+    })
+
+    it("doesn't take the chapter's end for seen under the native bar", async () => {
+      const watch = vi.spyOn(AsceticModeService.prototype, "watch")
+      await open(RESUME_READING)
+      const endInView = watch.mock.lastCall?.[1]
+      drawer().scrollTop = drawer().scrollHeight
+      expect(endInView?.()).toBe(true)
+
+      drawer().style.scrollPaddingBottom = `${drawer().clientHeight}px`
+      expect(endInView?.()).toBe(false)
+    })
+
+    it("in page view, needs the last verse's last line on the page", async () => {
+      preferencesServiceSpy.getViewMode.mockReturnValue("paged")
+      const watch = vi.spyOn(AsceticModeService.prototype, "watch")
+      await open(RESUME_READING)
+      const endInView = watch.mock.lastCall?.[1]
+      const { left, right, top } = (
+        host.querySelector('[role="main"]') as HTMLElement
+      ).getBoundingClientRect()
+      const line = (x: number) => new DOMRect(x, top, 50, 20)
+      const lines = vi.spyOn(verse(40), "getClientRects")
+
+      // Split between this page and the next.
+      lines.mockReturnValue([line(left), line(right)] as never)
+      expect(endInView?.()).toBe(false)
+      lines.mockReturnValue([line(left), line(left)] as never)
+      expect(endInView?.()).toBe(true)
     })
 
     // Its text has no verses: force-quit, it opened at its top again.

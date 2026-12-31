@@ -1,4 +1,6 @@
 import Capacitor
+import FamilyControls
+import ManagedSettings
 import XCTest
 
 @testable import App
@@ -1588,6 +1590,40 @@ final class NotesSheetToastTests: XCTestCase {
 }
 
 final class NotesSheetToastRoutingTests: XCTestCase {
+    // «Leitura feita» took «Voltar para …» down for good.
+    func testAMessageThatCanWaitKeepsTheWayBack() {
+        let chrome = chromeWithoutWebApp()
+        chrome.loadViewIfNeeded()
+        chrome.showToast("Voltar para Mateus 5,3", button: true)
+        chrome.showToastWhenFree("Leitura feita.", symbol: "lock.open")
+        XCTAssertEqual(chrome.toast.activeButton?.message, "Voltar para Mateus 5,3")
+
+        // Another way back in its place is kept too.
+        chrome.showToast("Voltar para o Índice", button: true)
+        RunLoop.main.run(until: Date() + 0.7)
+        XCTAssertEqual(chrome.toast.activeButton?.message, "Voltar para o Índice")
+
+        // And one the web app brings back once a Desfazer over it is gone.
+        chrome.hideToast()
+        RunLoop.main.run(until: Date() + 0.1)
+        chrome.showToast("Voltar para Mateus 5,3", button: true)
+        RunLoop.main.run(until: Date() + 0.7)
+        XCTAssertEqual(chrome.toast.activeButton?.message, "Voltar para Mateus 5,3")
+
+        chrome.hideToast()
+        wait { chrome.toastShowing }
+        XCTAssertEqual(chrome.toast.accessibilityLabel, "Leitura feita.")
+        XCTAssertTrue(chrome.toastShowing)
+        XCTAssertNil(chrome.waitingToast)
+
+        // The time of a Desfazer already closed is up: not this one's.
+        chrome.hideToast()
+        XCTAssertTrue(chrome.toastShowing)
+        chrome.showToast("Copiado")
+        chrome.hideToast()
+        XCTAssertFalse(chrome.toastShowing)
+    }
+
     // A way back left on the page after «Restaurar» answered in the sheet only
     // closed when tapped: the web app had already let go of its action.
     func testAToastInTheNotesSheetTakesThePagesToastDown() {
@@ -1604,6 +1640,21 @@ final class NotesSheetToastRoutingTests: XCTestCase {
         chrome.showToast("Cópia restaurada: 1 versículo", symbol: nil, in: notes)
         XCTAssertNil(chrome.toast.activeButton)
         XCTAssertEqual(notes.toast.accessibilityLabel, "Cópia restaurada: 1 versículo")
+    }
+
+    // Reached under the footnotes, it showed behind their sheet and was gone.
+    func testAMessageThatCanWaitIsSaidOnceTheSheetCloses() throws {
+        let (chrome, window) = try onScreen()
+        defer { window.isHidden = true }
+        chrome.present(UIViewController(), animated: false)
+        chrome.showToastWhenFree("Leitura feita.", symbol: "lock.open")
+        RunLoop.main.run(until: Date() + 0.7)
+        XCTAssertFalse(chrome.toastShowing)
+
+        chrome.dismiss(animated: false)
+        wait { chrome.toastShowing }
+        XCTAssertTrue(chrome.toastShowing)
+        XCTAssertEqual(chrome.toast.accessibilityLabel, "Leitura feita.")
     }
 
     private func onScreen() throws -> (ChromeViewController, UIWindow) {
@@ -1727,6 +1778,15 @@ final class NoteWithFootnotesTests: XCTestCase {
 
     private func sheet(_ options: [String: Any], onLink: @escaping (Int) -> Void = { _ in }) -> NoteController {
         NoteController(state: state(options), onInput: { _ in }, onDelete: {}, onClose: { _ in }, onLink: onLink)
+    }
+
+    func testAsceticTimeGoesOnOnlyWhenAFootnoteOpenedIt() {
+        func covers(_ options: [String: Any]) -> Bool {
+            AsceticModePlugin.coversText(UINavigationController(rootViewController: sheet(options)))
+        }
+        XCTAssertFalse(covers(["title": "Sl 119,1", "footnotes": footnotes]))
+        XCTAssertTrue(covers(["title": "Sl 119,1", "footnotes": footnotes, "noteFirst": true]))
+        XCTAssertTrue(covers(["title": "Sl 119,1"]))
     }
 
     private func textViews(_ view: UIView) -> [UITextView] {
@@ -1885,6 +1945,79 @@ final class NoteSheetWayBackTests: XCTestCase {
         XCTAssertEqual(note.textView.accessibilityCustomActions ?? [], [])
         XCTAssertEqual(note.tableView.contentInset.bottom, 0)
         chrome.dismiss(animated: false)
+    }
+
+    func testAsceticTimeStopsUnderASheetButNotUnderFootnotes() {
+        let footnotes = FootnotesController(state: FootnotesSheetState(title: "", object: [:]),
+                                            onLink: { _ in }, onClose: {})
+        XCTAssertFalse(AsceticModePlugin.coversText(nil))
+        XCTAssertFalse(AsceticModePlugin.coversText(UINavigationController(rootViewController: footnotes)))
+        XCTAssertTrue(AsceticModePlugin.coversText(UINavigationController(rootViewController: UIViewController())))
+        XCTAssertTrue(AsceticModePlugin.coversText(UIViewController()))
+    }
+
+    func testAsceticReadingCountsForItsDayOnly() throws {
+        let now = Date()
+        let chapter = AsceticState.Reading(day: now, seconds: 30, chapter: true)
+        XCTAssertTrue(chapter.on(now).fulfils(minutes: 0))
+        XCTAssertFalse(chapter.on(now).fulfils(minutes: 5))
+        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: now))
+        XCTAssertFalse(chapter.on(tomorrow).fulfils(minutes: 0))
+
+        let timed = AsceticState.Reading(day: now, seconds: 300)
+        XCTAssertTrue(timed.on(now).fulfils(minutes: 5))
+        XCTAssertFalse(timed.on(now).fulfils(minutes: 10))
+        XCTAssertFalse(timed.on(now).fulfils(minutes: 0))
+        XCTAssertFalse(timed.on(tomorrow).fulfils(minutes: 5))
+    }
+
+    /// What the app saves is what the extension reads on the new day.
+    func testAsceticStateBlocksAgainTheNextDay() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "ascetic-tests"))
+        defer { defaults.removePersistentDomain(forName: "ascetic-tests") }
+        XCTAssertFalse(AsceticState.load(from: defaults).enabled)
+
+        let now = Date()
+        var state = AsceticState(enabled: true, minutes: 5)
+        XCTAssertTrue(state.locked(on: now))
+        state.reading = AsceticState.Reading(day: now, seconds: 300)
+        state.save(to: defaults)
+
+        var saved = AsceticState.load(from: defaults)
+        XCTAssertFalse(saved.locked(on: now))
+        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: now))
+        XCTAssertTrue(saved.locked(on: tomorrow))
+        saved.enabled = false
+        XCTAssertFalse(saved.locked(on: tomorrow))
+    }
+
+    func testAsceticReadingUnblocksNothingWithoutThePermission() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "ascetic-tests"))
+        defer { defaults.removePersistentDomain(forName: "ascetic-tests") }
+        var state = AsceticState(enabled: true)
+        state.selection.applicationTokens = [try JSONDecoder().decode(ApplicationToken.self, from: Data(#"{"data":"AAAA"}"#.utf8))]
+
+        for (status, unblocks) in [(AuthorizationStatus.approved, true), (.denied, false), (.notDetermined, false)] {
+            state.save(to: defaults)
+            let mode = AsceticMode(defaults: defaults, status: { status })
+            XCTAssertEqual(mode.allowed, unblocks)
+            XCTAssertEqual(mode.read(chapter: true), unblocks)
+            XCTAssertFalse(mode.locked, "the reading counts all the same")
+        }
+        if #available(iOS 26.4, *) {
+            XCTAssertTrue(AsceticMode(defaults: defaults, status: { .approvedWithDataAccess }).allowed)
+        }
+    }
+
+    func testAsceticMonitorShipsInsideTheAppAndSharesItsGroup() throws {
+        let app = try XCTUnwrap(Bundle.main.bundleIdentifier)
+        XCTAssertEqual(AsceticState.group, "group.\(app)")
+        let monitor = try XCTUnwrap(Bundle.main.builtInPlugInsURL.flatMap {
+            Bundle(url: $0.appendingPathComponent("AsceticMonitor.appex"))
+        })
+        XCTAssertEqual(monitor.bundleIdentifier, "\(app).ascetic")
+        XCTAssertEqual(monitor.infoDictionary?["CFBundleVersion"] as? String,
+                       Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
     }
 
     // A second tap on the pencil was refused, and its freed sheet had taken

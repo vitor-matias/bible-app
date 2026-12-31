@@ -154,6 +154,8 @@ data class Toast(
     val forward: Boolean = false,
     /** The web app's number for it, sent back when its ✕ closes it. */
     val seq: Int? = null,
+    /** The app's own words, not the web app's: not its to take down. */
+    val fromApp: Boolean = false,
 )
 
 /**
@@ -181,6 +183,7 @@ class ChromeController(
             is Sheet.Note -> send("note-closed", JSObject().put("text", gone.text))
             else -> {}
         }
+        showWaitingToastSoon()
     }
 
     /** The sheet or dialog over the page. */
@@ -321,6 +324,7 @@ class ChromeController(
         state = next
         if (next.mode != ChromeMode.None) {
             themeMode = next.themeMode
+            activity.readerTheme = next.themeMode
             next.pageColor?.let { pageColor = it }
         }
         // After SystemBars, whose style calls arrive with the theme's and
@@ -577,9 +581,25 @@ class ChromeController(
         toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, forward = forward, seq = seq)
     }
 
+    /**
+     * A message that can wait, as the way back must stay until it is used or
+     * closed. It would show under a sheet; the footnotes' count as reading.
+     */
+    private val waitingToast = WaitingToast({ toast == null && sheet == null }) {
+        toast = Toast(nextToastId++, it, button = false, fromApp = true)
+    }
+
+    fun showToastWhenFree(message: String) = waitingToast.say(message)
+
+    /** Not at once: the web app may bring a covered way back up again. */
+    private fun showWaitingToastSoon() {
+        activity.window.decorView.postDelayed(waitingToast::next, 500)
+    }
+
     /** The web app took it down: the way back it offered is gone. */
     fun hideToast() {
-        toast = null
+        if (toast?.fromApp != true) toast = null
+        showWaitingToastSoon()
     }
 
     /** The reader closed the button toast. */
@@ -588,6 +608,25 @@ class ChromeController(
     fun toastDone(done: Toast, tapped: Boolean) {
         if (tapped) send("toast-action")
         if (toast == done) toast = null
+        showWaitingToastSoon()
+    }
+}
+
+/** A message kept until nothing is in its way. */
+class WaitingToast(private val free: () -> Boolean, private val show: (String) -> Unit) {
+    private var message: String? = null
+
+    fun say(text: String) {
+        message = text
+        next()
+    }
+
+    /** To call as what was in the way goes. */
+    fun next() {
+        val text = message ?: return
+        if (!free()) return
+        message = null
+        show(text)
     }
 }
 

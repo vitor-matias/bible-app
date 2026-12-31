@@ -75,6 +75,15 @@
 				<string>CA92.1</string>
 			</array>
 		</dict>
+		<!-- «Modo ascético», shared with its extension in the app group. -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>1C8F.1</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>

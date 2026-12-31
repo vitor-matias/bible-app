@@ -182,14 +182,14 @@ extension ChromeViewController {
     /// sends toast-action.
     func showToast(_ message: String, button: Bool = false, symbol: String? = nil, seq: Int? = nil) {
         undoFromNotes = false
+        toastFromApp = false
         // What the notes sheet's own actions say, while it stays open: over it,
         // as the page's would be under it.
         let onTap: (() -> Void)? = button ? { [weak self] in self?.plugin.send("toast-action") } : nil
         let onClose: () -> Void = { [weak self] in
             self?.plugin.send("toast-closed", seq.map { ["seq": $0] } ?? [:])
         }
-        if let notes = notesSheet, let host = notes.navigationController,
-           presentedViewController === host, !host.isBeingDismissed {
+        if let notes = notesOnScreen {
             showToast(message, symbol: symbol, onTap: onTap, in: notes)
             notes.toast.onClose = onClose
             // Raised again on the page if the sheet closes, under the same number.
@@ -199,7 +199,10 @@ extension ChromeViewController {
         // A closing sheet's Desfazer is replaced too, or `onClose` would bring it back over this toast.
         notesSheet?.toast.dismissNow()
         view.layoutIfNeeded()
-        toast.onHide = { [weak self] in self?.setToastShowing(false) }
+        toast.onHide = { [weak self] in
+            self?.setToastShowing(false)
+            self?.showWaitingToastSoon()
+        }
         placeToast()
         toast.onClose = onClose
         toast.show(message, symbol: symbol, onTap: onTap)
@@ -214,8 +217,38 @@ extension ChromeViewController {
         notes.showToast(message, symbol: symbol, onTap: onTap)
     }
 
+    private var notesOnScreen: NotesController? {
+        guard let notes = notesSheet, let host = notes.navigationController,
+              presentedViewController === host, !host.isBeingDismissed else { return nil }
+        return notes
+    }
+
+    /// A message that can wait: a toast showing stays, as the way back must
+    /// until it is used or closed, and so does a sheet.
+    func showToastWhenFree(_ message: String, symbol: String) {
+        waitingToast = (message, symbol)
+        showWaitingToast()
+    }
+
+    /// To call as what was in its way goes: not at once, as another may be
+    /// what takes it down, or the web app bring a covered way back up again.
+    func showWaitingToastSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.showWaitingToast() }
+    }
+
+    private func showWaitingToast() {
+        guard let waiting = waitingToast, !toastShowing else { return }
+        // It would show under the sheet; the footnotes' count as reading.
+        guard presentedViewController == nil else { return showWaitingToastSoon() }
+        waitingToast = nil
+        showToast(waiting.message, symbol: waiting.symbol)
+        toastFromApp = true
+    }
+
+    /// The web app takes its own down: late, when an undo's time is up, it
+    /// would take the app's down with it.
     func hideToast() {
-        toast.dismissNow()
+        if !toastFromApp { toast.dismissNow() }
         notesSheet?.toast.dismissNow()
     }
 

@@ -51,7 +51,7 @@ final class NoteController: UITableViewController, UITextViewDelegate {
         return [.footnotes] + note
     }
 
-    private let state: NoteSheetState
+    let state: NoteSheetState
     private let onInput: (String) -> Void
     private let onDelete: () -> Void
     private let onClose: (String) -> Void

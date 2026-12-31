@@ -1,5 +1,6 @@
 package org.capuchinhos.biblia.chrome
 
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
@@ -765,6 +766,15 @@ private fun MoreMenu(chrome: ChromeController, state: ChromeState, enabled: Bool
             }
             if (state.canShare) MenuItem("Partilhar", R.drawable.ic_share) { choose("share") }
             MenuItem("As minhas notas", R.drawable.ic_notes) { choose("my-notes") }
+            // «Modo ascético», where the build has it (src/ascetic).
+            val context = LocalContext.current
+            val ascetic = remember { Intent("org.capuchinhos.biblia.ASCETIC_MODE").setPackage(context.packageName) }
+            if (remember { ascetic.resolveActivity(context.packageManager) != null }) {
+                MenuItem("Modo ascético", R.drawable.ic_lock) {
+                    open = false
+                    context.startActivity(ascetic)
+                }
+            }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             MenuItem("Como usar a app", R.drawable.ic_help) { choose("help") }
             MenuItem("Sobre a Bíblia", R.drawable.ic_info) { choose("about") }
