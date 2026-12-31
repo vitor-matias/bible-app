@@ -70,7 +70,7 @@
 </head>
 <body class="mat-typography">
   <!-- The installed website's splash (WebSplashService), there from the first paint:
-       the native apps' picture (SplashView.kt). -->
+       the shapes and colours of native-splash/still.json. -->
   <style>
     /* When the splash goes by itself, if the app never starts: sooner (SPLASH_MAX_MS) with a page's text under it. */
     body { --web-splash-max: 10s; }
@@ -84,7 +84,7 @@
     @keyframes web-splash-sky { from, to { background-color: var(--web-splash-sky, #aec9d8); } }
     .dark-theme { --web-splash-sky: #1c2b36; }
     @keyframes web-splash-stranded { to { opacity: 0; visibility: hidden; } }
-    /* iOS colours the strip behind the clock from this: it reads an element's
+    /* iOS colours the strip behind the clock from this, as the scene's sky changes: it reads an element's
        colour again only if it has the full width, over 10px and not the full height (WebKit's
        fixedContainerEdges). The colour is all it is for, so none is painted: the content box is empty. */
     #web-splash i {

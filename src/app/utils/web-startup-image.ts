@@ -1,6 +1,6 @@
 /**
  * Gives the page the picture iOS shows from the tap on a web app's icon until
- * the page paints, where it otherwise shows white: the splash's
+ * the page paints, where it otherwise shows white: the splash's opening
  * picture, drawn as the installed page will. iOS keeps the one it finds when
  * the site is added to the home screen, whatever the theme is later, so it is
  * always the light one.

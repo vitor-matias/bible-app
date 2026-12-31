@@ -1,8 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="splash_background">#000000</color>
-    <color name="splash_sky">#1C2B36</color>
-    <color name="splash_disc">#2F4654</color>
-    <color name="splash_hills">#8C6414</color>
-    <color name="splash_ribbon">#C4703A</color>
 </resources>

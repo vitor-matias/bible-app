@@ -4,11 +4,4 @@
     <color name="header_background">#543D27</color>
     <!-- Behind the logo while the app starts (black in values-night). -->
     <color name="splash_background">#FFFFFF</color>
-    <!-- The splash's picture (SplashView). -->
-    <color name="splash_sky">#AEC9D8</color>
-    <color name="splash_disc">#91AAB4</color>
-    <color name="splash_hills">#FBC02A</color>
-    <color name="splash_book">#A0522D</color>
-    <color name="splash_cross">#F4A253</color>
-    <color name="splash_ribbon">#8B4513</color>
 </resources>

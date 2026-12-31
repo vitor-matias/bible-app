@@ -182,7 +182,7 @@ describe("NativeShellService", () => {
     expect(splash.hideSplash).toHaveBeenCalledTimes(2)
   })
 
-  // A linked note's sheet opened over the splash, and a linked verse's mark
+  // A linked note's sheet opened over the scene, and a linked verse's mark
   // faded behind it.
   it("holds what waits for the splash until the shell says it is gone", async () => {
     let gone = () => {}

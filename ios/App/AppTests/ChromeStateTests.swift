@@ -1838,7 +1838,8 @@ final class NoteSheetWayBackTests: XCTestCase {
             .viewControllers.first as? NoteController)
         let sheet = try XCTUnwrap(note.navigationController)
         func wait(until done: () -> Bool) {
-            let deadline = Date().addingTimeInterval(10)
+            // Long, for a slow CI runner: 10 s were not enough there. It ends once done.
+            let deadline = Date().addingTimeInterval(60)
             while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         }
         // The capsule follows the sheet as it comes up, so its place counts only once it is up.
@@ -1864,7 +1865,8 @@ final class NoteSheetWayBackTests: XCTestCase {
             showKeyboard()
             return note.tableView.contentInset.bottom == 0
         }
-        XCTAssertEqual(note.tableView.contentInset.bottom, 0)
+        XCTAssertEqual(note.tableView.contentInset.bottom, 0,
+                       "button at \(button.convert(button.bounds, to: window)), opening: \(sheet.isBeingPresented)")
         // Told until it takes, too: on a CI runner a single one has not.
         wait {
             NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil,
@@ -1926,11 +1928,43 @@ final class NoteSheetWayBackTests: XCTestCase {
     }
 }
 
-final class SplashViewTests: XCTestCase {
-    func testWhatWouldCoverTheSplashWaitsForItAndItLeavesAtOnce() {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+/// The splash scenes the app bundles, as scripts/build-splash-scenes.mjs writes them.
+final class SplashSceneTests: XCTestCase {
+    func testReadsEveryScene() {
+        XCTAssertFalse(SplashScene.files.isEmpty)
+        for file in SplashScene.files {
+            XCTAssertNotNil(SplashScene.load(file), file.lastPathComponent)
+        }
+    }
+
+    func testKnowsTheSeasons() {
+        XCTAssertEqual(SplashScene.inSeason(on: "2026-12-25"), ["natal"])
+        XCTAssertEqual(SplashScene.inSeason(on: "2027-01-25"), ["paulo"])
+        XCTAssertEqual(SplashScene.inSeason(on: "2027-03-26"), ["getsemani", "calvario"]) // Good Friday
+        XCTAssertEqual(SplashScene.inSeason(on: "2027-03-28"), ["pascoa", "emaus", "margem"]) // Easter
+        XCTAssertEqual(SplashScene.inSeason(on: "2027-08-01"), [])
+    }
+
+    func testOnlyTheFirstStartIsPlain() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: #function))
+        defaults.removePersistentDomain(forName: #function)
+        XCTAssertTrue(SplashScene.isFirstStart(defaults))
+        XCTAssertFalse(SplashScene.isFirstStart(defaults))
+        XCTAssertNotNil(SplashScene.still())
+    }
+
+    func testTheDrawingFillsEveryScreen() {
+        XCTAssertEqual(SplashView.scale(for: CGSize(width: 420, height: 912)), 420 / 180)
+        for (width, height) in [(956.0, 440.0), (1200, 500), (440, 956), (1024, 1366), (320, 1366)] {
+            let scale = SplashView.scale(for: CGSize(width: width, height: height))
+            XCTAssertGreaterThanOrEqual(660 * scale, width - 0.01)
+            XCTAssertGreaterThanOrEqual(450 * scale, height - 0.01)
+        }
+    }
+
+    func testWhatWouldCoverTheSplashWaitsForIt() {
+        let window = UIWindow()
         SplashView.show(in: window)
-        XCTAssertEqual(window.subviews.last?.frame, window.bounds)
         let opened = expectation(description: "opened")
         SplashView.whenGone {
             XCTAssertTrue(window.subviews.isEmpty)
@@ -1938,7 +1972,11 @@ final class SplashViewTests: XCTestCase {
         }
         XCTAssertFalse(window.subviews.isEmpty)
         SplashView.hide()
-        // Its fade and no more: it has no time of its own to be seen for.
-        wait(for: [opened], timeout: 0.7)
+        wait(for: [opened], timeout: 6)
+    }
+
+    func testReadsAPath() {
+        let path = SplashScene.path("M-10 0.5L20 0.5C20 5 10 5.5 -10 8Z")
+        XCTAssertEqual(path.boundingBoxOfPath, CGRect(x: -10, y: 0.5, width: 30, height: 7.5))
     }
 }

@@ -17,7 +17,7 @@
 
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <!-- The logo, which SplashView then opens out into its picture. -->
+        <!-- The logo, which SplashView then opens out into its scene. -->
         <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
         <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>

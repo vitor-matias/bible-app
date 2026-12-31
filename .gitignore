@@ -48,3 +48,6 @@ Thumbs.db
 # Capacitor
 
 test-results/
+
+# Built with the splash drawings, to look at them in a browser
+assets/splash/preview.html

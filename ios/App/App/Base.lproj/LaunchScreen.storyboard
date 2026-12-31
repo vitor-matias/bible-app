@@ -8,7 +8,7 @@
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
     <scenes>
-        <!--The app icon's landscape, which SplashView.swift keeps up until the page is ready: the hidden stage is the drawing's safe area, x 0 to 180 and y 45 to 345, and the spacers place each part in it.-->
+        <!--The app icon's landscape, where every splash scene opens (SplashView.swift): the hidden stage is a drawing's safe area, x 0 to 180 and y 45 to 345, and the spacers place each part in it.-->
         <scene sceneID="EHf-IW-A2E">
             <objects>
                 <viewController id="01J-lp-oVM" sceneMemberID="viewController">

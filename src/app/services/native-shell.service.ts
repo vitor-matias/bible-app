@@ -135,7 +135,7 @@ export class NativeShellService {
     this.systemBars.setStyle({ bar, style }).catch(() => {})
   }
 
-  /** The shell answers once the splash is gone. */
+  /** The shell answers once the splash is gone, its scene seen. */
   private hideSplash(last = false): void {
     if (this.splashHidden) return
     // Only a successful hide counts, so the timeout fallback can retry a

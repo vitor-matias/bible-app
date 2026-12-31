@@ -42,6 +42,8 @@ android {
     sourceSets {
         // The payloads the web app sends, shared with the iOS and web tests.
         test.resources.srcDir rootProject.file('../native-contract')
+        // The splash scenes (SplashView.kt), shared with iOS.
+        main.assets.srcDir rootProject.file('../native-splash')
     }
     buildTypes {
         release {

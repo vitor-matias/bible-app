@@ -1,0 +1,28 @@
+<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Splash scenes</title>
+<style>
+body{margin:0;padding:20px;font:15px/1.4 system-ui,sans-serif;background:#ece6dd;color:#2b2017}
+body.dark{background:#121212;color:#f3e9dc}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px;position:sticky;top:0;padding:8px 0;background:inherit;z-index:1}
+button{font:inherit;color:inherit;background:none;border:1px solid currentColor;border-radius:8px;padding:8px 14px;min-height:44px;cursor:pointer}
+button[aria-pressed=true]{background:#a0522d;color:#fff;border-color:#a0522d}
+.g{display:flex;flex-wrap:wrap;gap:24px}
+figure{margin:0}figure svg{display:block;border-radius:22px;background:#888}
+figcaption{margin-top:6px;opacity:.8}
+</style></head><body>
+<div class="bar"><button id="light" aria-pressed="true">Light</button><button id="dark" aria-pressed="false">Dark</button><button id="replay">Replay</button>
+<button id="phone" aria-pressed="true">Phone</button><button id="ipad" aria-pressed="false">iPad</button><button id="land" aria-pressed="false">Landscape</button><button id="still" aria-pressed="false">Reduced motion</button></div>
+<div class="g" id="g"></div>
+<!--DATA-->
+<script>
+const VP={phone:[0,0,180,390,230],ipad:[-22.5,45,225,300,330],land:[-235,45,650,300,640]}
+let mode='light',vp='phone',reduced=matchMedia('(prefers-reduced-motion:reduce)').matches,live=[],t0=0
+function build(){const g=document.getElementById('g');g.textContent='';live=[]
+  for(const [id,src] of Object.entries(SCENES)){const m=splashMount(src,PALETTE,mode),[x,y,w,h,px]=VP[vp]
+    m.svg.setAttribute('viewBox',`${x} ${y} ${w} ${h}`);m.svg.setAttribute('width',px);m.svg.setAttribute('height',px*h/w)
+    const f=document.createElement('figure'),c=document.createElement('figcaption');c.textContent=id;f.append(m.svg,c);g.append(f);live.push(m)}
+  t0=performance.now();document.body.className=mode
+  for(const b of document.querySelectorAll('.bar button'))if(b.id!=='replay')b.setAttribute('aria-pressed',b.id===mode||b.id===vp||(b.id==='still'&&reduced))}
+function tick(now){const t=(now-t0)/1000-0.4;for(const m of live)m.setTime(Math.max(0,t),reduced);requestAnimationFrame(tick)}
+document.querySelector('.bar').onclick=e=>{const id=e.target.id;if(!id)return;if(id==='light'||id==='dark')mode=id;else if(id in VP)vp=id;else if(id==='still')reduced=!reduced;build()}
+build();requestAnimationFrame(tick)
+</script></body></html>

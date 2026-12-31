@@ -10,6 +10,7 @@ on:
     paths:
       - 'ios/**'
       - 'native-contract/**'
+      - 'native-splash/**'
       - 'package.json'
       - 'package-lock.json'
       - 'capacitor.config.ts'
