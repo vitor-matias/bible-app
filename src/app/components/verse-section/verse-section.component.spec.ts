@@ -139,6 +139,27 @@ describe("VerseSectionComponent", () => {
     ])
   })
 
+  // Before the break, the page rest wraps the text's last line off and
+  // justified text stretches it; inside a centred box, it can't fill a page.
+  it.each([false, true])(
+    "draws the page rest after its line break, centred %s",
+    (centred) => {
+      fixture.componentRef.setInput("changeLine", true)
+      fixture.componentRef.setInput("nextIsQuote", centred)
+      setData(
+        fixture,
+        makeVerse({ text: [{ type: "section", tag: "s2", text: "Título" }] }),
+      )
+      fixture.detectChanges()
+
+      const host = fixture.nativeElement as HTMLElement
+      const rest = host.querySelector(".pageRest") as Element
+      expect(host.querySelectorAll(".pageRest").length).toBe(1)
+      expect(rest.previousElementSibling?.tagName).toBe("BR")
+      expect(rest.closest(".center")).toBeNull()
+    },
+  )
+
   // The printed edition sets a supplement's headings black, bold and italic,
   // where the main text's are red.
   it("styles a supplement's heading apart from the others", () => {
@@ -442,14 +463,19 @@ describe("VerseSectionComponent", () => {
     it("ends the line of text before it with a forced break", () => {
       const heading = render({ changeLine: true, beside: false })
 
-      expect(heading.previousElementSibling?.tagName).toBe("BR")
+      const rest = heading.previousElementSibling
+      expect(rest?.className).toBe("pageRest")
+      expect(rest?.previousElementSibling?.tagName).toBe("BR")
     })
 
     it("stays a table beside the chapter number, which it would drop below", () => {
       const heading = render({ changeLine: false, beside: true })
 
       expect(getComputedStyle(heading).display).toBe("table")
-      expect(heading.previousElementSibling).toBeNull()
+      // Only the page rest, which is nothing until a page needs it.
+      const rest = heading.previousElementSibling
+      expect(rest?.className).toBe("pageRest")
+      expect(rest?.previousElementSibling).toBeNull()
     })
 
     // At the largest sizes the number left it a word's width or less: «O BOM

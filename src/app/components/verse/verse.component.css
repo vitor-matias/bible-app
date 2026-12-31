@@ -36,7 +36,8 @@ h3 {
   margin-bottom: 0.5rem;
 }
 
-h3:not(:first-child) {
+/* Not the heading that opens its verse; its .pageRest is always before it. */
+.pageRest:not(:first-child) + h3 {
   margin-top: .5rem;
 }
 

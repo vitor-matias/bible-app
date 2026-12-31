@@ -883,7 +883,7 @@ function keepHeadingsWithText(block: HTMLElement): void {
     ),
   )
   const isText = (part: HTMLElement) => part.classList.contains("verseRun")
-  // What draws the rest stands before the heading's own line break.
+  // Where the rest is set; its .pageRest draws it, after the line break.
   const holderOf = (heading: HTMLElement) =>
     heading.closest<HTMLElement>("verse-section, .verseText")
   for (const part of parts) {
