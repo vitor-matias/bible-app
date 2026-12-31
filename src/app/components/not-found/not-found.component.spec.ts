@@ -62,6 +62,7 @@ describe("NotFoundComponent", () => {
       actions$: actions,
       show: vi.fn(),
       hide: vi.fn(),
+      setMedia: vi.fn(),
     }
 
     beforeEach(() => {

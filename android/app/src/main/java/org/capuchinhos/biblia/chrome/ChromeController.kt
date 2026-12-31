@@ -143,7 +143,7 @@ class SheetQueue(private val onGone: (Sheet) -> Unit = {}) {
  * A snackbar; [id] tells one from the next with the same text. [undone]: what
  * was done, said beside a «Desfazer» button instead of the whole [message]
  * being the button. [fromNotes]: shown while the notes sheet was up, so about
- * something done there. [forward]: its button goes on, not back.
+ * something done there. [symbol]: its button's icon, by its SF Symbol name.
  */
 data class Toast(
     val id: Long,
@@ -151,7 +151,7 @@ data class Toast(
     val button: Boolean,
     val undone: String? = null,
     val fromNotes: Boolean = false,
-    val forward: Boolean = false,
+    val symbol: String? = null,
     /** The web app's number for it, sent back when its ✕ closes it. */
     val seq: Int? = null,
 )
@@ -206,6 +206,9 @@ class ChromeController(
     /** The reader's top bar as last drawn, in dp: it follows the text size. */
     private var readerBar = BarMetrics.topBar
 
+    /** The +365 card's height as last drawn (dp). */
+    private var podcastCard = 0f
+
     /**
      * The status bar's and navigation bar's heights, in dp, from the overlay.
      * State, so that what is placed by them (the snackbar) follows a rotation.
@@ -214,6 +217,15 @@ class ChromeController(
         private set
     var systemBottom by mutableFloatStateOf(0f)
         private set
+    var systemRight by mutableFloatStateOf(0f)
+        private set
+
+    /** The player's side panel width in landscape (dp), 0 in portrait: it replaces the bottom sheet. */
+    var podcastSide by mutableFloatStateOf(0f)
+        private set
+
+    /** The card the media session carries for what plays (CoverArt.kt), which the landscape card shows too. */
+    var podcastArt by mutableStateOf<CoverArtSpec?>(null)
     private var reportedInsets = ChromeInsets()
     private var nextToastId = 0L
 
@@ -313,6 +325,9 @@ class ChromeController(
         reportInsets()
     }
 
+    /** What the window was last told: FLAG_KEEP_SCREEN_ON set. */
+    private var screenKeptOn = false
+
     fun apply(next: ChromeState) {
         // Leaving the search page: what it last searched for is a recent search,
         // whether it was submitted or ran on a pause in typing.
@@ -326,11 +341,16 @@ class ChromeController(
         // After SystemBars, whose style calls arrive with the theme's and
         // reset the window's background.
         activity.window.decorView.post { applySystemBars() }
-        // Auto-scroll is read hands-free: the screen mustn't lock under it.
-        if (next.mode == ChromeMode.Reader && next.autoScroll?.playing == true) {
-            activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Auto-scroll and +365 are hands-free: the screen mustn't lock under them.
+        // Only on a change: each set is a call to the window manager, and states come every second while playing.
+        val awake = keepsScreenAwake(next)
+        if (awake != screenKeptOn) {
+            screenKeptOn = awake
+            if (awake) {
+                activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
         }
         reportInsets()
     }
@@ -352,6 +372,13 @@ class ChromeController(
     var passageTipSpent = false
 
     /** For a reader who has never opened the picker: it stays until they tap the title. */
+    /** The +365 page's speed: its player is the web's, the sheet is ours. */
+    var speedSheet by mutableStateOf<Double?>(null)
+
+    fun showSpeed(rate: Double) {
+        speedSheet = rate
+    }
+
     fun showPassageHint() {
         if (state.mode == ChromeMode.Reader) passageHint = true
     }
@@ -369,7 +396,7 @@ class ChromeController(
 
     /** The space the bars cover now, which the page pads its content by. */
     val insets: ChromeInsets
-        get() = chromeInsets(state, collapsed, systemTop, systemBottom, readerBar)
+        get() = chromeInsets(state, collapsed, systemTop, systemBottom, readerBar, podcastCard, podcastSide, systemRight, screenWidth)
 
     /** The scheme's colours as last sent to the web app. */
     private var sentPalette: Map<String, Int>? = null
@@ -390,11 +417,31 @@ class ChromeController(
         reportInsets()
     }
 
+    /** The +365 sheet open at the card, drag handle and card, is this tall (dp): whole, so a fraction doesn't resend the insets. */
+    fun onPodcastCardHeight(height: Float) {
+        val whole = kotlin.math.ceil(height)
+        if (whole == podcastCard) return
+        podcastCard = whole
+        reportInsets()
+    }
+
     /** The overlay's system bar insets changed: rotated, or the keyboard came up. */
-    fun onSystemInsets(top: Float, bottom: Float) {
-        if (top == systemTop && bottom == systemBottom) return
+    fun onSystemInsets(top: Float, bottom: Float, right: Float = 0f) {
+        if (top == systemTop && bottom == systemBottom && right == systemRight) return
         systemTop = top
         systemBottom = bottom
+        systemRight = right
+        reportInsets()
+    }
+
+    /** The overlay's size (dp): a wider than tall screen puts the player beside the text. */
+    private var screenWidth = 0f
+
+    fun onScreenSize(width: Float, height: Float) {
+        val side = podcastSideWidth(width, height)
+        if (side == podcastSide && width == screenWidth) return
+        podcastSide = side
+        screenWidth = width
         reportInsets()
     }
 
@@ -407,8 +454,8 @@ class ChromeController(
 
     // MARK: The system bars
 
-    /** Behind the status bar, and behind the rest, while bars show; null for the window's own. */
-    private var systemBarsBackground: Pair<Int, Int>? = null
+    /** Behind the status bar, the page, and behind the navigation bar, while bars show; null for the window's own. */
+    private var systemBarsBackground: Triple<Int, Int, Int>? = null
 
     /** Whether the theme in use is dark: the in-app one, or the device's. */
     val dark: Boolean
@@ -417,8 +464,8 @@ class ChromeController(
             activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
         )
 
-    fun setSystemBarsBackground(status: Int?, page: Int?) {
-        val next = if (status != null && page != null) status to page else null
+    fun setSystemBarsBackground(status: Int?, page: Int?, navigation: Int? = page) {
+        val next = if (status != null && page != null && navigation != null) Triple(status, page, navigation) else null
         if (next == systemBarsBackground) return
         systemBarsBackground = next
         applySystemBars()
@@ -452,16 +499,21 @@ class ChromeController(
         controller.isAppearanceLightStatusBars = state.mode != ChromeMode.None && !dark
         if (decor.paddingTop == 0 && decor.paddingBottom == 0) return
         // The status bar's strip takes the band's colour (the bar's, or the
-        // page's while the bars are away); the navigation bar's, the page's.
-        val (status, page) = systemBarsBackground ?: (windowBackground() to windowBackground())
-        val navigation = navigationBarBand(page, Build.VERSION.SDK_INT)
+        // page's while the bars are away); the navigation bar's, the page's,
+        // or the player sheet's while it stands at the foot (it carries on under the bar).
+        val (status, page, foot) = systemBarsBackground ?: Triple(windowBackground(), windowBackground(), windowBackground())
+        val navigation = navigationBarBand(foot, Build.VERSION.SDK_INT)
         controller.isAppearanceLightNavigationBars = navigation.darkIcons
-        val strips = systemBarStrips ?: LayerDrawable(arrayOf(ColorDrawable(), ColorDrawable())).apply {
-            setLayerGravity(1, Gravity.TOP or Gravity.FILL_HORIZONTAL)
+        val strips = systemBarStrips ?: LayerDrawable(arrayOf(ColorDrawable(), ColorDrawable(), ColorDrawable())).apply {
+            setLayerGravity(1, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)
+            setLayerGravity(2, Gravity.TOP or Gravity.FILL_HORIZONTAL)
         }.also { systemBarStrips = it }
-        (strips.getDrawable(0) as ColorDrawable).color = navigation.color
-        (strips.getDrawable(1) as ColorDrawable).color = status
-        strips.setLayerHeight(1, decor.paddingTop)
+        // The page's colour under the rest: where the page itself is transparent, it shows through.
+        (strips.getDrawable(0) as ColorDrawable).color = if (foot == page) navigation.color else page
+        (strips.getDrawable(1) as ColorDrawable).color = navigation.color
+        (strips.getDrawable(2) as ColorDrawable).color = status
+        strips.setLayerHeight(1, decor.paddingBottom)
+        strips.setLayerHeight(2, decor.paddingTop)
         if (decor.background !== strips) {
             decor.setBackgroundKeepingPadding(strips)
         } else {
@@ -494,6 +546,24 @@ class ChromeController(
     }
 
     fun sendWithColor(action: String, color: String) = send(action, JSObject().put("color", color))
+
+    /** The +365 scrubber let go, [seconds] into the part. */
+    fun podcastSeek(seconds: Double) = send("podcast-seek", JSObject().put("seconds", seconds))
+
+    /** The speed chosen on the slider, ½× to 2× by tenths. */
+    fun podcastRate(rate: Double) = send("podcast-rate", JSObject().put("rate", rate))
+
+    /** ⟲ and ⟳ in verse mode: [step] -1 or 1; the web picks the verse. */
+    fun podcastVerse(step: Int) = send("podcast-verse", JSObject().put("step", step))
+
+    /** The speed sheet's «Saltar»: [by] is "time" or "verse". */
+    fun podcastSkipBy(by: String) = send("podcast-skip-by", JSObject().put("by", by))
+
+    /** ↺15 and ↻15: back (negative) or on by [seconds]. */
+    fun podcastSkip(seconds: Int) = send("podcast-skip", JSObject().put("seconds", seconds))
+
+    /** The sleep timer: [minutes] (0 = off, -1 = the chapter's end). */
+    fun podcastSleep(minutes: Int) = send("podcast-sleep", JSObject().put("minutes", minutes))
 
     fun noteInput(text: String) = send("note-input", JSObject().put("text", text))
 
@@ -573,8 +643,8 @@ class ChromeController(
     // MARK: Toast
 
     /** As a [button], tapping the snackbar's button sends toast-action. */
-    fun showToast(message: String, button: Boolean, undone: String? = null, forward: Boolean = false, seq: Int? = null) {
-        toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, forward = forward, seq = seq)
+    fun showToast(message: String, button: Boolean, undone: String? = null, symbol: String? = null, seq: Int? = null) {
+        toast = Toast(nextToastId++, message, button, undone, fromNotes = sheet is Sheet.Notes, symbol = symbol, seq = seq)
     }
 
     /** The web app took it down: the way back it offered is gone. */
@@ -582,13 +652,27 @@ class ChromeController(
         toast = null
     }
 
-    /** The reader closed the button toast. */
-    fun toastClosed(closed: Toast) = send("toast-closed", JSObject().apply { closed.seq?.let { put("seq", it) } })
-
+    /** The snackbar ended, or was cut short by the web hiding or replacing it. */
     fun toastDone(done: Toast, tapped: Boolean) {
-        if (tapped) send("toast-action")
+        toastEvent(toast, done, tapped)?.let { event ->
+            // The web app's number: a late close isn't a newer toast's.
+            send(event, JSObject().apply { done.seq?.let { put("seq", it) } })
+        }
         if (toast == done) toast = null
     }
+}
+
+/**
+ * What the page hears as a toast ends: its button tapped, or a button toast
+ * closed by its ✕ (the only way it ends by itself: it has no timeout), so a
+ * way back doesn't stay «showing» there (review). A plain toast's timeout says nothing.
+ */
+internal fun toastEvent(current: Toast?, toast: Toast, tapped: Boolean): String? = when {
+    // Hidden or replaced by the web: the page's callbacks are the next toast's by then.
+    current != toast -> null
+    tapped -> "toast-action"
+    toast.button -> "toast-closed"
+    else -> null
 }
 
 /** The chrome's own preferences, the picker's views among them. */

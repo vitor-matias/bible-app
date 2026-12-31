@@ -15,7 +15,10 @@ import {
 import { BookService } from "../../services/book.service"
 import { ToastService } from "../../services/toast.service"
 import { splitReference } from "../../utils/verse-ref"
-import { getVerseQueryParams, parseReferences } from "../verse/verse.utils"
+import {
+  computeParsedReferences,
+  getVerseQueryParams,
+} from "../verse/verse.utils"
 
 type HeadingPart = { text: string; allCaps?: boolean; italic?: boolean }
 
@@ -66,7 +69,10 @@ export class VerseSectionComponent implements OnChanges {
 
   ngOnChanges(_changes: SimpleChanges): void {
     if (this.data()) {
-      this.parsedReferences = this.computeParsedReferences()
+      this.parsedReferences = computeParsedReferences(
+        this.bibleRef,
+        this.data(),
+      )
       this.collectHeadings()
     }
   }
@@ -92,17 +98,6 @@ export class VerseSectionComponent implements OnChanges {
         heading = undefined
       }
     })
-  }
-
-  private computeParsedReferences(): Map<number, (string | BibleReference)[]> {
-    const map = new Map<number, (string | BibleReference)[]>()
-    for (let i = 0; i < this.data().text.length; i++) {
-      const t = this.data().text[i]
-      if (t.type === "references") {
-        map.set(i, parseReferences(this.bibleRef, t.text, this.data().bookId))
-      }
-    }
-    return map
   }
 
   getVerseQueryParams = getVerseQueryParams

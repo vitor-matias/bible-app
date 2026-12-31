@@ -103,6 +103,55 @@ describe("CopyReferenceDirective", () => {
     )
   })
 
+  // Playtest (/jd/1): the next section's heading came with the quote.
+  it("leaves out a heading selected after the last verse's words", () => {
+    const heading = document.createElement("span")
+    heading.setAttribute("data-section-heading", "")
+    heading.textContent = "Os falsos mestres"
+    host.querySelector('verse[id="4"]')?.append(heading)
+    const { text } = copy(
+      [textOf("3"), 1],
+      [heading.firstChild as Text, heading.textContent.length],
+    )
+    expect(text).toBe(
+      "Felizes os pobres em espírito. 4 Felizes os que choram.\n— Mateus 5,3-4",
+    )
+  })
+
+  // Review: the cut is of one range, and Firefox can select several.
+  it("leaves a selection of several ranges whole", () => {
+    const heading = document.createElement("span")
+    heading.setAttribute("data-section-heading", "")
+    heading.textContent = "Os falsos mestres"
+    host.querySelector('verse[id="4"]')?.append(heading)
+    vi.spyOn(Selection.prototype, "rangeCount", "get").mockReturnValue(2)
+    const remove = vi.spyOn(Selection.prototype, "removeAllRanges")
+    const { text } = copy(
+      [textOf("3"), 1],
+      [heading.firstChild as Text, heading.textContent.length],
+    )
+    expect(text).toContain("Os falsos mestres")
+    // Once, by the spec's own selecting.
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
+
+  // Review: the heading's first word also sits inside it («A» of «Abraão»),
+  // and the selection can stop partway through it.
+  it.each([1, 5, 19])(
+    "cuts the whole of a heading selected to its character %i",
+    (end) => {
+      const heading = document.createElement("span")
+      heading.setAttribute("data-section-heading", "")
+      heading.textContent = "A vocação de Abraão"
+      host.querySelector('verse[id="4"]')?.append(heading)
+      const { text } = copy([textOf("3"), 1], [heading.firstChild as Text, end])
+      expect(text).toBe(
+        "Felizes os pobres em espírito. 4 Felizes os que choram.\n— Mateus 5,3-4",
+      )
+      expect(document.getSelection()?.toString()).toContain("Felizes")
+    },
+  )
+
   it("names one verse alone", () => {
     expect(copy([textOf("4"), 1], [textOf("4"), 9]).text).toBe(
       "Felizes\n— Mateus 5,4",
@@ -227,5 +276,24 @@ describe("CopyReferenceDirective in the reader's verses", () => {
     expect(copy(range).text).toMatch(
       /Bom Pastor[\s\S]*ovelhas\.\n— Ezequiel 34,11$/,
     )
+  })
+
+  // Review: a drag upwards is still upwards after the copy.
+  it("leaves a backward selection as it was", () => {
+    const end = heading()
+    const start = host.querySelector('verse[id="10"]') as HTMLElement
+    const selection = document.getSelection() as Selection
+    selection.setBaseAndExtent(end, end.childNodes.length, start, 0)
+    host.querySelector("verse")?.dispatchEvent(
+      new ClipboardEvent("copy", {
+        clipboardData: new DataTransfer(),
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    expect(selection.anchorNode).toBe(end)
+    expect(selection.anchorOffset).toBe(end.childNodes.length)
+    expect(selection.focusNode).toBe(start)
+    expect(selection.focusOffset).toBe(0)
   })
 })

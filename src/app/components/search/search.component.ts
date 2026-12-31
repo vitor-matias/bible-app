@@ -37,11 +37,13 @@ import {
 } from "../../services/bible-reference.service"
 import { BookService } from "../../services/book.service"
 import { isPanelEntry } from "../../services/depth-location-strategy"
+import { Mais365Service } from "../../services/mais365.service"
 import { NativeChromeService } from "../../services/native-chrome.service"
 import type { SearchFilter } from "../../services/native-chrome.types"
 import { NetworkService } from "../../services/network.service"
 import { OfflineDataService } from "../../services/offline-data.service"
 import { OfflineSearchService } from "../../services/offline-search.service"
+import { PodcastPlayerService } from "../../services/podcast-player.service"
 import {
   NEXT_OF_LIST,
   REOPEN_SEARCH,
@@ -74,6 +76,8 @@ import {
   resolveVerseKey,
   verseRefValue,
 } from "../../utils/verse-ref"
+import { keepsChapterAudio } from "../auto-scroll-controls/auto-scroll-controls.component"
+import { NowPlayingComponent } from "../now-playing/now-playing.component"
 import { SearchBarComponent } from "../search-bar/search-bar.component"
 import {
   chosenBooks,
@@ -219,6 +223,7 @@ interface PairedPsalm {
     SearchBarComponent,
     UnifiedGesturesDirective,
     MatIconModule,
+    NowPlayingComponent,
   ],
 })
 export class SearchComponent {
@@ -267,6 +272,8 @@ export class SearchComponent {
   searching = false
   /** Typed words wait for the pause before their search: "A procurar…". */
   pendingSearch = false
+  /** What the field holds since it was last typed in; null before that. */
+  private typedQuery: string | null = null
   /**
    * What is typed names passages: offered at once, first, as "Abrir João
    * 3,16"; Return opens the first, a tap the one tapped.
@@ -353,18 +360,22 @@ export class SearchComponent {
    * under way (`searching`): if a reference or the psalm choice supersedes
    * that one, it goes back to this (abandonSearch).
    */
-  private beforeSearch: Pick<
-    SearchComponent,
-    | "searchTerm"
-    | "searchedBooks"
-    | "hasSearched"
-    | "storedMatches"
-    | "nothingStored"
-    | "searchFailed"
-    | "statusMessage"
-  > | null = null
+  private beforeSearch:
+    | (Pick<
+        SearchComponent,
+        | "searchTerm"
+        | "searchedBooks"
+        | "hasSearched"
+        | "storedMatches"
+        | "nothingStored"
+        | "searchFailed"
+        | "statusMessage"
+      > & { searchedWords: string })
+    | null = null
 
   private readonly nativeChrome = inject(NativeChromeService)
+  private readonly player = inject(PodcastPlayerService)
+  private readonly plan = inject(Mais365Service)
   private readonly network = inject(NetworkService)
   private readonly offlineSearch = inject(OfflineSearchService)
   private readonly offlineData = inject(OfflineDataService)
@@ -596,6 +607,11 @@ export class SearchComponent {
     // A search still under way answers a page that is gone: it must not put
     // its query in the URL of the page that replaced it (keepQueryInUrl).
     this.searchGeneration++
+    // A chapter's audio played on here: on a page with no control for it, paused (as leaving the reader).
+    const going = this.router.currentNavigation()?.finalUrl?.toString()
+    if (going && !this.plan.active() && !keepsChapterAudio(going)) {
+      this.player.pause()
+    }
     if (this.native) this.nativeChrome.hide()
     this.queryParamSubscription?.unsubscribe()
     if (this.observer) {
@@ -662,7 +678,9 @@ export class SearchComponent {
     this.searchTerm = kept.term
     this.searchedBooks = kept.books
     this.fieldValue = kept.term
+    this.typedQuery = null
     this.fieldText = kept.term.trim()
+    this.searchedWords = kept.term.trim()
     this.themes = themesNamed(kept.term)
     this.hasSearched = true
     this.searchResults = kept.results
@@ -770,6 +788,7 @@ export class SearchComponent {
    */
   onTyping(text: string): Promise<void> {
     const query = text.trim()
+    this.typedQuery = query
     // The field changed: a notice from an earlier reference no longer holds,
     // for the eye or for the status region (which returns to what it said).
     this.inputRevision++
@@ -1579,6 +1598,7 @@ export class SearchComponent {
         nothingStored: this.nothingStored,
         searchFailed: this.searchFailed,
         statusMessage: this.statusMessage,
+        searchedWords: this.searchedWords,
       }
     }
     // Set only for text searches: a failed reference lookup leaves the
@@ -1592,7 +1612,10 @@ export class SearchComponent {
       this.writeUrl()
     }
     if (!words) this.searchedWords = query.trim()
-    if (!typed) this.fieldValue = text
+    if (!typed) {
+      this.fieldValue = text
+      this.typedQuery = null
+    }
     this.syncNativeChrome()
     this.hasSearched = true
     this.isLoading = true
@@ -1865,6 +1888,20 @@ export class SearchComponent {
     this.scrolledTo = 0
     this.pageScrolledTo = 0
     this.keepQueryInUrl(text)
+  }
+
+  /**
+   * The results answer an older query than the field's: new words not yet
+   * searched, a reference typed over them, or a search still under way.
+   * Dimmed rather than cleared, so no "Nenhum resultado" flashes meanwhile.
+   */
+  get resultsStale(): boolean {
+    return (
+      this.searching ||
+      (this.typedQuery !== null &&
+        this.typedQuery !== this.searchedWords &&
+        this.typedQuery !== this.searchTerm.trim())
+    )
   }
 
   /**

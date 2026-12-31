@@ -72,6 +72,15 @@ mat-accordion {
   scroll-margin-top: calc(var(--page-top) + var(--tools-height));
 }
 
+/*
+ * Material hides the overflow, which makes a scroll container: Android's
+ * WebView then drops its scroll-margin, and a theme opened under the bar.
+ * clip cuts the corners the same without one.
+ */
+mat-expansion-panel {
+  overflow: clip;
+}
+
 /* The way around a long list: on a phone, the scroll bar down its edge. */
 .letter-bar {
   position: fixed;

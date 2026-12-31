@@ -14,6 +14,7 @@ import { AnalyticsService } from "./services/analytics.service"
 import { AppPromoService } from "./services/app-promo.service"
 import { BackButtonService } from "./services/back-button.service"
 import { BookService } from "./services/book.service"
+import { Mais365ReminderService } from "./services/mais365-reminder.service"
 import { NativeShellService } from "./services/native-shell.service"
 import { NotesSyncService } from "./services/notes-sync.service"
 import { OfflineDataService } from "./services/offline-data.service"
@@ -43,6 +44,7 @@ describe("AppComponent", () => {
   let books$: Subject<Book[]>
   let updatePromptSpy: SpyObj<UpdatePromptService>
   let notesSyncSpy: SpyObj<NotesSyncService>
+  const reminders = vi.fn(() => ({}))
 
   beforeEach(async () => {
     pageHostname = "localhost"
@@ -86,6 +88,7 @@ describe("AppComponent", () => {
         { provide: ToastService, useValue: toastSpy },
         { provide: AppPromoService, useValue: appPromoSpy },
         { provide: UpdatePromptService, useValue: updatePromptSpy },
+        { provide: Mais365ReminderService, useFactory: reminders },
         { provide: NotesSyncService, useValue: notesSyncSpy },
         { provide: PAGE_HOSTNAME, useFactory: () => pageHostname },
       ],
@@ -148,6 +151,13 @@ describe("AppComponent", () => {
       "beforeinstallprompt",
       expect.any(Function),
     )
+  })
+
+  // Early, for the apps' notification taps and resumes: nothing else asks.
+  it("creates the reminder service at startup", () => {
+    reminders.mockClear()
+    TestBed.createComponent(AppComponent)
+    expect(reminders).toHaveBeenCalled()
   })
 
   it("should create the app", () => {

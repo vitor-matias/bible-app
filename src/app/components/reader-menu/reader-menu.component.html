@@ -7,10 +7,36 @@
       <small class="menu-item-note">{{ textThemeSummary }}</small>
     </span>
   </button>
+  @if (inHeader() && !inHeader()!.has('search')) {
+  <button type="button" mat-menu-item (click)="openSearch()">
+    <mat-icon>search</mat-icon>
+    <span>Pesquisar</span>
+  </button>
+  }
   <button type="button" mat-menu-item (click)="bookmarks.emit()">
     <mat-icon>bookmarks</mat-icon>
     <span>Marcadores</span>
   </button>
+  @if (listening() !== null && !inHeader()?.has('listen')) {
+  <!-- The chapter's audio on its own, not through auto-scroll (owner). -->
+  <button type="button" mat-menu-item (click)="listen.emit()">
+    <mat-icon>headphones</mat-icon>
+    <span>{{ listening() ? 'Fechar o leitor' : 'Ouvir este capítulo' }}</span>
+  </button>
+  }
+  @if (!inHeader()?.has('podcast')) {
+  <button type="button" mat-menu-item (click)="openPlan()">
+    <!-- The +365 star, the podcast's own mark (owner). -->
+    <mat-icon class="plan-star" [class.lit]="podcastUpToDate()"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.87,1H13.13V5.08A5.69,5.69 0 0 0 18.81,10.77H20.27V13.23H18.81A5.69,5.69 0 0 0 13.13,18.92V23H10.87V18.92A5.69,5.69 0 0 0 5.19,13.23H3.73V10.77H5.19A5.69,5.69 0 0 0 10.87,5.08Z"/></svg></mat-icon>
+    <span>+365: ler um pouco por dia</span>
+    @if (podcastBadge()) {
+    <span class="menu-badge" role="img" aria-label="por ler hoje"></span>
+    }
+    @if (podcastUpToDate()) {
+    <span class="visually-hidden">, leituras em dia</span>
+    }
+  </button>
+  }
   <button type="button" mat-menu-item (click)="myNotes.emit()">
     <mat-icon>edit_note</mat-icon>
     <span>As minhas notas</span>
@@ -34,16 +60,14 @@
     <span>Atalhos de teclado</span>
   </button>
   }
-  @if (autoScrollControlsVisible() !== null) {
-  <button type="button" mat-menu-item (click)="viewMode() !== 'paged' && toggleAutoScrollControls.emit()" [disabled]="viewMode() === 'paged'" disabledInteractive>
+  @if (autoScrollControlsVisible() !== null && viewMode() !== 'paged') {
+  <!-- Shown but off while the audio player is open: it drives the scrolling. -->
+  <button type="button" mat-menu-item (click)="listening() !== true && toggleAutoScrollControls.emit()" [disabled]="listening() === true" disabledInteractive>
     <mat-icon>arrow_circle_down</mat-icon>
     <span>
       {{ autoScrollControlsVisible()
       ? 'Esconder deslocamento automático'
       : 'Mostrar deslocamento automático' }}
-      @if (viewMode() === 'paged') {
-      <small class="menu-item-note">Indisponível na vista de páginas</small>
-      }
     </span>
   </button>
   }

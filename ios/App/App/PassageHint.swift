@@ -48,8 +48,8 @@ final class PassageHintView: UIVisualEffectView {
 
 extension ChromeViewController {
     /// Asked for by the web app, for a reader who has never opened the books:
-    /// the tip stays until they tap the passage, or its time is up. It goes while the passage
-    /// does (a sheet over it, the bars hiding) and comes back with it.
+    /// the tip stays until they tap the passage, or its time is up. It goes for the
+    /// launch with the passage (a sheet over it, the bars hiding).
     func showPassageHint() {
         guard !passageHintSpent else { return }
         passageHintPending = true
@@ -61,17 +61,21 @@ extension ChromeViewController {
     /// where there's no room above it.
     func presentPassageHint() {
         guard passageHintPending, passageHintView == nil, presentedViewController == nil, state.mode == .reader,
-              !state.filterOpen, !state.collapsed, !state.inert, state.selectionTitle == nil, !toastShowing, !collapsed, !usesVerticalBar, passageButton.window != nil else { return }
+              !state.filterOpen, !state.collapsed, !state.inert, state.selectionTitle == nil, !toastShowing, !collapsed,
+              !usesVerticalBar, state.podcast == nil, passageButton.window != nil else { return }
         let hint = PassageHintView()
         hint.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(hint)
         NSLayoutConstraint.activate([
             hint.centerXAnchor.constraint(equalTo: passageButton.centerXAnchor),
-            hint.bottomAnchor.constraint(equalTo: toolbar.topAnchor, constant: -8),
+            // Sideways the passage is in the top bar: the tip hangs under it.
+            sideways ? hint.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: 8)
+                : hint.bottomAnchor.constraint(equalTo: toolbar.topAnchor, constant: -8),
             hint.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             hint.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
         ])
         passageHintView = hint
+        passageHintCovered = false
         view.layoutIfNeeded()
         DispatchQueue.main.asyncAfter(deadline: .now() + PassageHintView.seconds) { [weak self, weak hint] in
             guard let self, let hint, self.passageHintView === hint else { return }
@@ -89,10 +93,18 @@ extension ChromeViewController {
         }
     }
 
-    /// Off the screen for now: the bars hiding, a sheet, the chapter changing.
-    /// It is still wanted, and comes back (see `apply`).
-    func dismissPassageHint() {
-        guard let hint = passageHintView else { return }
+    /// Off the screen: the bars hiding, a sheet, the chapter changing. Not
+    /// back this launch: it came back over the text after each scroll
+    /// (blind playtest); the next launch shows it again, until it's used.
+    /// `keepPending`: a toast only covers it for a moment, it comes back after (review).
+    func dismissPassageHint(keepPending: Bool = false) {
+        // Only a tip that was on screen: one waiting for the bars stays wanted (review).
+        guard let hint = passageHintView else {
+            if passageHintCovered, !keepPending { passageHintPending = false; passageHintCovered = false }
+            return
+        }
+        if !keepPending { passageHintPending = false }
+        passageHintCovered = keepPending
         passageHintView = nil
         UIView.animate(withDuration: 0.2, animations: { hint.alpha = 0 }, completion: { _ in hint.removeFromSuperview() })
     }

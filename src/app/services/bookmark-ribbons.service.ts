@@ -16,7 +16,7 @@ import { ToastService } from "./toast.service"
 export const RIBBON_COLORS = [
   { name: "Red", value: "red", spoken: "Vermelho" },
   { name: "Orange", value: "orange", spoken: "Laranja" },
-  { name: "Teal", value: "teal", spoken: "Azul-petróleo" },
+  { name: "Teal", value: "teal", spoken: "Petróleo" },
   { name: "Green", value: "green", spoken: "Verde" },
   { name: "Blue", value: "blue", spoken: "Azul" },
   { name: "Indigo", value: "indigo", spoken: "Índigo" },

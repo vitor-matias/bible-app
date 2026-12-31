@@ -16,6 +16,7 @@ import { BibleReferenceService } from "./bible-reference.service"
 import { BookService } from "./book.service"
 import { NativeChromeService } from "./native-chrome.service"
 import type { FootnotesSheetState, NoteFootnotes } from "./native-chrome.types"
+import { PodcastPlayerService } from "./podcast-player.service"
 import { PreferencesService } from "./preferences.service"
 import { ReadingStyleService } from "./reading-style.service"
 import { SystemTextSizeService } from "./system-text-size.service"
@@ -51,6 +52,7 @@ export class NativeFootnotesService {
   private readonly router = inject(Router)
   private readonly analytics = inject(AnalyticsService)
   private readonly toast = inject(ToastService)
+  private readonly player = inject(PodcastPlayerService)
   private session?: Subscription
 
   get enabled(): boolean {
@@ -147,23 +149,38 @@ export class NativeFootnotesService {
     entries: { footnotes: _Footnote[]; verse: Verse }[],
     title: string,
   ): void {
-    this.session?.unsubscribe()
+    // The sheet before keeps its listener, and its hold, until this one is up:
+    // refused (a second tap on the marker), it stays as it was.
+    const previous = this.session
+    // A note read over the text pauses +365, as the website's sheet does:
+    // resumed once it closes, left paused for a reference followed.
+    const release = this.player.hold()
     const { notes, follow } = this.build(entries)
     const state: FootnotesSheetState = { ...notes, title }
-    // Until this sheet is up, a footnotes-closed is the last one's: the
-    // shell waits for a sheet on its way out to go before presenting.
+    // Until this sheet is up, what comes is the last one's: the shell waits
+    // for a sheet on its way out to go before presenting.
     let presented = false
     const session = this.nativeChrome.actions$.subscribe((action) => {
-      if (action.id === "footnotes-closed" && presented) session.unsubscribe()
+      if (!presented) return
+      if (action.id === "footnotes-closed") session.unsubscribe()
       if (action.id !== "footnote-link") return
+      // Elsewhere now: a +365 day going on would take the reader back.
+      release(false)
       follow(action.index)
     })
+    // Closed, refused or replaced, however the session ends.
+    session.add(() => release())
     this.session = session
     // Over another sheet none comes up, and no footnotes-closed would end
     // this.
     void this.nativeChrome.showFootnotes(state).then((up) => {
       presented = up
-      if (!up) session.unsubscribe()
+      if (up) {
+        previous?.unsubscribe()
+        return
+      }
+      session.unsubscribe()
+      if (this.session === session) this.session = previous
     })
   }
 

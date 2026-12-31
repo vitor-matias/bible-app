@@ -25,6 +25,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -56,7 +60,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -118,6 +121,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -182,6 +186,8 @@ private fun ChromeSheet(
     sheet: Sheet,
     state: SheetState,
     scrim: Color = BottomSheetDefaults.ScrimColor,
+    modifier: Modifier = Modifier,
+    maxWidth: Dp = BottomSheetDefaults.SheetMaxWidth,
     handle: Boolean = true,
     content: @Composable () -> Unit,
 ) {
@@ -195,6 +201,8 @@ private fun ChromeSheet(
         sheetState = state,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         scrimColor = scrim,
+        modifier = modifier,
+        sheetMaxWidth = maxWidth,
         dragHandle = if (handle) { { BottomSheetDefaults.DragHandle() } } else null,
     ) {
         content()
@@ -254,9 +262,26 @@ private fun AppearanceSheet(chrome: ChromeController, sheet: Sheet) {
     val state = chrome.state
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val closer = rememberSheetCloser(chrome, sheet, sheetState)
-    ChromeSheet(chrome, sheet, sheetState, scrim = Color.Transparent) {
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize
+    val (windowWidth, windowHeight) = with(density) { window.width.toDp().value to window.height.toDp().value }
+    // Sideways, against the right edge (where the player docks too), so the text on the left shows its new size.
+    val side = sideTextSheetWidth(windowWidth, windowHeight)
+    val right = with(density) { WindowInsets.safeDrawing.getRight(this, LayoutDirection.Ltr).toDp() }
+    val shift = side?.let { ((windowWidth - it) / 2).dp - right } ?: 0.dp
+    // Under the status bar, whatever its rows: they scroll beneath the title (the handle takes 48 dp above them).
+    val room = with(density) {
+        (window.height - WindowInsets.statusBars.getTop(this) - WindowInsets.navigationBars.getBottom(this)).toDp()
+    } - 48.dp
+    ChromeSheet(
+        chrome, sheet, sheetState, scrim = Color.Transparent,
+        modifier = Modifier.offset(x = shift),
+        maxWidth = side?.dp ?: BottomSheetDefaults.SheetMaxWidth,
+    ) {
         Column(
-            Modifier.padding(start = 24.dp, end = 12.dp, bottom = 16.dp),
+            Modifier
+                .heightIn(max = room)
+                .padding(start = 24.dp, end = 12.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SheetTitleRow("Texto e aparência", onClose = { closer.close() }, Modifier.padding(bottom = 8.dp))
@@ -359,6 +384,10 @@ private fun TextSizeControls(chrome: ChromeController, size: TextSize?) {
         ),
     ) { chrome.sendStep(it, TextSize.STEP) }
 }
+
+/** The text sheet's width (dp) in a window wider than tall, docked right; null upright (Material's centred sheet). */
+internal fun sideTextSheetWidth(windowWidth: Float, windowHeight: Float): Float? =
+    if (windowWidth > windowHeight) minOf(400f, windowWidth / 2) else null
 
 /**
  * Whether a label this wide fits beside its icon in a button this wide

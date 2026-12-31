@@ -10,7 +10,13 @@ import {
   Router,
 } from "@angular/router"
 import { type Observable, of, Subject, Subscription, timer } from "rxjs"
-import { filter, switchMap, take, takeUntil } from "rxjs/operators"
+import {
+  debounceTime,
+  filter,
+  switchMap,
+  take,
+  takeUntil,
+} from "rxjs/operators"
 import { TwoActionSnackComponent } from "../components/two-action-snackbar/two-action-snackbar.component"
 import { passageLabel } from "../utils/passage-label"
 import {
@@ -48,6 +54,22 @@ export interface ToastOptions {
  * the iOS app, a native Material snackbar in the Android app
  * (NativeChromeService).
  */
+/** How long a «+365 · Agora: …» toast stays. */
+const OPEN_TOAST_MS = 8000
+
+/** How long «Voltar ao plano de leitura» stays (owner). */
+export const RETURN_TO_PLAN_MS = 15_000
+
+/** A way back: what it says, where it leads and the page's history depth. */
+interface WayBack {
+  message: string
+  goTo: (extras?: NavigationExtras) => void
+  isOrigin: (url: string) => boolean
+  origin: number
+  /** The way back to the +365 plan: its 15 s and the day's end take it down. */
+  plan?: boolean
+}
+
 /** How long an undo is offered: the longest Material allows, for a slow hand. */
 export const UNDO_MS = 10_000
 
@@ -57,6 +79,9 @@ export const UNDO_MS = 10_000
  * after a short one bothers.
  */
 const NATIVE_TOAST_MS = 5_000
+
+/** The navigation «Voltar para o Índice» makes: the list comes back as left. */
+export const RETURN_TO_INDEX = "return-to-index"
 
 /** A passage of a typed list, and where it opens (ToastService.showNext). */
 export interface NextPassage {
@@ -121,13 +146,13 @@ export class ToastService {
   /**
    * Puts up what stays through short toasts. `present` shows it, calling
    * `gone` when it leaves by itself; `watch` calls `end` when the reader
-   * moved on from what it is about.
+   * moved on from what it is about. The trail of ways back is the caller's.
    */
   private stand(
     present: Standing["present"],
     watch: (end: () => void) => Subscription,
   ): void {
-    this.endStanding()
+    this.dropStanding()
     this.puts++
     const standing: Standing = { present, hide: () => {} }
     this.standing = standing
@@ -145,6 +170,7 @@ export class ToastService {
     options: ToastOptions,
     watch: (end: () => void) => Subscription,
   ): void {
+    this.forgetTrail()
     this.stand((gone) => this.open(message, options, gone).hide, watch)
   }
 
@@ -159,8 +185,16 @@ export class ToastService {
     })
   }
 
+  /** Gone for good, and unless a way back took it there, the ways back too. */
   private endStanding(standing = this.standing): void {
     if (!standing || standing !== this.standing) return
+    this.dropStanding()
+    if (!this.stepping) this.forgetTrail()
+  }
+
+  private dropStanding(): void {
+    const standing = this.standing
+    if (!standing) return
     standing.watch?.unsubscribe()
     standing.back?.unsubscribe()
     this.standing = undefined
@@ -261,6 +295,35 @@ export class ToastService {
       this.actionTimer !== undefined ||
       !!this.document.querySelector("mat-snack-bar-container")
     )
+  }
+
+  /**
+   * Somewhere to go, for a tap: the glass toast in the apps, the snackbar's
+   * button on the web.
+   */
+  showOpen(
+    message: string,
+    action: string,
+    open: () => void,
+    // The apps' toast has no button's words: say what a tap does.
+    native = { message, symbol: "headphones" },
+  ): void {
+    this.endStanding()
+    this.clearAction()
+    if (this.nativeChrome.enabled) {
+      const hide = this.nativeChrome.toast(native.message, {
+        symbol: native.symbol,
+        onTap: open,
+      })
+      // As long as the web's snackbar: it went stale over the card (an
+      // «Agora: Reflexão» still up through the next day).
+      setTimeout(hide, OPEN_TOAST_MS)
+      return
+    }
+    this.snackBar
+      .open(message, action, { duration: OPEN_TOAST_MS })
+      .onAction()
+      .subscribe(open)
   }
 
   /**
@@ -406,10 +469,76 @@ export class ToastService {
       (extras: NavigationExtras = {}) =>
         this.router.navigate(["/indice", slug], {
           ...extras,
+          info: RETURN_TO_INDEX,
           ...(indexFilter && { state: { indexFilter } }),
         }),
       (url) => this.isIndex(url),
     )
+  }
+
+  /** The way back to the +365 reflection still playing, from one of its readings. */
+  showReturnToPlan(day?: number): void {
+    this.showWayBack(
+      "Voltar ao plano de leitura",
+      (extras: NavigationExtras = {}) =>
+        this.router.navigate(["/mais365"], {
+          ...extras,
+          // The day picked lives in the address alone (Mais365Component).
+          ...(day !== undefined && { queryParams: { dia: day } }),
+        }),
+      (url) => url.split(/[?#]/)[0] === "/mais365",
+      undefined,
+      true,
+    )
+  }
+
+  /**
+   * The plan's way back now showing, shown anew or back from the trail
+   * (review: back from it, its timer and the day's end missed it).
+   */
+  private armPlanWayBack(): void {
+    const shown = this.standing
+    this.planStanding = shown
+    // Not for good: over the text or the copyright it stayed (owner: 15 s).
+    clearTimeout(this.planTimer)
+    this.planTimer = setTimeout(() => {
+      if (this.standing === shown) this.dismissReturnToPlan()
+    }, RETURN_TO_PLAN_MS)
+  }
+
+  private planTimer?: ReturnType<typeof setTimeout>
+  private planStanding?: Standing
+
+  /** The way back to the plan, gone with its day (ended, or let go). */
+  dismissReturnToPlan(): void {
+    const standing = this.planStanding
+    if (!standing || standing !== this.standing) return
+    this.planStanding = undefined
+    // Covered, it isn't on screen to take down.
+    if (!standing.back) standing.hide()
+    // Gone: nothing showing, so the +365 offer may show again (review).
+    this.endStanding(standing)
+  }
+
+  /**
+   * The ways back before the one showing: a reference followed from a
+   * reference (Mt 3 → Mc 1 → Is 40). Taking one back offers the one before
+   * (owner: «Voltar» went back one jump only). Gone with any other way away.
+   */
+  private trail: WayBack[] = []
+  private currentWayBack?: WayBack
+
+  /** A «Voltar …» on screen: what else would replace it waits (review). */
+  get wayBackShowing(): boolean {
+    return !!this.currentWayBack
+  }
+  private stepping = false
+  private owed?: () => void
+
+  /** Runs at once, or once no «Voltar …» is left. The last one asked wins. */
+  afterWayBack(action: () => void): void {
+    if (this.currentWayBack) this.owed = action
+    else action()
   }
 
   /**
@@ -591,20 +720,25 @@ export class ToastService {
     message: string,
     goTo: (extras?: NavigationExtras) => void,
     isOrigin: (url: string) => boolean,
+    resumed?: WayBack,
+    plan = resumed?.plan ?? false,
   ): void {
+    // Followed from the page another way back leads from: that one waits.
+    if (!resumed && this.currentWayBack) {
+      this.trail.push(this.currentWayBack)
+    }
     // Still on the page the reader leaves for the reference: its entry. Not a
     // sheet's on top of it (BackButtonService), which the reference's page
     // takes over (DepthLocationStrategy): the page's is the one beneath.
-    const origin = pageDepth(this.location.getState())
+    const origin = resumed?.origin ?? pageDepth(this.location.getState())
+    const wayBack: WayBack = { message, goTo, isOrigin, origin, plan }
+    this.currentWayBack = wayBack
     const goBack = () => {
-      const state = this.location.getState()
-      // Elsewhere, or no such entry (a reload, a replaced history): go there.
-      if (pageDepth(state) !== origin + 1) {
-        goTo()
-        return
-      }
-      // Its entry is the one before: step back to it, so Back afterwards
-      // doesn't return to the reference, then to the place in it.
+      this.stepping = true
+      // Taken: spent, never pushed onto the trail by the next way back.
+      if (this.currentWayBack === wayBack) this.currentWayBack = undefined
+      // Where it landed (the last of a step's navigations): back there, the
+      // way back before it, if any; anywhere else, or none, the trail is over.
       this.router.events
         .pipe(
           filter(
@@ -613,14 +747,22 @@ export class ToastService {
               event instanceof NavigationCancel ||
               event instanceof NavigationError,
           ),
+          debounceTime(300),
           take(1),
         )
         .subscribe((event) => {
-          if (event instanceof NavigationEnd) goTo({ replaceUrl: true })
+          this.stepping = false
+          const before =
+            event instanceof NavigationEnd && isOrigin(event.urlAfterRedirects)
+              ? this.trail.pop()
+              : undefined
+          if (!before) {
+            this.forgetTrail()
+            return
+          }
+          this.showWayBack(before.message, before.goTo, before.isOrigin, before)
         })
-      // Over a sheet opened since (the linked notes) too: its entry goes, and
-      // the step to another address closes the sheet.
-      this.location.historyGo(isPanelEntry(state) ? -2 : -1)
+      this.goBackTo(origin, goTo)
     }
     // The way back is the button, as Books' "Back to Page" is: the iOS glass
     // toast, or the snackbar elsewhere.
@@ -642,7 +784,48 @@ export class ToastService {
       snack.afterDismissed().subscribe(gone)
       return () => snack.dismiss()
     }
-    this.stand(present, (end) => this.hideOnReturn(isOrigin, end))
+    this.stand(present, (end) => this.hideOnReturn(isOrigin, end, !!resumed))
+    if (plan) this.armPlanWayBack()
+  }
+
+  private forgetTrail(): void {
+    this.trail = []
+    this.currentWayBack = undefined
+    const owed = this.owed
+    this.owed = undefined
+    // After whatever is taking the way back's place.
+    if (owed) queueMicrotask(() => this.afterWayBack(owed))
+  }
+
+  /** Back to the page a way back leads from: its history entry, else there. */
+  private goBackTo(
+    origin: number,
+    goTo: (extras?: NavigationExtras) => void,
+  ): void {
+    const state = this.location.getState()
+    // Elsewhere, or no such entry (a reload, a replaced history): go there.
+    if (pageDepth(state) !== origin + 1) {
+      goTo()
+      return
+    }
+    // Its entry is the one before: step back to it, so Back afterwards
+    // doesn't return to the reference, then to the place in it.
+    this.router.events
+      .pipe(
+        filter(
+          (event) =>
+            event instanceof NavigationEnd ||
+            event instanceof NavigationCancel ||
+            event instanceof NavigationError,
+        ),
+        take(1),
+      )
+      .subscribe((event) => {
+        if (event instanceof NavigationEnd) goTo({ replaceUrl: true })
+      })
+    // Over a sheet opened since (the linked notes) too: its entry goes, and
+    // the step to another address closes the sheet.
+    this.location.historyGo(isPanelEntry(state) ? -2 : -1)
   }
 
   /**
@@ -657,12 +840,14 @@ export class ToastService {
   private hideOnReturn(
     isOrigin: (url: string) => boolean,
     hide: () => void,
+    resumed = false,
   ): Subscription {
     // A reference within the chapter doesn't leave it, so landing there
     // isn't a return.
     let away = !isOrigin(this.router.url)
-    // The first navigation to end is the reference's own.
-    let followed = false
+    // The first navigation to end is the reference's own; a way back shown
+    // again (the trail's) has none to wait for.
+    let followed = resumed
     let step = false
     const watch = this.router.events.subscribe((event) => {
       let done = false

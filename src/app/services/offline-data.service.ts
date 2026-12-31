@@ -431,6 +431,11 @@ export class OfflineDataService implements OnDestroy {
     // Merge into whatever IndexedDB already holds; the load never rejects.
     await this.ensureCacheLoaded()
     if (epoch !== this.removalEpoch) return
+    // Unreadable store: an intro-only write would replace the books it holds
+    // with nothing but the introductions (review).
+    if (!markBooksReady && !this.cachedBooks) {
+      throw new Error("Cached books unreadable, not overwriting them")
+    }
 
     // A full download replaces the books, so one a reimport removed or renamed
     // doesn't linger; the introductions, written apart, stay.

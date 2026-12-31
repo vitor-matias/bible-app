@@ -32,6 +32,20 @@ export function parseReferences(
   return parts
 }
 
+/** The references of each "references" part of a verse, by part index. */
+export function computeParsedReferences(
+  bibleRef: BibleReferenceService,
+  data: Pick<Verse, "text" | "bookId">,
+): Map<number, (string | BibleReference)[]> {
+  const map = new Map<number, (string | BibleReference)[]>()
+  data.text.forEach((t, i) => {
+    if (t.type === "references") {
+      map.set(i, parseReferences(bibleRef, t.text, data.bookId))
+    }
+  })
+  return map
+}
+
 /** More than the longest chapter has (176). */
 const MAX_VERSES = 200
 

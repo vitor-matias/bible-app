@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.webkit.WebView;
 import androidx.core.splashscreen.SplashScreen;
 import com.getcapacitor.BridgeActivity;
+import org.capuchinhos.biblia.audio.NativeAudioPlugin;
 import org.capuchinhos.biblia.chrome.NativeChromePlugin;
 
 public class MainActivity extends BridgeActivity {
@@ -37,6 +38,8 @@ public class MainActivity extends BridgeActivity {
         }
         // The bars and sheets, drawn natively over the web view.
         registerPlugin(NativeChromePlugin.class);
+        // The +365 audio's player, which the chrome's media session controls.
+        registerPlugin(NativeAudioPlugin.class);
         SplashScreen systemSplash = SplashScreen.installSplashScreen(this);
         super.onCreate(savedInstanceState);
         SplashView.show(this, systemSplash);

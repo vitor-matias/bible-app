@@ -17,12 +17,8 @@
      reader's own refs, so chapter transitions and deep-linked verse scrolling
      work without knowing which layout is on screen. -->
 <div class="study-column">
-  <div class="study-pane" #pane tabindex="-1" (scroll)="onScroll()">
+  <div class="study-pane" tabindex="-1" (scroll)="onScroll()">
     <ng-content />
-    @if (autoScrollControls() && pane) {
-    <app-auto-scroll-controls [scrollElement]="pane" [lineHeightElement]="pane.querySelector('.bookBlock') ?? pane">
-    </app-auto-scroll-controls>
-    }
   </div>
 
   <!-- A cross reference read beside the chapter rather than instead of it: it
@@ -38,6 +34,10 @@
   <study-beside [passage]="passage" (closed)="closeBeside()" (retry)="retryBeside()"></study-beside>
   }
 </div>
+
+<!-- The reader's player, at the foot of the text: outside the pane, so a press
+     on it is not one on the text, and the text ends above it. -->
+<ng-content select="[player]" />
 
 <div data-no-swipe class="study-resizer panel-divider" role="separator" aria-orientation="vertical" tabindex="0"
   aria-label="Largura do aparato" [attr.aria-valuenow]="columns.values.panel"

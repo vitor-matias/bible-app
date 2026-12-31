@@ -15,6 +15,7 @@ import { type Citation, MarksService } from "./marks.service"
 import { NativeChromeService } from "./native-chrome.service"
 import type { NoteFootnotes } from "./native-chrome.types"
 import { NativeFootnotesService } from "./native-footnotes.service"
+import { PodcastPlayerService } from "./podcast-player.service"
 import { StudyModeService } from "./study-mode.service"
 import { ToastService } from "./toast.service"
 import { VerseSelectionService } from "./verse-selection.service"
@@ -44,6 +45,7 @@ export class NotesService {
   private readonly studyMode = inject(StudyModeService)
   private readonly bookService = inject(BookService)
   private readonly nativeFootnotes = inject(NativeFootnotesService)
+  private readonly player = inject(PodcastPlayerService)
   private readonly analytics = inject(AnalyticsService)
   private readonly document = inject(DOCUMENT)
   private session?: Subscription
@@ -353,6 +355,8 @@ export class NotesService {
         },
       )
     }
+    // +365 pauses while the footnotes are read, as under their own sheet.
+    const release = footnotes ? this.player.hold() : undefined
     // Erased in the background: its «Desfazer», kept for the sheet's close.
     let erased = false
     let undo: (() => void) | undefined
@@ -385,6 +389,8 @@ export class NotesService {
         // Not over the Desfazer of a background erase, shown or on its way.
         if (!(blank && erased)) onClosed?.()
       } else if (action.id === "footnote-link") {
+        // Elsewhere now: a +365 day going on would take the reader back.
+        release?.(false)
         footnotes?.follow(action.index)
       } else if (action.id === "note-delete") {
         clearTimeout(timer)
@@ -395,6 +401,8 @@ export class NotesService {
         else if (!erase()) undo?.()
       }
     })
+    // Closed, deleted, refused or replaced, however the session ends.
+    session.add(() => release?.())
     this.session = session
     // Sent to the background, the app may be closed before the pause ends,
     // and the sheet never says it closed.

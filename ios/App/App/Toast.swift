@@ -22,7 +22,7 @@ final class ToastView: UIView {
     }
     /// Called once the toast is going away (timed, closed, or tapped).
     var onHide: (() -> Void)?
-    /// Called when the reader closes a button toast with its ✕.
+    /// The reader closed it with its ✕ (not its button, a timeout or the web hiding it).
     var onClose: (() -> Void)?
     /// Called as `activeButton` may have changed: shown, replaced or gone.
     var onChange: (() -> Void)?
@@ -168,8 +168,8 @@ final class ToastView: UIView {
         action?()
     }
 
-    /// The ✕ alone: a timer or a replacement isn't the reader closing it.
     @objc private func closed() {
+        guard !isHidden, alpha > 0 else { return }
         dismissNow()
         onClose?()
     }

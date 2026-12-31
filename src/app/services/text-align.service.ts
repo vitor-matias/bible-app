@@ -41,12 +41,9 @@ export class TextAlignService {
     )
   }
 
-  /** Whether the text is hyphenated: always, unless the reader chose
-   *  ragged-right (`html.ragged-text`, styles.css; the reader's own text
-   *  hyphenates even so at the largest sizes); the defaults' ragged text
-   *  still hyphenates. */
+  /** Whether the text is hyphenated: always, ragged-right included (styles.css). */
   get hyphenated(): boolean {
-    return this.choice() !== true
+    return true
   }
 
   toggle(): void {

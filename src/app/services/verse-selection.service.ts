@@ -189,7 +189,7 @@ export class VerseSelectionService {
     if (this.hintOffered || !isPlatformBrowser(this.platformId)) return
     if (
       this.preferences.getVerseHintSeen() ||
-      this.pickerHint.claim() !== "done"
+      this.pickerHint.peek() !== "done"
     ) {
       return
     }

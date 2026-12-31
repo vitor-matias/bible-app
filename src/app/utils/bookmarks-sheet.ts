@@ -1,3 +1,4 @@
+import { MAIS365_BOOK } from "../bible-canon"
 import {
   indexBookmarkLabel,
   isIndexBookmark,
@@ -15,9 +16,9 @@ import { passageLabel } from "./passage-label"
  * three say the same things in the same words.
  */
 
-/** The About page can't be marked: a ribbon there would lead nowhere to read. */
+/** About and the +365 plan can't be marked: a ribbon there would lead nowhere to read. */
 export function canMark(bookId: string): boolean {
-  return bookId !== "about"
+  return bookId !== "about" && bookId !== MAIS365_BOOK.id
 }
 
 /**

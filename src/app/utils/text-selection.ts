@@ -28,18 +28,21 @@ function takesText(range: Range, verse: Element): boolean {
     NodeFilter.SHOW_TEXT,
   )
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!range.intersectsNode(node)) continue
-    if (node.parentElement?.closest(NOT_VERSE_TEXT)) continue
-    const text = node.textContent ?? ""
-    const from = node === range.startContainer ? range.startOffset : 0
-    const to = node === range.endContainer ? range.endOffset : text.length
-    if (
-      text
-        .slice(from, to)
-        .replace(/\u200b/g, "")
-        .trim()
-    )
-      return true
+    if (takesVerseText(range, node)) return true
   }
   return false
+}
+
+/** Whether the selection takes some of this text node's words, a verse's own. */
+export function takesVerseText(range: Range, node: Node): boolean {
+  if (!range.intersectsNode(node)) return false
+  if (node.parentElement?.closest(NOT_VERSE_TEXT)) return false
+  if (!node.parentElement?.closest("verse")) return false
+  const text = node.textContent ?? ""
+  const from = node === range.startContainer ? range.startOffset : 0
+  const to = node === range.endContainer ? range.endOffset : text.length
+  return !!text
+    .slice(from, to)
+    .replace(/\u200b/g, "")
+    .trim()
 }

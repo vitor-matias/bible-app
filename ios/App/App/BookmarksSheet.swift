@@ -337,9 +337,9 @@ final class BookmarksController: UIViewController {
             .withTintColor(color, renderingMode: .alwaysOriginal)
         config.imagePlacement = .top
         config.imagePadding = 6
-        // A free ribbon shows only its colour, as Apple's swatches do; the
+        // A free ribbon names its colour, so colour alone doesn't tell them apart; the
         // hint below says what tapping one does.
-        config.title = ribbon.label
+        config.title = ribbon.label ?? ribbon.name
         config.titleLineBreakMode = .byTruncatingTail
         // A quarter of the row: "Sl 119" must fit at large text sizes too.
         config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4)
