@@ -1026,10 +1026,11 @@ bible-reader .floating-nav-button.next-chapter {
 }
 
 /* A heading alone at the foot of a page goes on to its text's: a line of its
-   own, as tall as what was left of the column (PagedNavigationDirective). */
+   own, as tall as what was left of the column (PagedNavigationDirective). It
+   stands after the heading's line break: before it, a line-wide box wraps the
+   text's last line off, which justified text then stretches. */
 @media screen {
-  .paged-view [style*="--page-rest"]::before {
-    content: "";
+  .paged-view [style*="--page-rest"] .pageRest {
     display: inline-block;
     width: 100%;
     height: var(--page-rest);

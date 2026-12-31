@@ -471,6 +471,23 @@ describe("VerseComponent", () => {
     })
   })
 
+  it("draws a part heading's page rest after its line breaks", () => {
+    setData(
+      fixture,
+      makeVerse({
+        text: [
+          { type: "text", text: "as nossas obras." },
+          { type: "section", tag: "s1", text: "PRIMEIRA SECÇÃO" },
+        ],
+      }),
+    )
+    fixture.detectChanges()
+
+    const rest = fixture.nativeElement.querySelector(".pageRest") as Element
+    expect(rest.previousElementSibling?.tagName).toBe("BR")
+    expect(rest.nextElementSibling?.tagName).toBe("H3")
+  })
+
   describe("ngOnChanges — hasFootnotes", () => {
     it("should be false when no footnotes present", () => {
       setData(
