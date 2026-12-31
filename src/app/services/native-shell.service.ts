@@ -1,9 +1,16 @@
 import { DOCUMENT } from "@angular/common"
-import { ApplicationRef, Injectable, inject } from "@angular/core"
+import {
+  ApplicationRef,
+  afterNextRender,
+  Injectable,
+  Injector,
+  inject,
+} from "@angular/core"
 import { NavigationEnd, Router } from "@angular/router"
 import { Capacitor, SystemBarsStyle, SystemBarType } from "@capacitor/core"
 import { filter, take } from "rxjs"
 import { NATIVE_CHROME_PLUGIN, SYSTEM_BARS_PLUGIN } from "../tokens"
+import { LiveUpdateService } from "./live-update.service"
 import { NativeChromeService } from "./native-chrome.service"
 import { SplashService } from "./splash.service"
 
@@ -15,10 +22,10 @@ export const SPLASH_CONTENT_MAX_MS = 1500
 
 /**
  * Native-shell setup that has no web equivalent: platform classes for
- * platform-specific styling, system bar icon styles, and hiding the splash
- * screen (SplashView.swift, SplashView.kt) once the first page has its text.
- * Keep native-only behaviour here so the rest of the app stays
- * platform-agnostic.
+ * platform-specific styling, system bar icon styles, hiding the splash
+ * screen (SplashView.swift, SplashView.kt) once the first page has its text,
+ * and live updates of the web bundle. Keep native-only behaviour here so the
+ * rest of the app stays platform-agnostic.
  */
 @Injectable({
   providedIn: "root",
@@ -26,9 +33,11 @@ export const SPLASH_CONTENT_MAX_MS = 1500
 export class NativeShellService {
   private readonly appRef = inject(ApplicationRef)
   private readonly document = inject(DOCUMENT)
+  private readonly injector = inject(Injector)
   private readonly router = inject(Router)
   private readonly shell = inject(NATIVE_CHROME_PLUGIN)
   private readonly systemBars = inject(SYSTEM_BARS_PLUGIN)
+  private readonly liveUpdate = inject(LiveUpdateService)
   private readonly nativeChrome = inject(NativeChromeService)
   private readonly splash = inject(SplashService)
   private splashHidden = false
@@ -70,6 +79,11 @@ export class NativeShellService {
           this.nativeChrome.barsPlaced,
         ]).then(hide)
         setTimeout(hide, SPLASH_CONTENT_MAX_MS)
+        // The routed page rendered, so this bundle works. Not on the splash
+        // timeout below: a live-update bundle that never renders must roll back.
+        afterNextRender(() => void this.liveUpdate.readyAndCheck(), {
+          injector: this.injector,
+        })
       })
     // Never strand the user behind the splash.
     setTimeout(() => this.hideSplash(true), SPLASH_MAX_MS)
