@@ -12,10 +12,16 @@
 @if (centred && changeLine()) {
 <br>
 }
+@if (centred) {
+<span class="pageRest"></span>
+}
 <span class="section" [class.center]="centred" [class.besideChapterNumber]="besideChapterNumber()">
   @for (text of data().text; track $index; let i = $index; let isFirst = $first; let isLast = $last) {
   @if (changeLine() && isFirst) {
   <br>
+  }
+  @if (!centred && isFirst) {
+  <span class="pageRest"></span>
   }
   @if (text.type === 'section') {
   <!-- The space before the reference belongs to the heading's last word.

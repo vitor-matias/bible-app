@@ -103,11 +103,11 @@ describe("PagedNavigationDirective", () => {
   // text on the next.
   describe("a heading at the foot of a page", () => {
     const headed = {
-      "run into the text": `<verse-section><br><span data-section-heading
+      "run into the text": `<verse-section><br><span class="pageRest"></span><span data-section-heading
         style="display:inline-block;width:280px">Título</span> — </verse-section>`,
-      centred: `<verse-section><br><span class="center"
+      centred: `<verse-section><br><span class="pageRest"></span><span class="center"
         style="display:inline-block;width:100%"><span data-section-heading>Título</span></span></verse-section>`,
-      "of a part": `<br><h3 data-section-heading
+      "of a part": `<br><span class="pageRest"></span><h3 data-section-heading
         style="display:inline-block;width:100%;margin:0;font:inherit">Título</h3>`,
     }
 
@@ -139,6 +139,24 @@ describe("PagedNavigationDirective", () => {
           (top?.getBoundingClientRect().top ?? 0) -
             block.getBoundingClientRect().top,
         ).toBeLessThan(40)
+      },
+    )
+
+    // Zacarias 1,6: «as      nossas      obras.’»» ended a page, stretched.
+    it.each(Object.entries(headed))(
+      "leaves the last line before it as it was, %s",
+      (_, heading) => {
+        const block = hostComponent.block.nativeElement
+        const moved = layOut(4, heading)
+        block.style.textAlign = "justify"
+        const run = block.querySelector(".verseRun") as HTMLElement
+        run.insertAdjacentHTML("beforeend", "<br><span>as obras</span>")
+        const last = run.lastElementChild as HTMLElement
+        const width = last.getBoundingClientRect().width
+        hostComponent.directive.ensureAlignedScrollWidth()
+
+        expect(moved()).toBe(true)
+        expect(last.getBoundingClientRect().width).toBeCloseTo(width, 0)
       },
     )
 
