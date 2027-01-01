@@ -257,8 +257,14 @@ const PLACELESS_EVENTS = [
   "notes_backup",
 ]
 
-// Screen sizes of the crawlers seen from China and Singapore in Jan 2027.
-const BOT_SCREENS = ["1600x1600", "1280x1200"]
+// Crawlers report square-ish screens (1600x1600, 1280x1200 in Jan 2027), which
+// no common monitor has. Foldables do, so touch screens are left alone.
+function looksAutomated(screen: unknown): boolean {
+  if (navigator.webdriver) return true
+  const [width, height] = String(screen).split("x").map(Number)
+  const ratio = width / height
+  return navigator.maxTouchPoints === 0 && ratio >= 0.9 && ratio <= 1.15
+}
 
 /**
  * Umami's `data-before-send` hook (set by loadTracker). Keeps what the
@@ -281,9 +287,9 @@ export function prepareUmamiPayload(
       }
   const platform = Capacitor.getPlatform()
   if (platform === "web") {
-    const bot =
-      navigator.webdriver || BOT_SCREENS.includes(payload["screen"] as string)
-    return bot ? { ...cleaned, tag: "bot" } : cleaned
+    return looksAutomated(payload["screen"])
+      ? { ...cleaned, tag: "bot" }
+      : cleaned
   }
   return { ...cleaned, hostname: `${platform}-app`, tag: platform }
 }
