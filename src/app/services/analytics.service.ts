@@ -257,12 +257,22 @@ const PLACELESS_EVENTS = [
   "notes_backup",
 ]
 
+// Crawlers report square-ish screens (1600x1600, 1280x1200 in Jan 2027), which
+// no common monitor has. Foldables do, so touch screens are left alone.
+function looksAutomated(screen: unknown): boolean {
+  if (navigator.webdriver) return true
+  const [width, height] = String(screen).split("x").map(Number)
+  const ratio = width / height
+  return navigator.maxTouchPoints === 0 && ratio >= 0.9 && ratio <= 1.15
+}
+
 /**
  * Umami's `data-before-send` hook (set by loadTracker). Keeps what the
  * reader searched or shared out of the URLs it reports. The native shells
  * serve the app from https://localhost, so their page views would all be
  * counted under that hostname: label them by platform instead. Custom events
- * also carry `platform` in their data (see AnalyticsService.track).
+ * also carry `platform` in their data (see AnalyticsService.track). Web visits
+ * that look automated are tagged `bot`, and still sent.
  */
 export function prepareUmamiPayload(
   _type: string,
@@ -276,6 +286,10 @@ export function prepareUmamiPayload(
         referrer: withoutReaderText(payload["referrer"]),
       }
   const platform = Capacitor.getPlatform()
-  if (platform === "web") return cleaned
+  if (platform === "web") {
+    return looksAutomated(payload["screen"])
+      ? { ...cleaned, tag: "bot" }
+      : cleaned
+  }
   return { ...cleaned, hostname: `${platform}-app`, tag: platform }
 }

@@ -437,9 +437,41 @@ describe("prepareUmamiPayload", () => {
     })
   })
 
-  it("leaves web page views as they were", () => {
+  // The test browser is itself script-driven.
+  const asPerson = (touchPoints = 0) => {
     vi.spyOn(Capacitor, "getPlatform").mockReturnValue("web")
-    expect(prepareUmamiPayload("event", payload)).toEqual(payload)
+    vi.spyOn(navigator, "maxTouchPoints", "get").mockReturnValue(touchPoints)
+    return vi.spyOn(navigator, "webdriver", "get").mockReturnValue(false)
+  }
+  const tagFor = (screen: string) =>
+    prepareUmamiPayload("event", { ...payload, screen })["tag"]
+
+  it("leaves web page views as they were", () => {
+    asPerson()
+    const page = { ...payload, screen: "1920x1080" }
+    expect(prepareUmamiPayload("event", page)).toEqual(page)
+  })
+
+  it("tags a nearly square screen without touch as a bot", () => {
+    asPerson()
+    const square = ["1600x1600", "1280x1200", "2048x2048"]
+    expect(square.map(tagFor)).toEqual(["bot", "bot", "bot"])
+    // An old 5:4 monitor, one turned upright, and no screen reported.
+    expect(["1280x1024", "1080x1920", ""].map(tagFor)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ])
+  })
+
+  it("does not tag a square screen with touch, as on a foldable", () => {
+    asPerson(5)
+    expect(tagFor("840x840")).toBeUndefined()
+  })
+
+  it("tags a script-driven browser as a bot", () => {
+    asPerson().mockReturnValue(true)
+    expect(tagFor("1920x1080")).toBe("bot")
   })
 
   it("keeps what was searched or shared out of the URLs", () => {
