@@ -257,12 +257,16 @@ const PLACELESS_EVENTS = [
   "notes_backup",
 ]
 
+// Screen sizes of the crawlers seen from China and Singapore in Jan 2027.
+const BOT_SCREENS = ["1600x1600", "1280x1200"]
+
 /**
  * Umami's `data-before-send` hook (set by loadTracker). Keeps what the
  * reader searched or shared out of the URLs it reports. The native shells
  * serve the app from https://localhost, so their page views would all be
  * counted under that hostname: label them by platform instead. Custom events
- * also carry `platform` in their data (see AnalyticsService.track).
+ * also carry `platform` in their data (see AnalyticsService.track). Web visits
+ * that look automated are tagged `bot`, and still sent.
  */
 export function prepareUmamiPayload(
   _type: string,
@@ -276,6 +280,10 @@ export function prepareUmamiPayload(
         referrer: withoutReaderText(payload["referrer"]),
       }
   const platform = Capacitor.getPlatform()
-  if (platform === "web") return cleaned
+  if (platform === "web") {
+    const bot =
+      navigator.webdriver || BOT_SCREENS.includes(payload["screen"] as string)
+    return bot ? { ...cleaned, tag: "bot" } : cleaned
+  }
   return { ...cleaned, hostname: `${platform}-app`, tag: platform }
 }

@@ -437,9 +437,27 @@ describe("prepareUmamiPayload", () => {
     })
   })
 
+  // The test browser is itself script-driven.
+  const asPerson = () =>
+    vi.spyOn(navigator, "webdriver", "get").mockReturnValue(false)
+
   it("leaves web page views as they were", () => {
     vi.spyOn(Capacitor, "getPlatform").mockReturnValue("web")
-    expect(prepareUmamiPayload("event", payload)).toEqual(payload)
+    asPerson()
+    const page = { ...payload, screen: "1920x1080" }
+    expect(prepareUmamiPayload("event", page)).toEqual(page)
+  })
+
+  it("tags web visits that look like bots", () => {
+    vi.spyOn(Capacitor, "getPlatform").mockReturnValue("web")
+    const webdriver = asPerson()
+    for (const screen of ["1600x1600", "1280x1200"]) {
+      expect(prepareUmamiPayload("event", { ...payload, screen })["tag"]).toBe(
+        "bot",
+      )
+    }
+    webdriver.mockReturnValue(true)
+    expect(prepareUmamiPayload("event", payload)["tag"]).toBe("bot")
   })
 
   it("keeps what was searched or shared out of the URLs", () => {
